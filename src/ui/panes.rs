@@ -10,6 +10,8 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Clear, Widget};
 
 use crate::domain::agent::Who;
+use crate::domain::metadata::pr::PullRequest;
+use crate::domain::metadata::tokens::{self, Totals};
 use crate::domain::presence::Thresholds;
 use crate::text;
 use crate::ui::column::{age, status};
@@ -25,14 +27,18 @@ const HELP_WIDTH: u16 = 66;
 const NAME_WIDTH: usize = 9;
 const KEY_WIDTH: usize = 10;
 
-const KEYS: [(&str, &str); 9] = [
+const KEYS: [(&str, &str); 10] = [
     ("q", "quit"),
     (
         "↑ ↓  j k",
         "move through the agents, with ! rows that need attention first",
     ),
-    ("enter", "show or hide the selected agent's details"),
-    ("click", "select an agent"),
+    ("← →  h l", "move between the agent, ticket and PR cells"),
+    (
+        "enter",
+        "open the selected PR or ticket, or the agent's details",
+    ),
+    ("click", "select an agent, or open a ticket or PR cell"),
     ("wheel", "scroll the table"),
     ("s", "cycle the table sort: room, agent, age, recent"),
     ("r", "rescan for transcripts now"),
@@ -78,13 +84,18 @@ fn details(row: &Row) -> Vec<Spans> {
         .unwrap_or_default();
     let attention = row.presence.attention();
     let attention = attention.map(|n| format!("{}: {}", n.reason.label(), n.detail));
+    let tokens = |count: fn(Totals) -> u64| agent.tokens.map(|t| tokens::format(count(t)));
     let fields = [
         ("Kind", Some(kind)),
         ("Project", Some(agent.project.clone())),
         ("Room", Some(room)),
         ("Status", Some(status(&row.presence))),
         ("Age", Some(row.age.map(age).unwrap_or_default())),
+        ("Ticket", row.ticket.clone()),
+        ("PR", agent.pull_request.as_ref().map(PullRequest::label)),
         ("Model", agent.model.clone()),
+        ("Context", tokens(|t| t.context)),
+        ("Output", tokens(|t| t.output)),
         ("Stage", agent.stage.clone()),
         ("Attention", attention),
     ];
@@ -132,6 +143,7 @@ fn help(thresholds: &Thresholds, inner: usize) -> Vec<Spans> {
             age(thresholds.stuck_after),
             age(thresholds.waiting_stuck_after)
         ),
+        "Opening a link you pick is the only thing the app does.".to_owned(),
         "Start with --no-mouse to select text with the mouse instead.".to_owned(),
     ];
     for note in notes {
@@ -229,7 +241,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            texts[15..17],
+            texts[19..21],
             ["Idle room after 1m and go home after", "1h."]
         );
     }

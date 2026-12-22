@@ -51,14 +51,18 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
     };
     let x = area.right().saturating_sub(1 + width(&counts) as u16);
     put_spans(buf, (x, area.y), counts, ui.palette);
-    let footer = if area.width >= 100 {
-        let sort = ui.sort.name();
-        format!(" q quit · ↑↓ select · enter details · s sort: {sort} · r rescan · ? help ")
-    } else {
-        " q quit · ? help ".to_owned()
+    let (footer, tone) = match ui.hint {
+        Some(hint) => (format!(" {} ", hint.text()), Tone::Attention),
+        None if area.width >= 100 => {
+            let sort = ui.sort.name();
+            let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
+            (format!(" q quit · {keys} · ? help "), Tone::Plain)
+        }
+        None => (" q quit · ? help ".to_owned(), Tone::Plain),
     };
     let footer = text::fit(&footer, border);
-    buf.set_string(area.x + 1, area.bottom() - 1, footer, Style::new());
+    let style = ui.palette.style(tone);
+    buf.set_string(area.x + 1, area.bottom() - 1, footer, style);
 
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;

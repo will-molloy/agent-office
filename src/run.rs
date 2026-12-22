@@ -17,6 +17,7 @@ use ratatui::layout::Rect;
 
 use crate::domain::agent::Agent;
 use crate::domain::attention::Reason;
+use crate::open_url;
 use crate::source::discover::{Scan, Scope};
 use crate::source::thread::{self, Rescan};
 use crate::source::watch::Watch;
@@ -24,7 +25,8 @@ use crate::text;
 use crate::ui::frame;
 use crate::ui::input::{Hits, message};
 use crate::ui::rows::Row;
-use crate::ui::state::{self, Effect, Ui};
+use crate::ui::state::{Effect, Hint, Ui};
+use crate::ui::update::update;
 
 /// How often ages and statuses are redrawn while there are agents.
 const REDRAW_EVERY: Duration = Duration::from_secs(2);
@@ -157,10 +159,13 @@ fn run(
             dirty = true;
         } else if let Some(msg) = message(&event, &hits) {
             dirty = true;
-            match state::update(&mut ui, msg, &rows) {
+            match update(&mut ui, msg, &rows) {
                 Some(Effect::Quit) => return Ok(()),
                 Some(Effect::Rescan) => rescan.request(),
-                None => {}
+                Some(Effect::Open(url)) if open_url::open(&url).is_err() => {
+                    ui.hint = Some(Hint::CouldNotOpen);
+                }
+                Some(Effect::Open(_)) | None => {}
             }
         }
     }

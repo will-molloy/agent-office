@@ -37,6 +37,7 @@ pub mod ui {
     pub mod table;
     pub mod text_office;
     pub mod theme;
+    pub mod update;
 }
 
 pub mod aidlc;

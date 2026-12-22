@@ -5,6 +5,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use clap::Parser;
 
+use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Config};
 use agent_office::source::discover::{self, Scope};
@@ -22,7 +23,7 @@ struct Args {
     #[arg(long, default_value = "24h", value_parser = parse_duration)]
     window: Duration,
 
-    /// Keep an agent with a question or error this long past the window
+    /// Keep an agent with a question, error or PR ready this long past the window
     #[arg(long, default_value = "7d", value_parser = parse_duration)]
     keep_attention: Duration,
 
@@ -41,6 +42,14 @@ struct Args {
     /// Send an idle agent home after this long: out of the Idle room, dimmed at the bottom of the table
     #[arg(long, default_value = "1h", value_parser = parse_duration)]
     home_after: Duration,
+
+    /// Regular expression for ticket keys in branch and folder names [default: case-insensitive [A-Z][A-Z0-9]+-\d+]
+    #[arg(long, value_parser = TicketPattern::new)]
+    ticket_pattern: Option<TicketPattern>,
+
+    /// Ticket link template such as https://tracker.example.com/browse/{key}, opened with enter on a ticket cell
+    #[arg(long, env = "AGENT_OFFICE_TICKET_URL", value_parser = TicketUrl::new)]
+    ticket_url: Option<TicketUrl>,
 
     /// Colour palette; auto reads the COLORFGBG hint and falls back to dark. NO_COLOR turns colour off
     #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
@@ -85,6 +94,8 @@ fn main() -> ExitCode {
                 home_after: args.home_after,
             },
             palette: Palette::detect(args.theme),
+            ticket_pattern: args.ticket_pattern.unwrap_or_default(),
+            ticket_url: args.ticket_url,
             ..Ui::default()
         },
     };

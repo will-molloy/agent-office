@@ -9,7 +9,7 @@ use crate::domain::room::Room;
 use crate::text;
 use crate::ui::input::Hits;
 use crate::ui::rows::Row;
-use crate::ui::state::Ui;
+use crate::ui::state::{Target, Ui};
 use crate::ui::text_office::sprites::{self, Pose};
 use crate::ui::theme::Tone;
 
@@ -63,7 +63,8 @@ impl Occupants<'_> {
             let label = text::fit(&row.agent.label, card_w - 1);
             buf.set_string(x, y + CARD_ROWS - 1, &label, label_style(row, ui));
             let rect = Rect::new(x, y, (card_w - 1) as u16, CARD_ROWS);
-            hits.targets.push((rect, row.agent.id.clone()));
+            hits.targets
+                .push((rect, Target::Agent(row.agent.id.clone())));
         }
     }
 
@@ -85,7 +86,8 @@ impl Occupants<'_> {
             buf.set_string(label_x, y, &label, label_style(row, ui));
             let rect_w = FACE_W + text::width(&label);
             let rect = Rect::new(area.x, y, rect_w.min(width) as u16, 1);
-            hits.targets.push((rect, row.agent.id.clone()));
+            hits.targets
+                .push((rect, Target::Agent(row.agent.id.clone())));
         }
         let hidden = self.inside.len() - shown;
         if hidden > 0 && lines > 0 {

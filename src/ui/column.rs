@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use crate::domain::metadata::pr::PullRequest;
+use crate::domain::metadata::tokens::{self, Totals};
 use crate::domain::presence::{Presence, Status};
 use crate::ui::rows::{Row, Sort};
 use crate::ui::theme::Tone;
@@ -11,17 +13,25 @@ use crate::ui::theme::Tone;
 pub enum Column {
     Agent,
     Room,
+    Ticket,
+    PullRequest,
     Model,
+    Context,
+    Output,
     LastAction,
     Age,
     Status,
 }
 
 impl Column {
-    pub const ALL: [Column; 6] = [
+    pub const ALL: [Column; 10] = [
         Column::Agent,
         Column::Room,
+        Column::Ticket,
+        Column::PullRequest,
         Column::Model,
+        Column::Context,
+        Column::Output,
         Column::LastAction,
         Column::Age,
         Column::Status,
@@ -33,10 +43,27 @@ impl Column {
         match self {
             Column::Agent => ("Agent", Some(Sort::Agent), None),
             Column::Room => ("Room", Some(Sort::Room), Some(4)),
+            Column::Ticket => ("Ticket", None, Some(6)),
+            Column::PullRequest => ("PR", None, Some(5)),
             Column::Model => ("Model", None, Some(7)),
+            Column::Context => ("Context", None, Some(8)),
+            Column::Output => ("Output", None, Some(9)),
             Column::LastAction => ("Last action", Some(Sort::Recent), None),
             Column::Age => ("Age", Some(Sort::Age), Some(3)),
             Column::Status => ("Status", None, Some(1)),
+        }
+    }
+
+    /// Whether the column hides when every row's cell is empty.
+    pub fn optional(self) -> bool {
+        match self {
+            Column::Ticket | Column::PullRequest | Column::Context | Column::Output => true,
+            Column::Agent
+            | Column::Room
+            | Column::Model
+            | Column::LastAction
+            | Column::Age
+            | Column::Status => false,
         }
     }
 
@@ -46,13 +73,24 @@ impl Column {
     pub fn cell(self, row: &Row) -> (String, Tone) {
         let agent = row.agent;
         let attention = row.presence.attention();
+        let tokens = |count: fn(Totals) -> u64| {
+            let text = agent.tokens.map(|t| tokens::format(count(t)));
+            (text.unwrap_or_default(), Tone::Secondary)
+        };
         let (text, tone) = match self {
             Column::Agent => (agent.label.clone(), Tone::Plain),
             Column::Room => match row.presence.room() {
                 Some(room) => (room.title().to_owned(), Tone::Room(room)),
                 None => (String::new(), Tone::Plain),
             },
+            Column::Ticket => (row.ticket.clone().unwrap_or_default(), Tone::Plain),
+            Column::PullRequest => {
+                let label = agent.pull_request.as_ref().map(PullRequest::label);
+                (label.unwrap_or_default(), Tone::Plain)
+            }
             Column::Model => (agent.model.clone().unwrap_or_default(), Tone::Secondary),
+            Column::Context => tokens(|t| t.context),
+            Column::Output => tokens(|t| t.output),
             Column::LastAction => {
                 let detail = attention
                     .map(|n| n.detail.clone())
