@@ -20,6 +20,11 @@ PRs that break these won't be accepted.
   - Polls read only appended bytes.
   - The UI never blocks on I/O, and redraws only changed regions.
   - Changes that touch discovery, tailing or rendering include benchmark numbers.
+- **High quality.**
+  - The bar for quality is as high as the bar for performance and weight.
+  - What the office shows looks right and behaves believably.
+    For example, table tennis and pool play like the real games, with serves, rallies, misses and agents walking to their shots.
+  - Rendering is pixel-polished, with nothing clipping or overlapping wrongly and nothing teleporting.
 - **Safe.**
   - It never executes anything derived from transcript content.
   - The only process it spawns is the OS URL opener, for http/https URLs the person picked, passed as a single argument and never through a shell.
