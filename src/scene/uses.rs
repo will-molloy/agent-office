@@ -11,7 +11,8 @@ use crate::scene::desk::work;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Drink, Fixture, Game};
 use crate::scene::props::{
-    Prop, big_screen, bookshelf, cabinets, lab_bench, rack, test_rack, whiteboard,
+    Prop, arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank,
+    jukebox, lab_bench, rack, test_rack, vending, whiteboard,
 };
 
 /// One agent's part in an action.
@@ -118,7 +119,10 @@ const UNUSED: Uses = prop(&[], &[]);
 pub fn uses(fixture: Fixture) -> &'static Uses {
     match fixture {
         Fixture::DeskPair => &work::USES,
-        Fixture::Drinks(_) | Fixture::Game(_) | Fixture::CouchSet => &UNUSED,
+        Fixture::Drinks(Drink::Water) => &drinks::COOLER,
+        Fixture::Drinks(Drink::Coffee) => &drinks::COFFEE,
+        Fixture::CouchSet => &couch_set::USES,
+        Fixture::Game(_) => &UNUSED,
         Fixture::Prop(prop) => match prop {
             Prop::LabBench => &lab_bench::USES,
             Prop::Whiteboard => &whiteboard::USES,
@@ -126,6 +130,11 @@ pub fn uses(fixture: Fixture) -> &'static Uses {
             Prop::Rack => &rack::USES,
             Prop::TestRack => &test_rack::USES,
             Prop::Cabinets => &cabinets::USES,
+            Prop::Arcade => &arcade::USES,
+            Prop::Dartboard => &dartboard::USES,
+            Prop::Vending => &vending::USES,
+            Prop::FishTank => &fish_tank::USES,
+            Prop::Jukebox => &jukebox::USES,
             Prop::Bookshelf => &bookshelf::USES,
             Prop::Plant
             | Prop::Pinboard
@@ -134,7 +143,6 @@ pub fn uses(fixture: Fixture) -> &'static Uses {
             | Prop::BugBoard
             | Prop::Screens
             | Prop::ReadingTable => &UNUSED,
-            _ => &UNUSED,
         },
     }
 }

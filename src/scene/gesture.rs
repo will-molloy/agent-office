@@ -12,7 +12,8 @@ use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::layout::{Drink, Facing};
 use crate::scene::props::{
-    big_screen, bookshelf, cabinets, lab_bench, rack, test_rack, whiteboard,
+    arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank, jukebox,
+    lab_bench, rack, test_rack, vending, whiteboard,
 };
 use crate::scene::raster::Raster;
 
@@ -28,12 +29,19 @@ pub enum Gesture {
     /// Talking with the agent opposite, at a desk or a couch.
     Chat,
     Desk(work::Gesture),
+    Drinks(drinks::Gesture),
     LabBench(lab_bench::Gesture),
     Whiteboard(whiteboard::Gesture),
     BigScreen(big_screen::Gesture),
     Rack(rack::Gesture),
     TestRack(test_rack::Gesture),
     Cabinets(cabinets::Gesture),
+    CouchSet(couch_set::Gesture),
+    Arcade(arcade::Gesture),
+    Dartboard(dartboard::Gesture),
+    Vending(vending::Gesture),
+    FishTank(fish_tank::Gesture),
+    Jukebox(jukebox::Gesture),
     Bookshelf(bookshelf::Gesture),
 }
 
@@ -57,12 +65,19 @@ pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
             _ => Shape::default(),
         },
         Gesture::Desk(g) => work::shape(g, &m),
+        Gesture::Drinks(g) => drinks::shape(g, &m),
         Gesture::LabBench(g) => lab_bench::shape(g, &m),
         Gesture::Whiteboard(g) => whiteboard::shape(g, &m),
         Gesture::BigScreen(g) => big_screen::shape(g, &m),
         Gesture::Rack(g) => rack::shape(g, &m),
         Gesture::TestRack(g) => test_rack::shape(g, &m),
         Gesture::Cabinets(g) => cabinets::shape(g, &m),
+        Gesture::CouchSet(g) => couch_set::shape(g, &m),
+        Gesture::Arcade(g) => arcade::shape(g, &m),
+        Gesture::Dartboard(g) => dartboard::shape(g, &m),
+        Gesture::Vending(g) => vending::shape(g, &m),
+        Gesture::FishTank(g) => fish_tank::shape(g, &m),
+        Gesture::Jukebox(g) => jukebox::shape(g, &m),
         Gesture::Bookshelf(g) => bookshelf::shape(g, &m),
     }
 }
@@ -88,12 +103,19 @@ pub fn draw(a: &Actor, r: &mut Raster, layer: Layer) {
             }
         }
         Gesture::Watch | Gesture::Chat | Gesture::Desk(_) => {}
+        Gesture::Drinks(g) => drinks::draw(g, a, r, layer),
         Gesture::LabBench(g) => lab_bench::draw(g, a, r, layer),
         Gesture::Whiteboard(g) => whiteboard::draw(g, a, r, layer),
         Gesture::BigScreen(g) => big_screen::draw(g, a, r, layer),
         Gesture::Rack(g) => rack::draw(g, a, r, layer),
         Gesture::TestRack(g) => test_rack::draw(g, a, r, layer),
         Gesture::Cabinets(g) => cabinets::draw(g, a, r, layer),
+        Gesture::CouchSet(g) => couch_set::draw(g, a, r, layer),
+        Gesture::Arcade(_) => {}
+        Gesture::Dartboard(g) => dartboard::draw(g, a, r, layer),
+        Gesture::Vending(g) => vending::draw(g, a, r, layer),
+        Gesture::FishTank(g) => fish_tank::draw(g, a, r, layer),
+        Gesture::Jukebox(g) => jukebox::draw(g, a, r, layer),
         Gesture::Bookshelf(g) => bookshelf::draw(g, a, r, layer),
     }
 }
