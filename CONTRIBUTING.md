@@ -62,6 +62,7 @@ Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 - `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG.
   - It leaves out the table and the border, because it can't capture the terminal's font.
 - `tests/pixel_office.rs` compares the PNG with `tests/screenshots/<theme>.png`.
+  - A holiday's screenshots are `<theme>-<holiday>.png`.
   - Every new theme needs a screenshot test.
   - A failed test saves the new screenshot in `target/tmp/screenshots/`.
   - `UPDATE_SCREENSHOTS=1 cargo test --locked` updates the saved screenshots.
