@@ -68,7 +68,7 @@ fn front_key(piece: &Piece) -> i32 {
 /// the pieces in front of it.
 fn draw(layout: &Layout) -> Layers {
     let camera = &layout.camera;
-    let (r, g, b) = camera.palette.outside;
+    let (r, g, b) = camera.palette().outside;
     let mut background = RgbaImage::from_pixel(camera.width, camera.height, Rgba([r, g, b, 255]));
     let mut r = camera.raster(&mut background);
     room_shell::draw(&mut r, layout);
@@ -174,7 +174,7 @@ pub fn compose(
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
             Item::Table(t, on) => {
-                let sprite = game_table::sprite(camera.palette, camera.scale, on);
+                let sprite = game_table::sprite(camera.palette(), camera.scale, on);
                 let (x, y) = t.anchor();
                 blit(
                     &mut image,
@@ -184,7 +184,7 @@ pub fn compose(
                 );
             }
             Item::Agent(agent) => {
-                let sprite = sprite(camera.palette, camera.scale, &agent.look);
+                let sprite = sprite(camera.palette(), camera.scale, &agent.look);
                 blit(
                     &mut image,
                     &sprite.image,
@@ -194,7 +194,7 @@ pub fn compose(
             }
         }
     }
-    let marker = arrow(camera.palette, camera.scale);
+    let marker = arrow(camera.palette(), camera.scale);
     for agent in agents.iter().filter(|a| a.look.selected) {
         blit(
             &mut image,

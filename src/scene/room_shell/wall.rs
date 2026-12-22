@@ -1,0 +1,21 @@
+//! The back wall's surface and its base. Openings go over the surface, and the
+//! base goes over everything that stands against the wall.
+
+mod plain;
+
+use crate::scene::raster::Raster;
+use crate::scene::room_shell::style::WallFinish;
+
+/// Draws the wall `w` tiles wide, from the floor to its top.
+pub fn body(r: &mut Raster, w: f32, finish: WallFinish) {
+    match finish {
+        WallFinish::Plain => plain::body(r, w),
+    }
+}
+
+/// Draws the base along the wall's foot.
+pub fn base(r: &mut Raster, w: f32, finish: WallFinish) {
+    match finish {
+        WallFinish::Plain => plain::base(r, w),
+    }
+}
