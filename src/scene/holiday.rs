@@ -8,6 +8,7 @@
 //! and sprite is keyed by it.
 
 mod christmas;
+mod easter;
 #[cfg(test)]
 pub mod fixture;
 mod new_year;
@@ -126,7 +127,7 @@ pub struct Dressing {
 }
 
 /// Every holiday, in the order they are listed.
-pub const HOLIDAYS: &[&Holiday] = &[&christmas::HOLIDAY, &new_year::HOLIDAY];
+pub const HOLIDAYS: &[&Holiday] = &[&christmas::HOLIDAY, &new_year::HOLIDAY, &easter::HOLIDAY];
 
 /// The holiday that `auto` dresses the office for on `date`, if any.
 pub fn on(date: NaiveDate) -> Option<Dressing> {
