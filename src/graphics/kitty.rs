@@ -23,6 +23,7 @@ use crate::scene::camera::{SUB, Scale};
 use crate::scene::game_table::{self, OnTable};
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
+use crate::scene::theme::Theme;
 
 /// Sprites kept before everything is sent again from scratch.
 const MAX_SPRITES: usize = 2000;
@@ -37,6 +38,10 @@ enum SpriteKind {
     Table(OnTable),
     Arrow,
 }
+
+/// What decides a sprite's pixels: what it shows, its scale and the theme it is
+/// drawn in.
+type SpriteKey = (SpriteKind, Scale, &'static Theme);
 
 /// Something placed in a room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -86,7 +91,7 @@ pub struct Kitty {
     /// The screen size in cells the images were placed on.
     pub screen: Option<Size>,
     floors: [Option<Floor>; Room::ALL.len()],
-    sprites: HashMap<(SpriteKind, Scale), Sent>,
+    sprites: HashMap<SpriteKey, Sent>,
     placed: BTreeMap<Slot, Placed>,
     last_id: u32,
 }
@@ -153,7 +158,7 @@ impl Kitty {
             let Some(on) = *on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale);
+            let balls = (SpriteKind::Table(on), camera.scale, camera.theme);
             let sent = self.sprite(out, balls, || {
                 game_table::sprite(camera.palette(), camera.scale, on)
             });
@@ -174,16 +179,15 @@ impl Kitty {
                 let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
                 (slot, sent.image, corner, z, Some(sent.size))
             };
-            let key = (SpriteKind::Avatar(agent.look), camera.scale);
+            let key = (SpriteKind::Avatar(agent.look), camera.scale, camera.theme);
             let avatar = self.sprite(out, key, || {
                 sprite(camera.palette(), camera.scale, &agent.look)
             });
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
-                let marker = self.sprite(out, (SpriteKind::Arrow, camera.scale), || {
-                    arrow(camera.palette(), camera.scale)
-                });
+                let key = (SpriteKind::Arrow, camera.scale, camera.theme);
+                let marker = self.sprite(out, key, || arrow(camera.palette(), camera.scale));
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }
         }
@@ -269,12 +273,7 @@ impl Kitty {
     }
 
     /// A sprite as sent, sending it first if it is new.
-    fn sprite(
-        &mut self,
-        out: &mut Vec<u8>,
-        key: (SpriteKind, Scale),
-        draw: impl FnOnce() -> Sprite,
-    ) -> Sent {
+    fn sprite(&mut self, out: &mut Vec<u8>, key: SpriteKey, draw: impl FnOnce() -> Sprite) -> Sent {
         if let Some(&kept) = self.sprites.get(&key) {
             return kept;
         }
@@ -373,6 +372,7 @@ mod tests {
     use crate::scene::camera::Camera;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
+    use crate::scene::theme::THEMES;
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -428,6 +428,54 @@ mod tests {
         assert_eq!(same, "");
         assert_eq!(sent(&moved), (0, 1));
         assert_eq!(sent(&again), sent(&first));
+    }
+
+    #[test]
+    fn a_new_theme_sends_the_floor_and_every_sprite_again() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Desk,
+            facing: Facing::Down,
+            frame: 0,
+            selected: true,
+            drink: None,
+            act: None,
+        };
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                look,
+                x: 400,
+                y: 150,
+                pool: None,
+            }],
+            tables: Vec::new(),
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+
+        let layouts: Vec<Layout> = THEMES
+            .iter()
+            .map(|theme| Layout::new(fit.themed(theme)))
+            .collect();
+        let sent: Vec<usize> = layouts
+            .iter()
+            .map(|layout| {
+                kitty.draw(&mut out, area, room, &frame(layout));
+                text(&mut out).matches("a=t,").count()
+            })
+            .collect();
+
+        // The background, an overlay for the big screen, each desk and the
+        // front chair, the agent and its arrow, for every theme.
+        assert_eq!(sent, vec![7; THEMES.len()]);
     }
 
     #[test]
