@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn message_clicks_anywhere_but_scrolls_only_over_the_table() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
-        let hits = frame::draw(&[], &Ui::default(), &mut buf);
+        let hits = frame::draw(&[], &Ui::default(), chrono::DateTime::UNIX_EPOCH, &mut buf);
         let mouse = |kind, row| {
             let (column, modifiers) = (5, NONE);
             let event = MouseEvent {
