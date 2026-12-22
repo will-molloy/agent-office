@@ -1,8 +1,11 @@
 //! Builders for synthetic transcripts.
 
+use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 
+use crate::domain::agent::Who;
+use crate::domain::agent_state::AgentState;
 use crate::domain::transcript::{Ask, Event, Line, Tool, ToolCall, ToolInput, ToolResult};
 
 /// The UTC time of day `time`, such as `10:00:00`, on the day every synthetic line is written.
@@ -62,6 +65,15 @@ pub fn result(time: &str, id: Option<&str>, is_error: bool) -> Line {
     line(time, vec![Event::ToolResult(ToolResult { id, is_error })])
 }
 
+/// A session in `/home/dev/api-repo` that has seen no lines.
+pub fn session() -> AgentState {
+    let who = Who::Session {
+        custom_title: None,
+        summary: None,
+    };
+    AgentState::new(PathBuf::from("s.jsonl"), "-home-dev-api-repo".into(), who)
+}
+
 /// Edits `main.rs` as call `e1` at 10:00:00, on a ticket branch.
 pub fn edit() -> Line {
     let call = call(
@@ -96,3 +108,9 @@ pub fn reply() -> Line {
     line("10:01:00", vec![Event::Reply { preview }])
 }
 
+/// The session after folding `lines` in order.
+pub fn folded(lines: impl IntoIterator<Item = Line>) -> AgentState {
+    let mut agent = session();
+    lines.into_iter().for_each(|line| agent.apply(line));
+    agent
+}

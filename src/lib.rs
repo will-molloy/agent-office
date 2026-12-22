@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod domain {
+    pub mod agent;
+    pub mod agent_state;
     pub mod classify;
     pub mod room;
     pub mod rules;
