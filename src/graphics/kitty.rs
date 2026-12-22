@@ -1,0 +1,394 @@
+//! The Kitty protocol: images sent once, then placed, moved and removed.
+//!
+//! A room's background and overlays are sent once per floor. Each distinct
+//! sprite is sent once and placed in any room. Each frame places every image
+//! at its cell, pixel offset and depth, and writes only placements that
+//! changed. Output comes in a fixed order, so equal frames write equal bytes.
+//!
+//! It's hand-rolled to keep animation cheap, since `ratatui-image` resends
+//! the whole picture on every change and can't move a placement.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
+
+use base64::prelude::{BASE64_STANDARD, Engine};
+use image::DynamicImage;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use ratatui::layout::{Rect, Size};
+
+use crate::domain::room::Room;
+use crate::graphics::FloorKey;
+use crate::scene::agent::{Figure, Sprite, arrow, sprite};
+use crate::scene::camera::{SUB, Scale};
+use crate::scene::floor::RoomFrame;
+use crate::scene::render;
+
+/// Sprites kept before everything is sent again from scratch.
+const MAX_SPRITES: usize = 2000;
+
+/// Image and placement ids start here, away from small ids other programs may use.
+const FIRST_ID: u32 = 0x00A0_0000;
+
+/// What a sprite shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Look {
+    Figure(Figure),
+    Arrow,
+}
+
+/// Something placed in a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Background,
+    Overlay(usize),
+    Agent(u64),
+    Arrow(u64),
+}
+
+type Slot = (Room, Part);
+
+/// A sent sprite: its image id, its anchor at the feet, and its size in pixels.
+#[derive(Clone, Copy)]
+struct Sent {
+    image: u32,
+    anchor: (i64, i64),
+    size: (u32, u32),
+}
+
+/// One image placed: its cell, its pixel offset in the cell, its depth, and
+/// the part of it shown as `(x, y, width, height)` when not all of it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Placed {
+    image: u32,
+    placement: u32,
+    cell: (u16, u16),
+    offset: (u32, u32),
+    z: i32,
+    crop: Option<(u32, u32, u32, u32)>,
+}
+
+/// A room's floor as sent: what it was drawn for, its background, and each
+/// overlay with its top-left corner and front.
+struct Floor {
+    key: FloorKey,
+    background: u32,
+    overlays: Vec<(u32, (i64, i64), f32)>,
+}
+
+#[derive(Default)]
+pub struct Kitty {
+    /// The screen size in cells the images were placed on.
+    pub screen: Option<Size>,
+    floors: [Option<Floor>; Room::ALL.len()],
+    sprites: HashMap<(Look, Scale), Sent>,
+    placed: BTreeMap<Slot, Placed>,
+    last_id: u32,
+}
+
+impl Kitty {
+    fn id(&mut self) -> u32 {
+        self.last_id = self.last_id.max(FIRST_ID) + 1;
+        self.last_id
+    }
+
+    /// Frees every image sent, so the next frame starts again.
+    pub fn reset(&mut self, out: &mut Vec<u8>) {
+        let mut images: Vec<u32> = self.sprites.values().map(|s| s.image).collect();
+        for floor in self.floors.iter_mut().filter_map(Option::take) {
+            images.push(floor.background);
+            images.extend(floor.overlays.iter().map(|o| o.0));
+        }
+        images.sort_unstable();
+        images.iter().for_each(|&id| delete_image(out, id));
+        self.sprites.clear();
+        self.placed.clear();
+    }
+
+    /// Removes every placement, keeping the images.
+    pub fn hide(&mut self, out: &mut Vec<u8>) {
+        for (_, placed) in std::mem::take(&mut self.placed) {
+            delete_placement(out, placed.image, placed.placement);
+        }
+    }
+
+    /// Places `room`'s `frame` in `area`, in cells `font` pixels big.
+    pub fn draw(
+        &mut self,
+        out: &mut Vec<u8>,
+        (area, font): (Rect, (u16, u16)),
+        room: Room,
+        frame: &RoomFrame,
+    ) {
+        let camera = frame.layout.camera;
+        if self.sprites.len() > MAX_SPRITES {
+            self.reset(out);
+        }
+        let key = (camera, frame.fade);
+        if self.floors[room.index()]
+            .as_ref()
+            .is_none_or(|f| f.key != key)
+        {
+            self.send_floor(out, room, frame);
+        }
+
+        // Each image with its top-left corner, its depth, and a sprite's size, so it can be cut.
+        let floor = self.floors[room.index()].as_ref().expect("just sent");
+        let mut wanted = vec![((room, Part::Background), floor.background, (0, 0), 0, None)];
+        for (i, &(image, corner, front)) in floor.overlays.iter().enumerate() {
+            wanted.push((
+                (room, Part::Overlay(i)),
+                image,
+                corner,
+                depth(front, 0),
+                None,
+            ));
+        }
+        for agent in &frame.agents {
+            let feet = agent.feet(&camera);
+            let at = |sent: Sent, slot, z| {
+                let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
+                (slot, sent.image, corner, z, Some(sent.size))
+            };
+            let figure = (Look::Figure(agent.figure), camera.scale);
+            let body = self.sprite(out, figure, || sprite(camera.scale, &agent.figure));
+            let z = depth(agent.y as f32 / SUB, 2);
+            wanted.push(at(body, (room, Part::Agent(agent.id)), z));
+            if agent.figure.selected {
+                let marker = self.sprite(out, (Look::Arrow, camera.scale), || arrow(camera.scale));
+                wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
+            }
+        }
+
+        // A placement is not clipped, so a sprite shows only its part above the
+        // floor's front edge, and one wholly below it is left out.
+        let edge = camera.front_edge().clamp(0, i64::from(camera.height)) as u32;
+        let mut seen = Vec::new();
+        for (slot, image, (left, top), z, size) in wanted {
+            let crop = match size {
+                Some(size) => match visible((left, top), size, (camera.width, edge)) {
+                    Some(crop) => crop,
+                    None => continue,
+                },
+                None => None,
+            };
+            seen.push(slot);
+            let (px, py) = (left.max(0) as u32, top.max(0) as u32);
+            let (fw, fh) = (u32::from(font.0), u32::from(font.1));
+            let column = (px / fw).min(u32::from(area.width.saturating_sub(1))) as u16;
+            let row = (py / fh).min(u32::from(area.height.saturating_sub(1))) as u16;
+            let offset = (px - u32::from(column) * fw, py - u32::from(row) * fh);
+            let old = self.placed.get(&slot).copied();
+            let placement = match old {
+                Some(old) if old.image == image => old.placement,
+                Some(old) => {
+                    delete_placement(out, old.image, old.placement);
+                    old.placement
+                }
+                None => self.id(),
+            };
+            let cell = (area.x + column, area.y + row);
+            let new = Placed {
+                image,
+                placement,
+                cell,
+                offset,
+                z,
+                crop,
+            };
+            if old != Some(new) {
+                place(out, &new);
+                self.placed.insert(slot, new);
+            }
+        }
+        self.placed.retain(|slot, old| {
+            let keep = slot.0 != room || seen.contains(slot);
+            if !keep {
+                delete_placement(out, old.image, old.placement);
+            }
+            keep
+        });
+    }
+
+    /// Sends `room`'s floor for `frame`, freeing the one it replaces.
+    fn send_floor(&mut self, out: &mut Vec<u8>, room: Room, frame: &RoomFrame) {
+        // Placements of a deleted image go with it.
+        if let Some(old) = self.floors[room.index()].take() {
+            delete_image(out, old.background);
+            old.overlays.iter().for_each(|o| delete_image(out, o.0));
+        }
+        let floor =
+            |&(r, part): &Slot| r == room && matches!(part, Part::Background | Part::Overlay(_));
+        self.placed.retain(|slot, _| !floor(slot));
+        let layers = render::layers(frame.layout, frame.fade);
+        let background = self.id();
+        transmit(out, background, layers.background);
+        let mut overlays = Vec::new();
+        for overlay in layers.overlays {
+            let id = self.id();
+            transmit(out, id, overlay.image);
+            overlays.push((id, (overlay.left, overlay.top), overlay.front));
+        }
+        let key = (frame.layout.camera, frame.fade);
+        self.floors[room.index()] = Some(Floor {
+            key,
+            background,
+            overlays,
+        });
+    }
+
+    /// A sprite as sent, sending it first if it is new.
+    fn sprite(
+        &mut self,
+        out: &mut Vec<u8>,
+        look: (Look, Scale),
+        draw: impl FnOnce() -> Sprite,
+    ) -> Sent {
+        if let Some(&kept) = self.sprites.get(&look) {
+            return kept;
+        }
+        let sprite = draw();
+        let image = self.id();
+        let sent = Sent {
+            image,
+            anchor: sprite.anchor,
+            size: sprite.image.dimensions(),
+        };
+        transmit(out, image, sprite.image);
+        self.sprites.insert(look, sent);
+        sent
+    }
+}
+
+/// The part of a `size` image at `corner` inside a `picture` sized area, as
+/// `(x, y, width, height)` within the image: `Some(None)` when all of it is
+/// inside, and `None` when none of it is.
+fn visible(
+    (left, top): (i64, i64),
+    (w, h): (u32, u32),
+    (width, height): (u32, u32),
+) -> Option<Option<(u32, u32, u32, u32)>> {
+    let (x0, y0) = (left.max(0), top.max(0));
+    let x1 = (left + i64::from(w)).min(i64::from(width));
+    let y1 = (top + i64::from(h)).min(i64::from(height));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let [x, y, w_shown, h_shown] = [x0 - left, y0 - top, x1 - x0, y1 - y0].map(|v| v as u32);
+    let crop = (x, y, w_shown, h_shown);
+    Some((crop != (0, 0, w, h)).then_some(crop))
+}
+
+/// The z-index for something at `front` tiles. `tie` orders things at the same depth.
+fn depth(front: f32, tie: i32) -> i32 {
+    1 + (front.max(0.0) * 64.0) as i32 * 4 + tie
+}
+
+/// Sends an image as PNG, without showing it.
+fn transmit(out: &mut Vec<u8>, id: u32, image: image::RgbaImage) {
+    let mut png = Vec::new();
+    let encoder = PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub);
+    let encoded = DynamicImage::ImageRgba8(image).write_with_encoder(encoder);
+    if encoded.is_err() {
+        return;
+    }
+    let data = BASE64_STANDARD.encode(png);
+    let chunks: Vec<&[u8]> = data.as_bytes().chunks(4096).collect();
+    for (i, chunk) in chunks.iter().enumerate() {
+        let more = u8::from(i + 1 < chunks.len());
+        match i {
+            0 => write!(out, "\x1b_Ga=t,f=100,i={id},q=2,m={more};"),
+            _ => write!(out, "\x1b_Gm={more};"),
+        }
+        .ok();
+        out.extend_from_slice(chunk);
+        out.extend_from_slice(b"\x1b\\");
+    }
+}
+
+/// Places an image, or the part of it in `crop`, at a cell, offset by pixels
+/// within it, without moving the cursor.
+fn place(out: &mut Vec<u8>, p: &Placed) {
+    let ((column, row), (x, y)) = ((p.cell.0 + 1, p.cell.1 + 1), p.offset);
+    let (image, placement, z) = (p.image, p.placement, p.z);
+    write!(out, "\x1b[{row};{column}H").ok();
+    write!(
+        out,
+        "\x1b_Ga=p,i={image},p={placement},X={x},Y={y},z={z},C=1,q=2"
+    )
+    .ok();
+    if let Some((x, y, w, h)) = p.crop {
+        write!(out, ",x={x},y={y},w={w},h={h}").ok();
+    }
+    out.extend_from_slice(b"\x1b\\");
+}
+
+fn delete_placement(out: &mut Vec<u8>, image: u32, placement: u32) {
+    write!(out, "\x1b_Ga=d,d=i,i={image},p={placement},q=2\x1b\\").ok();
+}
+
+fn delete_image(out: &mut Vec<u8>, image: u32) {
+    write!(out, "\x1b_Ga=d,d=I,i={image},q=2\x1b\\").ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::domain::room::Department;
+    use crate::scene::agent::{Look as Colours, Pose};
+    use crate::scene::camera::Camera;
+    use crate::scene::floor::Drawn;
+    use crate::scene::layout::{Facing, Layout};
+
+    fn text(out: &mut Vec<u8>) -> String {
+        String::from_utf8_lossy(&std::mem::take(out)).into_owned()
+    }
+
+    #[test]
+    fn a_frame_sends_each_image_once_moves_what_moved_and_resends_after_a_reset() {
+        let room = Room::Department(Department::Dev);
+        let layout = Layout::new(Camera::new(room, 2, 600, 300));
+        let figure = Figure {
+            look: Colours::of(1, false),
+            pose: Pose::Desk,
+            facing: Facing::Down,
+            frame: 0,
+            selected: false,
+            act: None,
+        };
+        let frame = |x| RoomFrame {
+            layout: &layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                figure,
+                x,
+                y: 150,
+            }],
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+
+        kitty.draw(&mut out, area, room, &frame(400));
+        let first = text(&mut out);
+        kitty.draw(&mut out, area, room, &frame(400));
+        let same = text(&mut out);
+        kitty.draw(&mut out, area, room, &frame(464));
+        let moved = text(&mut out);
+        kitty.reset(&mut out);
+        kitty.draw(&mut out, area, room, &frame(464));
+        let again = text(&mut out);
+
+        let sent = |text: &str| (text.matches("a=t,").count(), text.matches("a=p,").count());
+
+        // The background, an overlay per desk and the front chair, and the agent.
+        assert_eq!(sent(&first), (5, 5));
+        assert_eq!(same, "");
+        assert_eq!(sent(&moved), (0, 1));
+        assert_eq!(sent(&again), sent(&first));
+    }
+}

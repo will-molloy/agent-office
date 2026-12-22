@@ -28,10 +28,14 @@ pub mod source {
 }
 
 pub mod scene {
+    pub mod agent;
     pub mod camera;
+    pub mod desk;
+    pub mod floor;
     pub mod growth;
     pub mod layout;
     pub mod raster;
+    pub mod render;
     pub mod tiers;
 }
 
@@ -49,6 +53,7 @@ pub mod ui {
 }
 
 pub mod aidlc;
+pub mod graphics;
 pub mod open_url;
 pub mod run;
 pub mod shell;

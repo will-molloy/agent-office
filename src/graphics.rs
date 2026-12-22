@@ -1,0 +1,225 @@
+//! Sends the office to the terminal with the Kitty, iTerm2 or Sixel graphics protocol.
+//!
+//! Each room is its own picture. With Kitty its background and overlays go
+//! up once per floor, and each agent is a small image placed over them, so a
+//! frame where agents change only moves placements. iTerm2 and Sixel have no
+//! placements, so a room's whole picture is composed and sent when it changes,
+//! and the last two of each room are kept for a frame that repeats one.
+
+mod kitty;
+
+use std::io::{self, Write};
+
+use image::DynamicImage;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Rect, Size};
+use ratatui::widgets::Widget;
+use ratatui_image::picker::{Capability, Picker, ProtocolType};
+use ratatui_image::protocol::Protocol as Encoded;
+use ratatui_image::{Image, Resize};
+
+use crate::domain::room::Room;
+use crate::graphics::kitty::Kitty;
+use crate::scene::agent::Figure;
+use crate::scene::camera::Camera;
+use crate::scene::floor::RoomFrame;
+use crate::scene::render::{self, Layers};
+use crate::scene::tiers::Crossfade;
+
+/// The graphics protocol the terminal speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Protocol {
+    Kitty,
+    Iterm2,
+    Sixel,
+}
+
+impl Protocol {
+    pub fn name(self) -> &'static str {
+        match self {
+            Protocol::Kitty => "Kitty",
+            Protocol::Iterm2 => "iTerm2",
+            Protocol::Sixel => "Sixel",
+        }
+    }
+}
+
+/// A room's floor as drawn: its camera, and the picture it is crossfading from.
+type FloorKey = (Camera, Option<Crossfade>);
+
+/// A composed picture's agents and size, which with its floor decide its pixels.
+type ComposedKey = (Option<Crossfade>, usize, Vec<(u64, Figure, i32, i32)>, Size);
+
+enum Encoder {
+    Kitty(Box<Kitty>),
+
+    /// Each room's floor layers, and its last pictures with when each was last shown.
+    Composed(Box<[ComposedRoom; Room::ALL.len()]>, u64),
+}
+
+#[derive(Default)]
+struct ComposedRoom {
+    floor: Option<(FloorKey, Layers)>,
+    kept: Vec<(ComposedKey, Encoded, u64)>,
+}
+
+pub struct Graphics {
+    picker: Picker,
+    encoder: Encoder,
+
+    /// Escape sequences waiting to be written after the frame.
+    out: Vec<u8>,
+}
+
+impl Graphics {
+    /// Asks the terminal which graphics protocol it speaks, reading its reply
+    /// from stdin, so it runs before any key is read. `None` when it speaks none.
+    pub fn detect() -> Option<Graphics> {
+        let mut picker = Picker::from_query_stdio().ok()?;
+
+        // The picker turns Sixel off in Konsole, which draws it well enough for
+        // a picture that changes as a whole, given the cell size it reported.
+        let konsole = std::env::var("KONSOLE_VERSION").is_ok_and(|v| !v.is_empty());
+        let sized = picker
+            .capabilities()
+            .iter()
+            .any(|c| matches!(c, Capability::CellSize(Some(_))));
+        if konsole && sized && picker.protocol_type() == ProtocolType::Halfblocks {
+            picker.set_protocol_type(ProtocolType::Sixel);
+        }
+        Graphics::new(picker)
+    }
+
+    /// Graphics through `picker`, or `None` when it has no graphics protocol.
+    pub fn new(picker: Picker) -> Option<Graphics> {
+        let encoder = match picker.protocol_type() {
+            ProtocolType::Halfblocks => return None,
+            ProtocolType::Kitty => Encoder::Kitty(Box::default()),
+            ProtocolType::Iterm2 | ProtocolType::Sixel => Encoder::Composed(Box::default(), 0),
+        };
+        Some(Graphics {
+            picker,
+            encoder,
+            out: Vec::new(),
+        })
+    }
+
+    pub fn protocol(&self) -> Protocol {
+        match self.picker.protocol_type() {
+            ProtocolType::Kitty => Protocol::Kitty,
+            ProtocolType::Iterm2 => Protocol::Iterm2,
+            _ => Protocol::Sixel,
+        }
+    }
+
+    /// The terminal's cell size in pixels.
+    pub fn font(&self) -> (u16, u16) {
+        let size = self.picker.font_size();
+        (size.width.max(1), size.height.max(1))
+    }
+
+    /// Takes on a new cell size, as when the font size changes, so the next
+    /// frame is drawn again at it. Returns whether the size changed.
+    pub fn set_font(&mut self, (width, height): (u16, u16)) -> bool {
+        if (width, height) == self.font() || width == 0 || height == 0 {
+            return false;
+        }
+        let protocol = self.picker.protocol_type();
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((width, height).into());
+        picker.set_protocol_type(protocol);
+        self.picker = picker;
+        self.reset();
+        true
+    }
+
+    /// Drops everything sent, so the next frame sends it all again, as a
+    /// terminal may free images when it clears the screen for a resize.
+    pub fn reset(&mut self) {
+        match &mut self.encoder {
+            Encoder::Kitty(kitty) => kitty.reset(&mut self.out),
+            Encoder::Composed(rooms, _) => **rooms = Default::default(),
+        }
+    }
+
+    /// Starts a frame on a screen of `size` cells, resetting on a new size.
+    pub fn begin_frame(&mut self, size: Size) {
+        if let Encoder::Kitty(kitty) = &mut self.encoder
+            && kitty.screen != Some(size)
+        {
+            kitty.reset(&mut self.out);
+            kitty.screen = Some(size);
+        }
+    }
+
+    /// Takes the office off the screen for a frame that does not show it.
+    pub fn hide(&mut self) {
+        if let Encoder::Kitty(kitty) = &mut self.encoder {
+            kitty.hide(&mut self.out);
+        }
+    }
+
+    /// Draws `room`'s `frame` to fill `area`. Returns `false` when it could not be encoded.
+    pub fn draw(&mut self, buf: &mut Buffer, area: Rect, room: Room, frame: &RoomFrame) -> bool {
+        if area.is_empty() {
+            return true;
+        }
+        let font = self.font();
+        let key = (frame.layout.camera, frame.fade);
+        let (rooms, clock) = match &mut self.encoder {
+            Encoder::Kitty(kitty) => {
+                kitty.draw(&mut self.out, (area, font), room, frame);
+                return true;
+            }
+            Encoder::Composed(rooms, clock) => (rooms, clock),
+        };
+        *clock += 1;
+        let shown = &mut rooms[room.index()];
+        let agents = frame
+            .agents
+            .iter()
+            .map(|a| (a.id, a.figure, a.x, a.y))
+            .collect();
+        let wanted = (frame.fade, frame.layout.camera.tier, agents, area.as_size());
+        if let Some((_, encoded, used)) = shown.kept.iter_mut().find(|(k, ..)| *k == wanted) {
+            *used = *clock;
+            Image::new(encoded).render(area, buf);
+            return true;
+        }
+        if shown.floor.as_ref().is_none_or(|(k, _)| *k != key) {
+            shown.floor = Some((key, render::layers(frame.layout, frame.fade)));
+        }
+        let (_, layers) = shown.floor.as_ref().expect("just drawn");
+        let image = render::compose(layers, &frame.layout.camera, &frame.agents);
+        let fit = Resize::Fit(None);
+        let Ok(encoded) =
+            self.picker
+                .new_protocol(DynamicImage::ImageRgba8(image), area.as_size(), fit)
+        else {
+            return false;
+        };
+        if shown.kept.len() >= 2 {
+            let oldest = shown
+                .kept
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, (.., used))| *used);
+            let oldest = oldest.map(|(i, _)| i).expect("two kept");
+            shown.kept.remove(oldest);
+        }
+        Image::new(&encoded).render(area, buf);
+        shown.kept.push((wanted, encoded, *clock));
+        true
+    }
+
+    /// Writes the frame's escape sequences, keeping the cursor where it was.
+    pub fn flush(&mut self, to: &mut impl Write) -> io::Result<()> {
+        if self.out.is_empty() {
+            return Ok(());
+        }
+        to.write_all(b"\x1b7")?;
+        to.write_all(&std::mem::take(&mut self.out))?;
+        to.write_all(b"\x1b8")?;
+        to.flush()
+    }
+}
