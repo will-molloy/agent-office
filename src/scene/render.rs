@@ -14,6 +14,7 @@ use crate::scene::game_table::{self, GameTable, OnTable};
 use crate::scene::glow::{self, Glow};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
+use crate::scene::raster::Raster;
 use crate::scene::room_frame::Drawn;
 use crate::scene::room_shell;
 use crate::scene::tiers::{CROSSFADES, Crossfade};
@@ -69,6 +70,14 @@ fn front_key(piece: &Piece) -> i32 {
     (piece.foot.y1 * 16.0).round() as i32
 }
 
+/// Draws `piece` as `camera`'s room has it, with what its holiday adds to it.
+fn paint(r: &mut Raster, camera: &Camera, piece: &Piece) {
+    props::draw(r, camera.room, piece);
+    if let Some(holiday) = camera.holiday {
+        holiday.on_piece(r, piece);
+    }
+}
+
 /// Draws the floor, the walls and every piece back to front, then cuts each
 /// group of occluding pieces into an overlay that leaves out the pixels of
 /// the pieces in front of it.
@@ -81,7 +90,7 @@ fn draw(layout: &Layout) -> Layers {
     let mut order: Vec<&Piece> = layout.pieces.iter().collect();
     order.sort_by(|a, b| a.foot.y1.total_cmp(&b.foot.y1));
     for piece in order {
-        props::draw(&mut r, camera.room, piece);
+        paint(&mut r, camera, piece);
     }
 
     // One overlay per front: every occluding piece with that front.
@@ -99,9 +108,7 @@ fn draw(layout: &Layout) -> Layers {
     let mut overlays = Vec::new();
     for (key, group) in groups {
         let mut r = camera.raster(&mut scratch);
-        group
-            .iter()
-            .for_each(|p| props::draw(&mut r, camera.room, p));
+        group.iter().for_each(|p| paint(&mut r, camera, p));
         let Some((left, top, right, bottom)) = r.touched else {
             continue;
         };
@@ -109,7 +116,7 @@ fn draw(layout: &Layout) -> Layers {
         // The pieces in front of the group stay over it.
         let mut r = camera.raster(&mut cover);
         let nearer = layout.pieces.iter().filter(|p| front_key(p) > key);
-        nearer.for_each(|p| props::draw(&mut r, camera.room, p));
+        nearer.for_each(|p| paint(&mut r, camera, p));
         let covered = r.touched;
         if let Some((cl, ct, cr, cb)) = covered {
             for y in ct.max(top)..cb.min(bottom) {

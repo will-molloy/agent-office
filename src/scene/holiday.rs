@@ -16,6 +16,7 @@ mod halloween;
 mod new_year;
 mod spots;
 mod swag;
+mod valentines;
 
 use chrono::NaiveDate;
 
@@ -76,7 +77,16 @@ impl Holiday {
             Holiday::Christmas => christmas::wall(r, layout),
             Holiday::Halloween => halloween::wall(r, layout),
             Holiday::NewYear(year) => new_year::wall(r, layout, year),
-            Holiday::Easter | Holiday::Valentines => {}
+            Holiday::Valentines => valentines::wall(r, layout),
+            Holiday::Easter => {}
+        }
+    }
+
+    /// Draws what it adds to `piece`, after the piece itself.
+    pub fn on_piece(self, r: &mut Raster, piece: &Piece) {
+        match self {
+            Holiday::Valentines => valentines::on_piece(r, piece),
+            Holiday::Christmas | Holiday::NewYear(_) | Holiday::Easter | Holiday::Halloween => {}
         }
     }
 
