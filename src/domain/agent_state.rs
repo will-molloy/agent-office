@@ -14,7 +14,7 @@ use crate::domain::room::Department;
 use crate::domain::tool_summary::{self, ToolSummary};
 use crate::domain::transcript::{Event, Line, Note, Waits};
 
-/// Recent tool summaries kept for the details pane.
+/// Recent tool summaries kept.
 const RECENT_SUMMARIES: usize = 20;
 
 /// Calls tracked while they wait for their results.

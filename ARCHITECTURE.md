@@ -105,7 +105,7 @@ Each publish is a new immutable slice, so the main loop reads it without a lock.
 Between events the thread sleeps, so an idle office costs one full rescan every `FULL_SCAN_EVERY`.
 
 `aidlc` is an optional adapter.
-When a session's working directory has an AI-DLC `aidlc-state.md`, its active agent's role decides the session's room, and its stage shows in the details pane.
+When a session's working directory has an AI-DLC `aidlc-state.md`, its active agent's role decides the session's room.
 
 ## Main (UI) thread
 
@@ -124,7 +124,7 @@ Each pass draws the frame from scratch.
   It groups the rows as need attention, working, idle, then home.
   It sorts the need attention group newest first, and the others by the chosen `Sort`.
 - `Ui::reconcile` repairs the selection after agents come and go.
-- `frame::draw` draws the border with the header counts and key hints, the office when it fits, the table and any open pane.
+- `frame::draw` draws the border with the header counts and key hints, the office when it fits, and the table.
   [Office art](#office-art) covers the office.
   It fits every text with `text::fit`, so nothing clips.
   It returns `Hits`, which records where each clickable agent landed and where the table is.
@@ -133,7 +133,7 @@ Each pass draws the frame from scratch.
 Input goes back through the same state.
 
 - `input::message` turns an input event into a `Msg`, using the `Hits` from the last draw.
-- `update` applies the `Msg` to the `Ui`, which holds the sort, the open pane, the selected agent and the selected cell.
+- `update` applies the `Msg` to the `Ui`, which holds the sort, the selected agent and the selected cell.
   It may return an `Effect`, which is `Quit`, `Rescan` or `Open`.
 - On `Open`, the main loop hands the PR link, or the ticket link the `--ticket-url` template fills, to `open_url`.
 
@@ -147,7 +147,7 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 
 `frame::draw` picks the office to draw.
 
-- `pixel_office` draws it when the terminal draws pictures and no pane is open.
+- `pixel_office` draws it when the terminal draws pictures and the office fits.
   `Pictures::detect` asks the terminal for its protocol at startup, and `--art` can force pixel or ASCII art.
 - `ascii_office` draws it otherwise.
 - Both lay out their rooms with the grid and titles in `office`.

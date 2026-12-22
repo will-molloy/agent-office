@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn rescan_tracks_transcripts_in_the_window_and_poll_reads_new_lines() {
         let cwd = temp_dir("watch-cwd");
-        let state = "Active Agent: quality\nCurrent Stage: build";
+        let state = "Active Agent: quality";
         fs::write(cwd.join("aidlc-state.md"), state).unwrap();
         let project = temp_dir("watch").join("-home-dev-api");
         fs::create_dir_all(&project).unwrap();
@@ -175,7 +175,6 @@ mod tests {
         assert_eq!(agents.len(), 1);
         assert_eq!(agents[0].started, Some(at("09:00:00")));
         assert_eq!(agents[0].room, Some(Department::Test));
-        assert_eq!(agents[0].stage.as_deref(), Some("build"));
         assert_eq!(agents[0].recent[0].label(), "Edit main.rs");
 
         assert!(!watch.poll());

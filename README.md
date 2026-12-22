@@ -40,7 +40,7 @@ Watch your agents working in a lightweight TUI.
      │  Sidebar docs      Review             GH #7   Bash gh pr        1h   active  │
      │  scratch · main    Idle                                         7m   idle 7m │
      │  old · main                                                     2h   home 2h │
-     └ q quit · ? help ─────────────────────────────────────────────────────────────┘
+     └ q quit ──────────────────────────────────────────────────────────────────────┘
      ```
 
 More detail in [ARCHITECTURE.md](ARCHITECTURE.md).

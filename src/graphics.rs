@@ -38,16 +38,6 @@ pub enum Protocol {
     Sixel,
 }
 
-impl Protocol {
-    pub fn name(self) -> &'static str {
-        match self {
-            Protocol::Kitty => "Kitty",
-            Protocol::Iterm2 => "iTerm2",
-            Protocol::Sixel => "Sixel",
-        }
-    }
-}
-
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 

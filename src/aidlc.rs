@@ -1,10 +1,9 @@
 //! Optional adapter for projects that run an AI-DLC workflow.
 //!
 //! Such a project keeps an `aidlc-state.md` file with lines like
-//! `- **Active Agent**: aidlc-developer-agent` and
-//! `- **Current Stage**: code-generation`. When a session's working directory
-//! has one, the active agent's role decides the session's room and the stage
-//! shows in the details pane. Without the file nothing changes.
+//! `- **Active Agent**: aidlc-developer-agent`. When a session's working
+//! directory has one, the active agent's role decides the session's room.
+//! Without the file nothing changes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,12 +39,11 @@ fn read_cursor(path: &Path) -> Option<String> {
     safe.then_some(value)
 }
 
-/// Reads the `Active Agent` and `Current Stage` fields. The agent is required.
+/// Reads the `Active Agent` field, which is required.
 fn parse(text: &str) -> Option<Workflow> {
     let agent = field(text, "Active Agent")?;
     Some(Workflow {
         room: role_room(&agent),
-        stage: field(text, "Current Stage"),
     })
 }
 
@@ -82,20 +80,19 @@ mod tests {
     use super::*;
     use crate::test_utils::temp_dir;
 
-    fn workflow(room: Option<Department>, stage: Option<&str>) -> Option<Workflow> {
-        let stage = stage.map(str::to_owned);
-        Some(Workflow { room, stage })
+    fn workflow(room: Option<Department>) -> Option<Workflow> {
+        Some(Workflow { room })
     }
 
     #[test]
     fn parse_reads_markdown_and_plain_fields_and_needs_an_agent() {
         let bold = "# State\n\n- **Active Agent**: aidlc-developer-agent\n- **Current Stage**: `code-generation`\n";
-        let coding = workflow(Some(Department::Dev), Some("code-generation"));
-        let testing = workflow(Some(Department::Test), None);
+        let coding = workflow(Some(Department::Dev));
+        let testing = workflow(Some(Department::Test));
 
         assert_eq!(parse(bold), coding);
         assert_eq!(parse("Active Agent: quality\n"), testing);
-        assert_eq!(parse("Active Agent: aidlc-x-agent"), workflow(None, None));
+        assert_eq!(parse("Active Agent: aidlc-x-agent"), workflow(None));
         assert_eq!(parse("- **Current Stage**: build\n"), None);
     }
 
@@ -109,7 +106,7 @@ mod tests {
         let state = intents.join("billing").join(STATE_FILE);
         fs::write(state, "Active Agent: design").unwrap();
 
-        assert_eq!(read(&cwd), workflow(Some(Department::Design), None));
+        assert_eq!(read(&cwd), workflow(Some(Department::Design)));
         fs::write(intents.join("active-intent"), "..").unwrap();
         assert_eq!(read(&cwd), None);
     }

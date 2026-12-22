@@ -13,14 +13,6 @@ use crate::ui::column::Column;
 use crate::ui::rows::{Row, Sort};
 use crate::ui::theme::Palette;
 
-/// A pane drawn over the office and table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pane {
-    /// The selected agent's details. Nothing shows while no agent is selected.
-    Details,
-    Help,
-}
-
 /// A table cell the selection can sit on, in table order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cell {
@@ -99,8 +91,6 @@ pub enum Msg {
     Enter,
     CycleSort,
     Rescan,
-    ToggleHelp,
-    Close,
 
     /// A click, with what was drawn there, if anything.
     Click(Option<Target>),
@@ -118,7 +108,6 @@ pub enum Effect {
 #[derive(Clone, Debug, Default)]
 pub struct Ui {
     pub sort: Sort,
-    pub pane: Option<Pane>,
 
     /// The selected agent, by transcript path.
     pub selected: Option<PathBuf>,

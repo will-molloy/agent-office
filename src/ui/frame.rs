@@ -4,8 +4,8 @@
 //! The frame's border carries the app title, the header counts and the key
 //! hints. Inside, the office takes the top half, and the table takes the
 //! rest. The office is six pictures, or six room boxes that show their agents
-//! as sprites when there are no pictures to draw. A pane can sit on top, and
-//! since pictures sit above text, the office shows as boxes under it.
+//! as sprites when there are no pictures to draw. Nothing is drawn over the
+//! office, so it keeps its pictures at every size where it fits.
 
 use std::time::Duration;
 
@@ -22,8 +22,8 @@ use crate::ui::input::Hits;
 use crate::ui::pixel_office::{self, Pictures};
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
+use crate::ui::table;
 use crate::ui::theme::{Palette, Tone};
-use crate::ui::{panes, table};
 
 /// Shown in place of the office when the terminal is too small for it.
 pub const TOO_SMALL: &str = "Terminal too small for the office";
@@ -72,9 +72,9 @@ pub fn draw(
         None if area.width >= 100 => {
             let sort = ui.sort.name();
             let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
-            (format!(" q quit · {keys} · ? help "), Tone::Plain)
+            (format!(" q quit · {keys} "), Tone::Plain)
         }
-        None => (" q quit · ? help ".to_owned(), Tone::Plain),
+        None => (" q quit ".to_owned(), Tone::Plain),
     };
     let footer = text::fit(&footer, border);
     let style = ui.palette.style(tone);
@@ -88,9 +88,8 @@ pub fn draw(
     };
     let [top_area, table_area] =
         Layout::vertical([Constraint::Length(top), Constraint::Fill(1)]).areas(inner);
-    let protocol = pictures.as_ref().map(|p| p.protocol());
     let drawn = match pictures {
-        Some(pictures) if office && ui.pane.is_none() => {
+        Some(pictures) if office => {
             let mut floor = Hits::default();
             let drawn = pixel_office::draw(rows, ui, pictures, clock, top_area, buf, &mut floor);
             match drawn {
@@ -115,9 +114,6 @@ pub fn draw(
         buf.set_string(x, top_area.y, note, style);
     }
     table::draw(rows, ui, table_area, buf, &mut hits);
-    if let Some(pane) = ui.pane {
-        panes::draw(pane, rows, ui, protocol, buf);
-    }
     hits
 }
 

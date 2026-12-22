@@ -37,9 +37,6 @@ pub struct Agent {
     /// its workflow role's room, else its tool calls' room.
     pub room: Option<Department>,
 
-    /// The AI-DLC workflow stage.
-    pub stage: Option<String>,
-
     /// Newest first.
     pub recent: Arc<[ToolSummary]>,
 
@@ -82,11 +79,10 @@ impl Who {
 }
 
 /// What an AI-DLC workflow state file says: the room its active agent's role
-/// works in, if the role is known, and the current stage.
+/// works in, if the role is known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Workflow {
     pub room: Option<Department>,
-    pub stage: Option<String>,
 }
 
 /// Where the agent is in its turn.
@@ -176,7 +172,6 @@ impl From<&AgentState> for Agent {
             last_at: state.last_at,
             activity: state.outstanding.activity(&state.turn),
             room: workflow.and_then(|w| w.room).or(state.tool_room),
-            stage: workflow.and_then(|w| w.stage.clone()),
             recent: state.recent.iter().rev().cloned().collect(),
             pull_request: state.pr.latest().cloned(),
             ready,
@@ -239,7 +234,6 @@ mod tests {
                 last_at: Some(at("10:00:01")),
                 activity: Activity::Turn(Turn::Working { failed: None }),
                 room: Some(Department::Dev),
-                stage: None,
                 recent: Arc::new([ToolSummary {
                     tool: "Edit".into(),
                     target: Some("main.rs".into()),
@@ -309,18 +303,11 @@ mod tests {
     #[test]
     fn agent_is_placed_by_its_workflow_role_before_its_tool_calls() {
         let mut state = folded([edit(), edit_done()]);
-        let workflow = |room| Workflow {
-            room,
-            stage: Some("build-and-test".into()),
-        };
+        let workflow = |room| Workflow { room };
 
         assert!(state.set_workflow(Some(workflow(Some(Department::Test)))));
         assert!(!state.set_workflow(Some(workflow(Some(Department::Test)))));
-        let agent = Agent::from(&state);
-        assert_eq!(
-            (agent.room, agent.stage.as_deref()),
-            (Some(Department::Test), Some("build-and-test"))
-        );
+        assert_eq!(Agent::from(&state).room, Some(Department::Test));
         state.set_workflow(Some(workflow(None)));
         assert_eq!(Agent::from(&state).room, Some(Department::Dev));
     }

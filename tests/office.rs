@@ -168,7 +168,7 @@ const FRAME_80X24: &str = "\
 │  Sidebar docs      Review             GH #7   Bash gh pr        1h   active  │
 │  scratch · main    Idle                                         7m   idle 7m │
 │  old · main                                                     2h   home 2h │
-└ q quit · ? help ─────────────────────────────────────────────────────────────┘
+└ q quit ──────────────────────────────────────────────────────────────────────┘
 ";
 
 /// Wide enough for every column and key hint, so Last action takes the spare
@@ -195,7 +195,7 @@ const FRAME_120X22: &str = "\
 │  web · main              Dev                        opus-5.5                   Bash npm run             8s   active  │
 │  billing · main          Test                       opus-5.5  41k      900     Bash npm test            1m   idle 6s │
 │  Sidebar docs            Review             GH #7   opus-5.5                   Bash gh pr               1h   active  │
-└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan · ? help ────────────────────────────────────────────────┘
+└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan ─────────────────────────────────────────────────────────┘
 ";
 
 /// Tall enough for two rows of sprites, so the Idle room wraps its four.
@@ -239,7 +239,7 @@ const FRAME_160X40: &str = "\
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
-└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan · ? help ────────────────────────────────────────────────────────────────────────────────────────┘
+└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan ─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ";
 
 /// Too small for the office, and too narrow for both titles, so the counts win.
@@ -251,5 +251,5 @@ const FRAME_36X8: &str = "\
 │! infra · ops-7    Which cache…   │
 │! notes · main     Done.          │
 │  Map the…         Glob **/nav*.md│
-└ q quit · ? help ─────────────────┘
+└ q quit ──────────────────────────┘
 ";

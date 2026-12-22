@@ -58,7 +58,6 @@ pub mod ui {
     pub mod frame;
     pub mod input;
     pub mod office;
-    pub mod panes;
     pub mod pixel_office;
     pub mod rows;
     pub mod state;

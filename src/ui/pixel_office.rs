@@ -47,10 +47,6 @@ impl Pictures {
         Graphics::detect().map(|graphics| Pictures { graphics, floor })
     }
 
-    pub fn protocol(&self) -> Protocol {
-        self.graphics.protocol()
-    }
-
     /// Takes on the cell size the terminal reports, which changes with the
     /// font size or the screen's density. Returns whether it changed.
     pub fn poll_font(&mut self) -> bool {
