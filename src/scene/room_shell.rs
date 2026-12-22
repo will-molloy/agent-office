@@ -6,7 +6,7 @@
 
 mod floor;
 mod grain;
-mod openings;
+pub mod openings;
 mod rugs;
 pub mod style;
 mod wall;

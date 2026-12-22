@@ -25,6 +25,9 @@ pub enum FloorPattern {
     /// Boards in staggered rows across the room, each a slightly different
     /// tone, with grain and nails when the picture is big enough to show them.
     Planks,
+
+    /// Flagstones in staggered rows, each of one of five widths, some cracked.
+    Flags,
 }
 
 /// How the back wall is finished.
@@ -35,6 +38,9 @@ pub enum WallFinish {
 
     /// Striped wallpaper over panelling, with a rail and skirting.
     Panelled,
+
+    /// Rough stone blocks in courses, on a plinth.
+    Stone,
 }
 
 /// What fills the back wall's openings.
@@ -42,6 +48,10 @@ pub enum WallFinish {
 pub enum Openings {
     /// Glass in a frame.
     Windows,
+
+    /// A banner in the room's colour between two torches, whose flames flicker
+    /// on the beat.
+    Torches,
 }
 
 /// What lies under the desks.
