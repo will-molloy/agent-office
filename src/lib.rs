@@ -27,6 +27,14 @@ pub mod source {
     pub mod watch;
 }
 
+pub mod scene {
+    pub mod camera;
+    pub mod growth;
+    pub mod layout;
+    pub mod raster;
+    pub mod tiers;
+}
+
 pub mod ui {
     pub mod column;
     pub mod frame;
