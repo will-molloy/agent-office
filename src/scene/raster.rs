@@ -170,6 +170,8 @@ impl<'a> Raster<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::scene::theme::Theme;
+
     use super::*;
 
     #[test]
@@ -188,7 +190,7 @@ mod tests {
             origin: (0.0, 12.0),
             scale: Scale::ONE,
         };
-        let mut r = Raster::new(&mut image, projection, &Palette::OFFICE);
+        let mut r = Raster::new(&mut image, projection, Theme::Classic.palette());
         r.cuboid((0.0, 0.25), (0.0, 0.25), (0.0, 0.25), (100, 120, 140));
 
         assert_eq!(r.touched, Some((0, 9, 4, 15)));

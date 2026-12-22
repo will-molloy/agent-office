@@ -23,6 +23,7 @@ use crate::scene::camera::{SUB, Scale};
 use crate::scene::game_table::{self, OnTable};
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
+use crate::scene::theme::Theme;
 
 /// Sprites kept before everything is sent again from scratch.
 const MAX_SPRITES: usize = 2000;
@@ -37,6 +38,9 @@ enum SpriteKind {
     Table(OnTable),
     Arrow,
 }
+
+/// What decides a sprite's pixels: what it shows, its scale and its theme.
+type SpriteKey = (SpriteKind, Scale, Theme);
 
 /// Something placed in a room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -86,7 +90,7 @@ pub struct Kitty {
     /// The screen size in cells the images were placed on.
     pub screen: Option<Size>,
     floors: [Option<Floor>; Room::ALL.len()],
-    sprites: HashMap<(SpriteKind, Scale), Sent>,
+    sprites: HashMap<SpriteKey, Sent>,
     placed: BTreeMap<Slot, Placed>,
     last_id: u32,
 }
@@ -153,9 +157,9 @@ impl Kitty {
             let Some(on) = *on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale);
+            let balls = (SpriteKind::Table(on), camera.scale, camera.theme);
             let sent = self.sprite(out, balls, || {
-                game_table::sprite(camera.palette, camera.scale, on)
+                game_table::sprite(camera.palette(), camera.scale, on)
             });
             let (x, y) = camera.pixel(table.anchor().0, table.anchor().1);
             let corner = (x - sent.anchor.0, y - sent.anchor.1);
@@ -174,15 +178,16 @@ impl Kitty {
                 let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
                 (slot, sent.image, corner, z, Some(sent.size))
             };
-            let key = (SpriteKind::Avatar(agent.look), camera.scale);
+            let key = (SpriteKind::Avatar(agent.look), camera.scale, camera.theme);
             let avatar = self.sprite(out, key, || {
-                sprite(camera.palette, camera.scale, &agent.look)
+                sprite(camera.palette(), camera.scale, &agent.look)
             });
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
-                let marker = self.sprite(out, (SpriteKind::Arrow, camera.scale), || {
-                    arrow(camera.palette, camera.scale)
+                let arrow_key = (SpriteKind::Arrow, camera.scale, camera.theme);
+                let marker = self.sprite(out, arrow_key, || {
+                    arrow(camera.palette(), camera.scale)
                 });
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }
@@ -272,7 +277,7 @@ impl Kitty {
     fn sprite(
         &mut self,
         out: &mut Vec<u8>,
-        key: (SpriteKind, Scale),
+        key: SpriteKey,
         draw: impl FnOnce() -> Sprite,
     ) -> Sent {
         if let Some(&kept) = self.sprites.get(&key) {

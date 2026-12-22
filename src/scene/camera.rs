@@ -12,6 +12,7 @@ use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
 use crate::scene::palette::Palette;
 use crate::scene::raster::{Projection, Raster};
+use crate::scene::theme::Theme;
 use crate::scene::view::View;
 
 /// A tile's size in pixels at scale 1: across, front to back, and per tile of height.
@@ -92,8 +93,8 @@ pub struct Camera {
     fit: Scale,
     pub view: View,
 
-    /// The colours the room is drawn in.
-    pub palette: &'static Palette,
+    /// The look the room is drawn in.
+    pub theme: Theme,
     pub width: u32,
     pub height: u32,
 
@@ -146,7 +147,7 @@ impl Camera {
             scale,
             fit: scale,
             view: View::FIT,
-            palette: &Palette::OFFICE,
+            theme: Theme::Classic,
             width,
             height,
             floor_w,
@@ -205,9 +206,19 @@ impl Camera {
         }
     }
 
+    /// This camera drawing in `theme`.
+    pub fn themed(self, theme: Theme) -> Camera {
+        Camera { theme, ..self }
+    }
+
+    /// The colours the room is drawn in.
+    pub fn palette(&self) -> &'static Palette {
+        self.theme.palette()
+    }
+
     /// `image` to draw on through this camera, in its palette.
     pub fn raster<'a>(&self, image: &'a mut RgbaImage) -> Raster<'a> {
-        Raster::new(image, self.projection(), self.palette)
+        Raster::new(image, self.projection(), self.palette())
     }
 
     /// Where a point on the floor lands, rounded to a pixel.

@@ -48,6 +48,7 @@ pub mod scene {
     pub mod room_shell;
     pub mod route;
     pub mod settled;
+    pub mod theme;
     pub mod tiers;
     pub mod uses;
     pub mod view;

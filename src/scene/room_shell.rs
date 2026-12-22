@@ -9,7 +9,7 @@ use crate::scene::raster::{Raster, blend, dark, light};
 /// Draws `layout`'s floor and its front slab, then the back wall with its windows.
 pub fn draw(r: &mut Raster, layout: &Layout) {
     let camera = layout.camera;
-    let p = camera.palette;
+    let p = camera.palette();
     let (w, d) = (camera.floor_w, camera.depth);
     let base = blend(p.floor, p.accents.of(camera.room), 3);
     for ty in 0..d.ceil() as u32 {
