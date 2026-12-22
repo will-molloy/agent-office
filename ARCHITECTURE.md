@@ -171,8 +171,9 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 - With Kitty, the agents are separate placements that move, so an unchanged room sends no pixels.
 - `scene::avatar` is an agent as it appears in the scene. `whereabouts` holds where it is, such as placed or walking, `motion` moves it on when its room or place changes, and `draw` draws it.
   `walkway` routes walks between places and through the doors, so agents walk between rooms instead of jumping.
+  `pairing` keeps what each game player follows, and changes it when a partner joins or leaves, so a game begins and ends cleanly.
 - `scene::uses` says what agents do at each fixture, and `scene::acts` picks the gesture each agent plays on each beat, alone or in step with a partner.
   Each prop's gestures live in its module under `scene::props`, with how they hold the body and what they hold, and `scene::gesture` dispatches to them.
 - `scene::room_frame` works out each room's frame from its avatars: the agents as drawn, and what each game table shows.
 - `scene::game_table` finds the players at a game table and hands them to the game, which owns its balls.
-  `props::pool::game` works out where each player stands and what it does from the clock alone, walking round the table along `props::pool::positions`, and `props::pool::balls` and `props::table_tennis::ball` draw the balls.
+  `props::pool::game` works out where each player stands and what it does from the clock alone, walking round the table along `props::pool::positions`, `props::pool::handover` and `props::table_tennis::handover` carry a player from one game to the next when a partner joins or leaves, and `props::pool::balls` and `props::table_tennis::ball` draw the balls.
