@@ -175,4 +175,4 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
   Each prop's gestures live in its module under `scene::props`, with how they hold the body and what they hold, and `scene::gesture` dispatches to them.
 - `scene::room_frame` works out each room's frame from its avatars: the agents as drawn, and what each game table shows.
 - `scene::game_table` finds the players at a game table and hands them to the game, which owns its balls.
-  `props::pool::game` works out whose shot it is from the beat alone, and `props::pool::balls` and `props::table_tennis::ball` draw the balls.
+  `props::pool::game` works out where each player stands and what it does from the clock alone, walking round the table along `props::pool::positions`, and `props::pool::balls` and `props::table_tennis::ball` draw the balls.
