@@ -1,26 +1,19 @@
-//! Keeps every agent up to date from its transcript, off the UI thread.
+//! Keeps every agent up to date from its transcript.
 //!
 //! A `Watch` tracks each transcript modified within the window: it tails the
-//! file and folds new lines into the agent. `spawn` runs it on a thread of its
-//! own that reads every transcript every `--refresh` and looks for new ones
-//! every `SCAN_EVERY`, so the UI never waits on the disk.
+//! file and folds new lines into the agent.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::SystemTime;
 
 use crate::aidlc;
 use crate::domain::agent::Agent;
 use crate::domain::agent_state::AgentState;
-use crate::source::discover::{self, TranscriptRef};
+use crate::source::discover::{Discovery, Scan, Scope, TranscriptRef};
 use crate::source::parse;
 use crate::source::tail::{self, BACKLOG_BYTES, Tail};
-
-/// How often the watch thread looks for new transcripts.
-pub const SCAN_EVERY: Duration = Duration::from_secs(3);
 
 /// One transcript and the state folded from it.
 struct Tracked {
@@ -31,20 +24,16 @@ struct Tracked {
 impl Tracked {
     /// Starts at the transcript's last `BACKLOG_BYTES`. Its start time comes
     /// from its first lines, which may come before them.
-    fn new(transcript: TranscriptRef) -> Tracked {
-        let TranscriptRef {
-            path,
-            who,
-            project_dir,
-            ..
-        } = transcript;
-        let started = tail::head(&path)
+    fn new(transcript: &TranscriptRef) -> Tracked {
+        let path = &transcript.path;
+        let started = tail::head(path)
             .iter()
             .filter_map(|l| parse::line(l))
             .find_map(|l| l.at);
+        let (dir, who) = (transcript.project_dir.clone(), transcript.who.clone());
         Tracked {
-            tail: Tail::new(&path, BACKLOG_BYTES),
-            state: AgentState::new(path, project_dir, who, started),
+            tail: Tail::new(path, BACKLOG_BYTES),
+            state: AgentState::new(path.clone(), dir, who, started),
         }
     }
 
@@ -59,35 +48,37 @@ impl Tracked {
     }
 }
 
-/// Every agent whose transcript changed within the window.
+/// Every agent whose transcript is in the scope.
 pub struct Watch {
-    root: PathBuf,
-    window: Duration,
+    discovery: Discovery,
     tracked: BTreeMap<PathBuf, Tracked>,
 }
 
 impl Watch {
-    pub fn new(root: PathBuf, window: Duration) -> Watch {
+    pub fn new(scope: Scope) -> Watch {
         Watch {
-            root,
-            window,
+            discovery: Discovery::new(scope),
             tracked: BTreeMap::new(),
         }
     }
 
-    /// Tracks exactly the transcripts in the window at `now`, reads every new
+    pub fn root(&self) -> &Path {
+        self.discovery.root()
+    }
+
+    /// Tracks exactly the transcripts `scan` finds at `now`, reads every new
     /// line and rereads each session's workflow state. Returns whether
     /// anything changed.
-    pub fn rescan(&mut self, now: SystemTime) -> bool {
-        let found = discover::scan(&self.root, self.window, now);
+    pub fn rescan(&mut self, now: SystemTime, scan: Scan) -> bool {
+        let wanted = self.discovery.find(now, scan);
         let before = self.tracked.len();
         self.tracked
-            .retain(|path, _| found.binary_search_by(|t| t.path.cmp(path)).is_ok());
+            .retain(|path, _| wanted.binary_search_by(|t| t.path.cmp(path)).is_ok());
         let mut changed = self.tracked.len() != before;
-        for transcript in found {
+        for transcript in &wanted {
             if !self.tracked.contains_key(&transcript.path) {
-                let path = transcript.path.clone();
-                self.tracked.insert(path, Tracked::new(transcript));
+                let tracked = Tracked::new(transcript);
+                self.tracked.insert(transcript.path.clone(), tracked);
                 changed = true;
             }
         }
@@ -96,10 +87,34 @@ impl Watch {
     }
 
     /// Reads every tracked transcript's new lines. Returns whether any were read.
-    pub fn poll(&mut self) -> bool {
+    fn poll(&mut self) -> bool {
         self.tracked
             .iter_mut()
             .fold(false, |read, (path, tracked)| tracked.read_new(path) | read)
+    }
+
+    /// Reads new lines from the tracked transcripts among `paths`, then
+    /// rereads workflow states if any were read. Returns whether any were.
+    pub fn poll_paths(&mut self, paths: &HashSet<PathBuf>) -> bool {
+        let mut read = false;
+        for path in paths {
+            if let Some(tracked) = self.tracked.get_mut(path) {
+                read |= tracked.read_new(path);
+            }
+        }
+        if read {
+            self.refresh_workflows();
+        }
+        read
+    }
+
+    /// Whether a change to `paths` needs a rescan to be seen: a transcript
+    /// that is not tracked, or a folder.
+    pub fn needs_rescan(&self, paths: &HashSet<PathBuf>) -> bool {
+        paths.iter().any(|path| {
+            let transcript = path.extension().is_some_and(|e| e == "jsonl");
+            (transcript && !self.tracked.contains_key(path)) || path.is_dir()
+        })
     }
 
     /// Every agent, ordered by transcript path.
@@ -128,59 +143,22 @@ impl Watch {
     }
 }
 
-/// Asks the watch thread to rescan now.
-pub struct Rescan(Sender<()>);
-
-impl Rescan {
-    pub fn request(&self) {
-        let _ = self.0.send(());
-    }
-}
-
-/// Runs `watch` on its own thread. It reads every transcript every `refresh`
-/// and rescans every `SCAN_EVERY` or when asked, then hands the agents to
-/// `publish` whenever they changed or a rescan was asked for. It stops once
-/// `publish` returns `false` or the returned `Rescan` is dropped.
-pub fn spawn(
-    mut watch: Watch,
-    refresh: Duration,
-    publish: impl Fn(Arc<[Agent]>) -> bool + Send + 'static,
-) -> Rescan {
-    let (requests, requested) = mpsc::channel();
-    thread::spawn(move || {
-        let mut asked = true;
-        let mut last_scan = Instant::now();
-        loop {
-            let changed = if asked || last_scan.elapsed() >= SCAN_EVERY {
-                last_scan = Instant::now();
-                watch.rescan(SystemTime::now())
-            } else {
-                watch.poll()
-            };
-            if (changed || asked) && !publish(watch.agents()) {
-                return;
-            }
-            let until_scan = SCAN_EVERY.saturating_sub(last_scan.elapsed());
-            asked = match requested.recv_timeout(refresh.min(until_scan)) {
-                Ok(()) => true,
-                Err(RecvTimeoutError::Timeout) => false,
-                Err(RecvTimeoutError::Disconnected) => return,
-            };
-        }
-    });
-    Rescan(requests)
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
     use std::io::Write;
+    use std::time::Duration;
 
     use serde_json::json;
 
     use super::*;
     use crate::domain::room::Department;
     use crate::test_utils::{at, json, temp_dir};
+
+    fn watch(root: &Path) -> Watch {
+        let (root, window) = (root.to_owned(), Duration::from_hours(1));
+        Watch::new(Scope { root, window })
+    }
 
     #[test]
     fn rescan_tracks_transcripts_in_the_window_and_poll_reads_new_lines() {
@@ -197,9 +175,9 @@ mod tests {
         let path = project.join("s1.jsonl");
         let lines = [vec![first], vec![filler; 1100], vec![edit]].concat();
         fs::write(&path, lines.join("\n") + "\n").unwrap();
-        let mut watch = Watch::new(project.parent().unwrap().into(), Duration::from_hours(1));
+        let mut watch = watch(project.parent().unwrap());
 
-        assert!(watch.rescan(SystemTime::now()));
+        assert!(watch.rescan(SystemTime::now(), Scan::Full));
         let agents = watch.agents();
         assert_eq!(agents.len(), 1);
         assert_eq!(agents[0].started, Some(at("09:00:00")));
@@ -210,11 +188,14 @@ mod tests {
         assert!(!watch.poll());
         let mut file = fs::File::options().append(true).open(&path).unwrap();
         writeln!(file, "{}", json::tool_result("10:00:01", "e1")).unwrap();
-        assert!(watch.poll());
+        let other = project.join("s2.jsonl");
+        assert!(watch.needs_rescan(&HashSet::from([other, project.clone()])));
+        assert!(!watch.needs_rescan(&HashSet::from([path.clone()])));
+        assert!(watch.poll_paths(&HashSet::from([path.clone()])));
         assert_eq!(watch.agents()[0].last_at, Some(at("10:00:01")));
 
         fs::remove_file(&path).unwrap();
-        assert!(watch.rescan(SystemTime::now()));
+        assert!(watch.rescan(SystemTime::now(), Scan::Full));
         assert!(watch.agents().is_empty());
     }
 }

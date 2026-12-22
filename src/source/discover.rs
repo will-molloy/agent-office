@@ -1,4 +1,4 @@
-//! Finds recently active transcripts.
+//! Finds recently active transcripts, cheaply as the projects directory grows.
 //!
 //! Each session and each subagent writes one transcript:
 //!
@@ -11,6 +11,7 @@
 //! `<project>` encodes the session's working directory. Discovery reads only
 //! directory listings, file metadata and the small subagent `.meta.json` files.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,6 +35,26 @@ fn root_in(config_dir: Option<OsString>, home: Option<PathBuf>) -> Option<PathBu
     Some(config.join("projects"))
 }
 
+/// Where to look for transcripts, and how far back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scope {
+    pub root: PathBuf,
+
+    /// Transcripts modified within this long are tracked.
+    pub window: Duration,
+}
+
+/// How far a scan looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scan {
+    /// Every folder, which catches an old transcript that starts changing again.
+    Full,
+
+    /// Skips project and `subagents` folders whose own modified time is out of
+    /// scope, unless they hold a transcript the last scan found.
+    Partial,
+}
+
 /// A transcript modified within the window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptRef {
@@ -45,20 +66,76 @@ pub struct TranscriptRef {
     pub modified: SystemTime,
 }
 
+/// Finds the transcripts in a `Scope`, remembering what the last scan found.
+pub struct Discovery {
+    scope: Scope,
+
+    /// The transcripts the last scan found, sorted.
+    found: Vec<PathBuf>,
+}
+
+impl Discovery {
+    pub fn new(scope: Scope) -> Discovery {
+        Discovery {
+            scope,
+            found: Vec::new(),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.scope.root
+    }
+
+    /// The transcripts in the window at `now` that `scan` reaches, sorted by
+    /// path. Finished subagents are left out.
+    pub fn find(&mut self, now: SystemTime, scan: Scan) -> Vec<TranscriptRef> {
+        let window = self.scope.window;
+        let found = {
+            let folders: HashSet<&Path> = self
+                .found
+                .iter()
+                .flat_map(|p| p.ancestors().skip(1))
+                .collect();
+            let recent = |dir: &Path| {
+                let modified = fs::metadata(dir).and_then(|m| m.modified());
+                modified.is_ok_and(|m| now.duration_since(m).unwrap_or_default() <= window)
+            };
+            let enter = |dir: &Path| scan == Scan::Full || folders.contains(dir) || recent(dir);
+            walk(&self.scope.root, window, now, enter)
+        };
+        self.found = found.iter().map(|t| t.path.clone()).collect();
+        found
+    }
+}
+
 /// Lists the transcripts under `root` modified within `window` of `now`,
-/// sorted by path. A future modified time counts as now. Finished subagents
-/// are left out, and unreadable entries are skipped.
-pub fn scan(root: &Path, window: Duration, now: SystemTime) -> Vec<TranscriptRef> {
+/// sorted by path. A future modified time counts as now, and unreadable
+/// entries are skipped. It looks only in the project and `subagents` folders
+/// that `enter` accepts.
+fn walk(
+    root: &Path,
+    window: Duration,
+    now: SystemTime,
+    enter: impl Fn(&Path) -> bool,
+) -> Vec<TranscriptRef> {
     let mut found = Vec::new();
     for project in entries(root).filter(is_dir) {
+        let project_path = project.path();
+        if !enter(&project_path) {
+            continue;
+        }
         let project_dir = project.file_name().to_string_lossy().into_owned();
-        for entry in entries(&project.path()) {
+        for entry in entries(&project_path) {
             let path = entry.path();
             if is_jsonl(&entry) {
                 let subagent = entry.file_name().to_string_lossy().starts_with("agent-");
                 found.extend(consider(path, subagent, &project_dir, window, now));
             } else if is_dir(&entry) {
-                for sub in entries(&path.join("subagents")).filter(is_jsonl) {
+                let subagents = path.join("subagents");
+                if !enter(&subagents) {
+                    continue;
+                }
+                for sub in entries(&subagents).filter(is_jsonl) {
                     found.extend(consider(sub.path(), true, &project_dir, window, now));
                 }
             }
@@ -127,6 +204,19 @@ mod tests {
     use super::*;
     use crate::test_utils::temp_dir;
 
+    const HOUR: Duration = Duration::from_hours(1);
+
+    /// Writes an empty transcript at `path` last modified at `modified`.
+    fn touch(path: &Path, modified: SystemTime) {
+        let file = fs::File::create(path).unwrap();
+        file.set_modified(modified).unwrap();
+    }
+
+    fn names(found: Vec<TranscriptRef>) -> Vec<String> {
+        let names = found.iter().map(|t| t.path.file_name().unwrap().to_owned());
+        names.map(|n| n.to_string_lossy().into_owned()).collect()
+    }
+
     #[test]
     fn root_in_prefers_a_non_empty_config_dir() {
         let root = |config: Option<&str>| root_in(config.map(Into::into), Some("/home/dev".into()));
@@ -138,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn scan_finds_sessions_and_unfinished_subagents_in_the_window() {
+    fn walk_finds_sessions_and_unfinished_subagents_in_the_window() {
         let root = temp_dir("discover");
         let project = root.join("-home-dev-api");
         let subagents = project.join("s1/subagents");
@@ -165,9 +255,9 @@ mod tests {
         let now = SystemTime::now();
         let old = project.join("old.jsonl");
         let old = fs::File::options().write(true).open(old).unwrap();
-        old.set_modified(now - Duration::from_hours(2)).unwrap();
+        old.set_modified(now - 2 * HOUR).unwrap();
 
-        let found: Vec<(PathBuf, Who)> = scan(&root, Duration::from_hours(1), now)
+        let found: Vec<(PathBuf, Who)> = walk(&root, HOUR, now, |_| true)
             .into_iter()
             .inspect(|t| assert_eq!(t.project_dir, "-home-dev-api"))
             .map(|t| (t.path.strip_prefix(&project).unwrap().to_owned(), t.who))
@@ -182,5 +272,31 @@ mod tests {
         let x = ("agent-x.jsonl".into(), subagent(None, None));
         let s1 = ("s1.jsonl".into(), Who::session());
         assert_eq!(found, [x, (a1, explore), s1]);
+    }
+
+    /// Finds three hours ahead of the clock, so every folder looks out of scope.
+    #[test]
+    fn find_skips_old_folders_until_a_full_scan() {
+        let root = temp_dir("find");
+        let (recent, old) = (root.join("-recent"), root.join("-old"));
+        fs::create_dir_all(&recent).unwrap();
+        fs::create_dir_all(&old).unwrap();
+        let now = SystemTime::now() + 3 * HOUR;
+        let (r1, o1) = (recent.join("r1.jsonl"), old.join("o1.jsonl"));
+        touch(&r1, now);
+        touch(&o1, now - 3 * HOUR);
+        let scope = Scope {
+            root: root.clone(),
+            window: HOUR,
+        };
+        let mut discovery = Discovery::new(scope);
+
+        assert_eq!(names(discovery.find(now, Scan::Full)), ["r1.jsonl"]);
+        touch(&o1, now);
+        assert_eq!(names(discovery.find(now, Scan::Partial)), ["r1.jsonl"]);
+        assert_eq!(
+            names(discovery.find(now, Scan::Full)),
+            ["o1.jsonl", "r1.jsonl"]
+        );
     }
 }

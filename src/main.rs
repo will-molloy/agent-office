@@ -7,7 +7,7 @@ use clap::Parser;
 
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Config};
-use agent_office::source::discover;
+use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
 use agent_office::ui::theme::{Palette, ThemeChoice};
 
@@ -46,10 +46,6 @@ struct Args {
     #[arg(long)]
     no_mouse: bool,
 
-    /// Milliseconds between transcript reads (1000 or more)
-    #[arg(long, value_name = "MS", default_value_t = 2000, value_parser = clap::value_parser!(u64).range(1000..))]
-    refresh: u64,
-
     /// Print one frame of the given size, such as 100x40, and exit
     #[arg(long, value_name = "WxH", value_parser = parse_size)]
     snapshot: Option<(u16, u16)>,
@@ -66,9 +62,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let config = Config {
-        root,
-        window: args.window,
-        refresh: Duration::from_millis(args.refresh),
+        scope: Scope {
+            root,
+            window: args.window,
+        },
         mouse: !args.no_mouse,
         ui: Ui {
             thresholds: Thresholds {
