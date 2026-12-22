@@ -6,12 +6,14 @@
 //! the wall behind it, it stands its own pieces among the furniture so they
 //! sort by depth like it, and it lists glows that change with the beat.
 
+mod bunting;
 mod calendar;
 pub mod choice;
 pub mod christmas;
 pub mod decor;
 mod easter;
 mod halloween;
+mod new_year;
 mod spots;
 mod swag;
 
@@ -73,7 +75,8 @@ impl Holiday {
         match self {
             Holiday::Christmas => christmas::wall(r, layout),
             Holiday::Halloween => halloween::wall(r, layout),
-            Holiday::NewYear(_) | Holiday::Easter | Holiday::Valentines => {}
+            Holiday::NewYear(year) => new_year::wall(r, layout, year),
+            Holiday::Easter | Holiday::Valentines => {}
         }
     }
 
