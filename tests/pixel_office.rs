@@ -1,13 +1,19 @@
-//! The pixel office, drawn by `--snapshot --screenshot` for a synthetic office and
-//! compared with the screenshots saved under `tests/screenshots`.
+//! The pixel office in every listed theme, drawn by `--snapshot --screenshot`
+//! for a synthetic office and compared with the screenshots saved under
+//! `tests/screenshots`.
 
 mod common;
 
-use common::{assert_screenshot, office, office_screenshot};
+use std::thread;
+
+use agent_office::scene::theme::THEMES;
 
 #[test]
-fn classic_office_matches_the_saved_screenshot() {
-    let screenshot = office_screenshot(&office(), &[]);
-
-    assert_screenshot("classic", &screenshot);
+fn every_theme_matches_its_saved_screenshots() {
+    // Each theme has its own thread, so one mismatch doesn't hide the others.
+    thread::scope(|scope| {
+        for theme in THEMES {
+            scope.spawn(|| common::assert_office_screenshots(theme.name));
+        }
+    });
 }
