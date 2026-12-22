@@ -198,4 +198,55 @@ mod tests {
         assert!(watch.rescan(SystemTime::now(), Scan::Full));
         assert!(watch.agents().is_empty());
     }
+
+    /// Times the watch on 100 sessions from the last day and 5,000 from 2 to
+    /// 30 days ago, 10 to a project folder, a month ahead of the clock so the
+    /// folders look old. Run with
+    /// `cargo test --release scan_bench -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn scan_bench() {
+        use std::time::Instant;
+
+        const DAY: Duration = Duration::from_hours(24);
+        let (root, now) = (temp_dir("bench"), SystemTime::now() + 30 * DAY);
+        let lines = json::reply("10:00:00", "Done")
+            + "
+";
+        let ages = (0..100u32).map(|i| DAY * i / 100);
+        let ages = ages.chain((0..5000u32).map(|i| 2 * DAY + 28 * DAY * i / 5000));
+        let mut recent = Vec::new();
+        for (i, age) in ages.enumerate() {
+            let project = root.join(format!("-work-{}", i / 10));
+            fs::create_dir_all(&project).unwrap();
+            let path = project.join(format!("s{i}.jsonl"));
+            let mut file = fs::File::create(&path).unwrap();
+            file.write_all(lines.as_bytes()).unwrap();
+            file.set_modified(now - age).unwrap();
+            recent.extend((i < 100).then_some(path));
+        }
+        let mut watch = Watch::new(Scope { root, window: DAY });
+        let time = |f: &mut dyn FnMut()| {
+            let started = Instant::now();
+            f();
+            started.elapsed()
+        };
+
+        let first = time(&mut || assert!(watch.rescan(now, Scan::Full)));
+        let tracked = watch.agents().len();
+        let polls = time(&mut || {
+            for path in &recent {
+                let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
+                file.write_all(lines.as_bytes()).unwrap();
+                watch.poll();
+            }
+        });
+        let rescans = time(&mut || (0..10).for_each(|_| _ = watch.rescan(now, Scan::Partial)));
+        let full = time(&mut || _ = watch.rescan(now, Scan::Full));
+        println!(
+            "{tracked} tracked: first scan {first:?}, poll {:?}, rescan {:?}, full rescan {full:?}",
+            polls / 100,
+            rescans / 10
+        );
+    }
 }
