@@ -28,7 +28,6 @@ use crate::scene::camera::Camera;
 use crate::scene::game_table::OnTable;
 use crate::scene::render::{self, Layers};
 use crate::scene::room_frame::RoomFrame;
-use crate::scene::room_shell;
 use crate::scene::tiers::Crossfade;
 
 /// The graphics protocol the terminal speaks.
@@ -43,7 +42,7 @@ pub enum Protocol {
 type FloorKey = (Camera, Option<Crossfade>);
 
 /// A composed picture's camera, agents, what its game tables show, its size
-/// and its torches' flame, which decide its pixels.
+/// and its glows' beat, which decide its pixels.
 type ComposedKey = (
     Option<Crossfade>,
     Camera,
@@ -196,7 +195,7 @@ impl Graphics {
             agents,
             on_tables,
             area.as_size(),
-            frame.flame,
+            frame.glow_beat,
         );
         let fresh = shown.on_screen != Some(area);
         shown.on_screen = Some(area);
@@ -211,9 +210,8 @@ impl Graphics {
         }
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
         let camera = &frame.layout.camera;
-        let torches = room_shell::torches(frame.layout);
-        let flames = (torches.as_slice(), frame.flame);
-        let image = render::compose(layers, camera, &frame.agents, &frame.tables, flames);
+        let glows = (frame.layout.glows.as_slice(), frame.glow_beat);
+        let image = render::compose(layers, camera, &frame.agents, &frame.tables, glows);
         let fit = Resize::Fit(None);
         let Ok(mut encoded) =
             self.picker
@@ -320,7 +318,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
-            flame: 0,
+            glow_beat: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());
@@ -352,7 +350,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
-            flame: 0,
+            glow_beat: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());

@@ -20,11 +20,10 @@ use crate::domain::room::Room;
 use crate::graphics::FloorKey;
 use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
-use crate::scene::flame;
 use crate::scene::game_table::{self, OnTable};
+use crate::scene::glow;
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
-use crate::scene::room_shell;
 use crate::scene::theme::Theme;
 
 /// Sprites kept before everything is sent again from scratch.
@@ -40,8 +39,8 @@ enum SpriteKind {
     Table(OnTable),
     Arrow,
 
-    /// A torch's flame on this frame.
-    Flame(u8),
+    /// A glow on this frame of its cycle.
+    Glow(glow::Kind, u8),
 }
 
 /// What decides a sprite's pixels: what it shows, its scale and its theme.
@@ -52,7 +51,7 @@ type SpriteKey = (SpriteKind, Scale, Theme);
 enum Part {
     Background,
     Overlay(usize),
-    Flame(usize),
+    Glow(usize),
     Table(usize),
     Agent(u64),
     Arrow(u64),
@@ -159,24 +158,21 @@ impl Kitty {
                 None,
             ));
         }
-        let torches = room_shell::torches(frame.layout);
-        if !torches.is_empty() {
-            let key = (SpriteKind::Flame(frame.flame), camera.scale, camera.theme);
-            let burning = self.sprite(out, key, || {
-                flame::sprite(camera.palette(), camera.scale, frame.flame)
+        for (i, glow) in frame.layout.glows.iter().enumerate() {
+            let beat = frame.glow_beat;
+            let key = (
+                SpriteKind::Glow(glow.kind, glow.kind.frame(beat)),
+                camera.scale,
+                camera.theme,
+            );
+            let sent = self.sprite(out, key, || {
+                glow.kind.sprite(camera.palette(), camera.scale, beat)
             });
-            for (i, &x) in torches.iter().enumerate() {
-                let (px, py) = camera.pixel(x, 0.0);
-                let corner = (px - burning.anchor.0, py - burning.anchor.1);
-                let slot = (room, Part::Flame(i));
-                wanted.push((
-                    slot,
-                    burning.image,
-                    corner,
-                    depth(0.0, 0),
-                    Some(burning.size),
-                ));
-            }
+            let (px, py) = camera.pixel(glow.at.0, glow.at.1);
+            let corner = (px - sent.anchor.0, py - sent.anchor.1);
+            let slot = (room, Part::Glow(i));
+            let z = depth(glow.front, 1);
+            wanted.push((slot, sent.image, corner, z, Some(sent.size)));
         }
         for (i, (table, on)) in frame.tables.iter().enumerate() {
             let Some(on) = *on else {
@@ -431,7 +427,7 @@ mod tests {
                 pool: None,
             }],
             tables: Vec::new(),
-            flame: 0,
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
@@ -483,7 +479,7 @@ mod tests {
                 pool: None,
             }],
             tables: Vec::new(),
-            flame: 0,
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
@@ -511,7 +507,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
-            flame: 0,
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
