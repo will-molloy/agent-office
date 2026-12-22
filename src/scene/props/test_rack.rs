@@ -1,7 +1,11 @@
-//! A device test rack.
+//! A Test room device test rack, from the front and side on, and what agents do at it.
 
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::Against;
-use crate::scene::raster::{DARK, METAL, Raster, Rgb, light};
+use crate::scene::raster::{DARK, LIT, METAL, Raster, Rgb, light};
+use crate::scene::uses::{Action, Uses, act, prop};
 
 /// The test rack's tablet and phone on each shelf: centre along the rack,
 /// width and height, in tiles.
@@ -62,5 +66,64 @@ pub fn side(r: &mut Raster, w: Against) {
     }
     for us in posts {
         w.block(r, us, (y1 - 0.06, y1), (0.0, TEST_RACK_Z), METAL);
+    }
+}
+
+/// A gesture at the device test rack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    PressButtons,
+    SwapDevice,
+}
+
+pub const USES: Uses = prop(
+    &[0.32, 0.88],
+    &[
+        Action::Solo(act(
+            gesture::Gesture::TestRack(Gesture::PressButtons),
+            0.0,
+            0.3,
+        )),
+        Action::Solo(act(
+            gesture::Gesture::TestRack(Gesture::SwapDevice),
+            0.0,
+            0.3,
+        )),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    let (f, back) = (m.f, m.back);
+    match g {
+        Gesture::PressButtons => {
+            // Taps the lower device's screen, then the upper one's.
+            let s = back - 0.06;
+            Shape::one(([s - 0.04, s][f % 2], 0.06, [0.7, 1.12][f / 2]))
+        }
+        Gesture::SwapDevice => Shape::one(match f {
+            0 => (back - 0.08, 0.08, 0.72),
+            3 => (back - 0.08, 0.08, 1.06),
+            _ => (0.16, 0.12, [0.78, 0.92][f - 1]),
+        }),
+    }
+}
+
+/// Draws what `g` holds or lights up that belongs in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let (f, hand) = (a.f(), a.hand());
+    match (g, layer) {
+        (Gesture::PressButtons, Layer::Front) if matches!(f, 1 | 3) => {
+            let zs = (hand.2 + 0.03, hand.2 + 0.09);
+            a.card(r, (hand.0 + 0.04, hand.1), (0.06, 0.06), zs, LIT);
+        }
+        (Gesture::SwapDevice, Layer::Body) => {
+            // A phone, held up from one shelf to the other.
+            let (df, du, dz) = (hand.0 + 0.03, hand.1, hand.2 - 0.12);
+            a.card(r, (df, du), (0.2, 0.05), (dz, dz + 0.34), DARK);
+            let screen = (90, 210, 110);
+            a.card(r, (df, du), (0.14, 0.06), (dz + 0.04, dz + 0.3), screen);
+        }
+        _ => {}
     }
 }

@@ -1,8 +1,12 @@
-//! A fish tank.
+//! An Idle room fish tank, from the front and side on, and what agents do at it.
 
 use crate::scene::desk::DESK_TOP;
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::Against;
 use crate::scene::raster::{DARK, FRAME, Raster, Rgb, WOOD, dark, light};
+use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
 const WATER: Rgb = (70, 150, 210);
 
@@ -94,4 +98,50 @@ pub fn side(r: &mut Raster, w: Against) {
         r.flat((t0, t1), (y0 + fy, y0 + fy + 0.16), TANK_TOP, colour);
     }
     r.on_front(glass, (w0, w1), (TANK_TOP - 0.03, TANK_TOP), FRAME);
+}
+
+const FISH: Rgb = (250, 140, 50);
+
+/// Where the tank's watcher taps the glass, across and up, in tiles.
+const TAP_U: f32 = -0.2;
+const TAP_Z: f32 = 1.12;
+
+/// A gesture at the fish tank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    TapGlass,
+}
+
+pub const USES: Uses = prop(
+    &[0.35, 1.05],
+    &[
+        Action::Solo(act(gesture::Gesture::Watch, 0.0, REACH_BACK)),
+        Action::Solo(act(
+            gesture::Gesture::FishTank(Gesture::TapGlass),
+            0.0,
+            REACH_BACK,
+        )),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    match g {
+        Gesture::TapGlass => Shape::other((m.back - [0.06, 0.01][m.f % 2], TAP_U, TAP_Z)),
+    }
+}
+
+/// Draws a fish swimming up to the glass where it is tapped, behind the body.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    match (g, layer) {
+        (Gesture::TapGlass, Layer::Behind) => {
+            let u = TAP_U - [0.2, 0.12, 0.07, 0.05][a.f()];
+            let z = TAP_Z - 0.03;
+            let glass = (a.back() - 0.01, a.back());
+            a.block(r, glass, (u - 0.07, u + 0.07), (z - 0.03, z + 0.03), FISH);
+            let tail = (u - 0.11, u - 0.07);
+            a.block(r, glass, tail, (z - 0.04, z + 0.04), dark(FISH));
+        }
+        (Gesture::TapGlass, Layer::Body | Layer::Front) => {}
+    }
 }

@@ -1,8 +1,12 @@
-//! A jukebox.
+//! An Idle room jukebox, from the front and side on, and what agents do at it.
 
 use crate::scene::desk::DESK_TOP;
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::Against;
-use crate::scene::raster::{DARK, MARQUEE, PAPER, Raster, Rgb, dark};
+use crate::scene::raster::{DARK, LIT, MARQUEE, PAPER, Raster, Rgb, dark};
+use crate::scene::uses::{Action, Play, REACH_BACK, Uses, act, prop};
 
 /// How far back the upper part stands from the face, in tiles.
 const JUKEBOX_UPPER: f32 = 0.25;
@@ -79,5 +83,68 @@ pub fn side(r: &mut Raster, w: Against) {
         let by = y0 + 0.18 + i as f32 * 0.15;
         let (b0, b1) = w.out(0.45, 0.5);
         r.flat((b0, b1), (by, by + 0.08), DESK_TOP, RED);
+    }
+}
+
+/// The colours the jukebox's lights chase through.
+const LIGHTS: [Rgb; 4] = [
+    (250, 90, 90),
+    (250, 200, 70),
+    (110, 220, 120),
+    (110, 170, 250),
+];
+
+/// A gesture at the jukebox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    PickSong,
+    Nod,
+}
+
+pub const USES: Uses = Uses {
+    play: Play::Sometimes {
+        rest: None,
+        first: Some(gesture::Gesture::Jukebox(Gesture::PickSong)),
+    },
+    ..prop(
+        &[0.45],
+        &[Action::Solo(act(
+            gesture::Gesture::Jukebox(Gesture::Nod),
+            0.0,
+            REACH_BACK,
+        ))],
+    )
+};
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    match g {
+        Gesture::PickSong => Shape::one((
+            m.back + 0.06,
+            [0.08, 0.08, 0.14, 0.14][m.f],
+            [0.86, 0.83, 0.86, 0.83][m.f],
+        )),
+        Gesture::Nod => {
+            Shape::one((m.back + 0.04, 0.12, 0.84)).leaning((0.0, [0.0, 0.08][m.f % 2]))
+        }
+    }
+}
+
+/// Draws the jukebox's lights chasing round while it plays, and the
+/// button `g` presses, behind the body.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    if layer != Layer::Behind {
+        return;
+    }
+    let (f, hand) = (a.f(), a.hand());
+    let face = a.back() + JUKEBOX_UPPER;
+    for i in 0..4 {
+        let u = -0.27 + i as f32 * 0.15;
+        let lit = LIGHTS[(i + f) % LIGHTS.len()];
+        a.block(r, (face - 0.01, face), (u, u + 0.09), (1.33, 1.39), lit);
+    }
+    if g == Gesture::PickSong && f % 2 == 1 {
+        let (x, y, _) = a.at(hand.0, hand.1, 0.0);
+        r.flat((x - 0.03, x + 0.03), (y - 0.03, y + 0.03), 0.805, LIT);
     }
 }

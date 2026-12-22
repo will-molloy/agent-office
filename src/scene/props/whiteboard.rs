@@ -1,7 +1,11 @@
-//! A whiteboard.
+//! A whiteboard, and what agents do at it.
 
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::SHARED_Z;
-use crate::scene::raster::{FRAME, INK, METAL, PAPER, Raster};
+use crate::scene::raster::{DARK, FRAME, INK, METAL, PAPER, Raster, Rgb};
+use crate::scene::uses::{Action, ONLOOKER_BACK, Uses, act, prop};
 
 /// A whiteboard on legs, with sticky notes and a line of marker.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
@@ -22,4 +26,55 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
         r.on_front(y + 0.22, (nx, nx + 0.3), (nz, nz + 0.25), note);
     }
     r.on_front(y + 0.22, (x + 0.25, x + 1.6), (0.85, 0.9), INK[0]);
+}
+
+const PEN: Rgb = (40, 70, 170);
+
+/// A gesture at the whiteboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    Write,
+}
+
+const WRITE: gesture::Gesture = gesture::Gesture::Whiteboard(Gesture::Write);
+
+pub const USES: Uses = prop(
+    &[0.35, 1.05],
+    &[
+        Action::Solo(act(WRITE, 0.0, 0.3)),
+        Action::Solo(act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK)),
+        Action::Paired(
+            act(WRITE, 0.0, 0.3),
+            act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK),
+        ),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    let f = m.f;
+    match g {
+        Gesture::Write => Shape::one((
+            0.25,
+            [0.12, 0.18, 0.24, 0.3][f],
+            [1.22, 1.25, 1.21, 1.24][f],
+        )),
+    }
+}
+
+/// Draws what `g` holds that belongs in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let (hand, back) = (a.hand(), a.back());
+    match (g, layer) {
+        (Gesture::Write, Layer::Behind) => {
+            // The line being written grows towards the pen.
+            let board = back + 0.03;
+            a.block(r, (board - 0.01, board), (0.04, hand.1), (1.2, 1.24), PEN);
+        }
+        (Gesture::Write, Layer::Body) => {
+            let pen = (hand.0, hand.1, hand.2 + 0.02);
+            a.rod(r, pen, (back + 0.03 - 0.01, hand.1, 1.22), 0.025, DARK);
+        }
+        (Gesture::Write, Layer::Front) => {}
+    }
 }

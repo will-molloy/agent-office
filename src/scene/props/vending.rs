@@ -1,7 +1,11 @@
-//! A vending machine.
+//! An Idle room vending machine, from the front and side on, and what agents do at it.
 
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::{Against, SHARED_Z};
-use crate::scene::raster::{DARK, METAL, ON, PAPER, Raster, Rgb, dark, light};
+use crate::scene::raster::{DARK, LIT, METAL, ON, PAPER, Raster, Rgb, dark, light};
+use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
 const VENDING_GLASS: Rgb = (36, 44, 64);
 const VENDING: Rgb = (60, 100, 180);
@@ -54,4 +58,65 @@ pub fn side(r: &mut Raster, w: Against) {
     w.block(r, (0.6, 0.65), keypad, (0.95, 1.3), dark(VENDING));
     w.block(r, (0.65, 0.66), (y0 + 0.7, y0 + 0.82), (1.22, 1.28), ON);
     w.block(r, (0.6, 0.67), (y0 + 0.08, y0 + 0.82), (0.1, 0.32), DARK);
+}
+
+const SNACK: Rgb = (240, 190, 60);
+const WRAPPER: Rgb = (210, 60, 60);
+
+/// Where the keypad and tray are across from the machine's user, in tiles.
+const KEYPAD_U: f32 = 0.15;
+const TRAY_U: f32 = -0.24;
+
+/// How far the machine's user kneels and leans in to take its snack, in tiles.
+const SNACK_CROUCH: f32 = 0.22;
+const SNACK_LEAN: f32 = 0.04;
+
+/// A gesture at the vending machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    BuySnack,
+}
+
+pub const USES: Uses = prop(
+    &[0.6],
+    &[Action::Solo(act(
+        gesture::Gesture::Vending(Gesture::BuySnack),
+        0.0,
+        REACH_BACK,
+    ))],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    match (g, m.f) {
+        (Gesture::BuySnack, f @ (0 | 1)) => Shape::one((m.back - [0.04, 0.01][f], KEYPAD_U, 1.1)),
+        (Gesture::BuySnack, f) => {
+            let reach = m.back - SNACK_LEAN;
+            let tray = [
+                (reach - 0.03, TRAY_U, 0.24),
+                (reach - 0.16, TRAY_U + 0.02, 0.36),
+            ];
+            Shape {
+                crouch: SNACK_CROUCH,
+                ..Shape::other(tray[f - 2]).leaning((SNACK_LEAN, 0.0))
+            }
+        }
+    }
+}
+
+/// Draws the lit key `g` presses and the snack it takes that belong in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let (f, hand, back) = (a.f(), a.hand(), a.back());
+    match (g, layer) {
+        (Gesture::BuySnack, Layer::Behind) if f == 1 => {
+            let keys = (KEYPAD_U - 0.03, KEYPAD_U + 0.03);
+            a.block(r, (back - 0.01, back), keys, (1.08, 1.13), LIT);
+        }
+        (Gesture::BuySnack, Layer::Body) if f == 3 => {
+            let (sf, su, sz) = a.shape.hands[1].unwrap_or(hand);
+            a.card(r, (sf, su), (0.12, 0.04), (sz - 0.04, sz + 0.1), SNACK);
+            a.card(r, (sf, su), (0.13, 0.05), (sz + 0.02, sz + 0.04), WRAPPER);
+        }
+        _ => {}
+    }
 }

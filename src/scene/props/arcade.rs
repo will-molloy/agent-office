@@ -1,8 +1,11 @@
-//! An arcade cabinet.
+//! An Idle room arcade machine, from the front and side on, and what agents do at it.
 
 use crate::scene::desk::DESK_TOP;
+use crate::scene::gesture;
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::{Against, SHARED_Z};
 use crate::scene::raster::{DARK, MARQUEE, METAL, Raster, Rgb, dark};
+use crate::scene::uses::{Action, Uses, act, prop};
 
 const BUTTONS: [Rgb; 3] = [(240, 200, 60), (90, 170, 250), (230, 70, 70)];
 const STICK: Rgb = (230, 60, 60);
@@ -78,5 +81,35 @@ pub fn side(r: &mut Raster, w: Against) {
         let by = y0 + 0.44 + i as f32 * 0.1;
         let button = (DESK_TOP, DESK_TOP + 0.02);
         w.block(r, (0.58, 0.64), (by, by + 0.06), button, colour);
+    }
+}
+
+/// How far an arcade player leans in over the controls, in tiles.
+const ARCADE_LEAN: f32 = 0.06;
+
+/// A gesture at the arcade machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    Play,
+}
+
+pub const USES: Uses = prop(
+    &[0.4],
+    &[Action::Solo(act(
+        gesture::Gesture::Arcade(Gesture::Play),
+        0.0,
+        0.2,
+    ))],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    match g {
+        Gesture::Play => {
+            let reach = m.back - ARCADE_LEAN + 0.08;
+            let buttons = (reach, 0.13, [0.86, 0.84, 0.86, 0.84][m.f]);
+            let stick = (reach, [-0.12, -0.15, -0.12, -0.09][m.f], 0.88);
+            Shape::both([buttons, stick]).leaning((ARCADE_LEAN, 0.04))
+        }
     }
 }

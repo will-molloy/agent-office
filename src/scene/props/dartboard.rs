@@ -1,10 +1,14 @@
-//! A dartboard.
+//! An Idle room dartboard, and what agents do at it.
 
 use std::f32::consts::TAU;
 
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::props::SHARED_Z;
-use crate::scene::raster::{DARK, Raster, Rgb, WOOD, dark, light};
+use crate::scene::raster::{DARK, METAL, Raster, Rgb, WOOD, dark, light};
 use crate::scene::render::FLOOR;
+use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
 /// How many segments a dartboard's face shows.
 const SEGMENTS: u8 = 8;
@@ -66,4 +70,106 @@ fn disc(r: &mut Raster, y: f32, (x, z): (f32, f32), radius: f32, colour: Rgb) {
         })
         .collect();
     r.polygon(&points, colour);
+}
+
+const FLIGHT: Rgb = (220, 60, 60);
+
+/// How far left of the board a darts player stands to pull its darts out, in tiles.
+const BESIDE_BOARD: f32 = 0.22;
+
+/// A darts player's throwing hand on each frame, and whether it holds a dart.
+const THROWS: [(Fuz, bool); 4] = [
+    ((0.1, 0.26, 1.2), true),
+    ((0.0, 0.27, 1.26), true),
+    ((0.3, 0.2, 1.2), false),
+    ((0.26, 0.2, 1.0), false),
+];
+
+/// Where the darts a player pulls out stand in the board, across and up, in tiles.
+const DARTS: [(f32, f32); 3] = [
+    (-0.06, BULL_Z + 0.05),
+    (0.03, BULL_Z + 0.02),
+    (0.08, BULL_Z - 0.06),
+];
+
+/// A gesture at the dartboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    Throw,
+    PullDarts,
+}
+
+pub const USES: Uses = prop(
+    &[0.45],
+    &[
+        Action::Solo(act(
+            gesture::Gesture::Dartboard(Gesture::Throw),
+            0.0,
+            THROW_BACK,
+        )),
+        Action::Solo(act(
+            gesture::Gesture::Dartboard(Gesture::PullDarts),
+            -BESIDE_BOARD,
+            REACH_BACK,
+        )),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    match g {
+        Gesture::Throw => Shape::one(THROWS[m.f].0),
+        Gesture::PullDarts => Shape::one(match m.f {
+            0 | 1 => (m.back - 0.03, BESIDE_BOARD, BULL_Z),
+            2 => (m.back - 0.14, BESIDE_BOARD + 0.02, BULL_Z - 0.08),
+            _ => (0.08, 0.24, 1.0),
+        }),
+    }
+}
+
+/// Draws the darts `g` throws or pulls out that belong in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let (f, hand, back) = (a.f(), a.hand(), a.back());
+    match (g, layer) {
+        (Gesture::Throw, Layer::Behind) if !THROWS[f].1 => {
+            dart_in_board(a, r, back, (0.03, BULL_Z + 0.02))
+        }
+        (Gesture::Throw, Layer::Body) if THROWS[f].1 => {
+            let tip = (hand.0 + 0.12, hand.1, hand.2 + 0.02);
+            a.rod(r, hand, tip, 0.015, METAL);
+            let zs = (hand.2, hand.2 + 0.05);
+            a.card(r, (hand.0, hand.1), (0.05, 0.03), zs, FLIGHT);
+        }
+        (Gesture::PullDarts, Layer::Behind) if f < 2 => {
+            for (u, z) in DARTS {
+                dart_in_board(a, r, back, (u + BESIDE_BOARD, z));
+            }
+        }
+        (Gesture::PullDarts, Layer::Body) if f >= 2 => {
+            for (i, du) in [-0.03, 0.0, 0.03].into_iter().enumerate() {
+                let z = hand.2 + 0.03 + 0.01 * i as f32;
+                let (from, to) = (
+                    (hand.0, hand.1 + du, z),
+                    (hand.0 + 0.1, hand.1 + du, z + 0.04),
+                );
+                a.rod(r, from, to, 0.012, METAL);
+                a.card(
+                    r,
+                    (hand.0, hand.1 + du),
+                    (0.03, 0.03),
+                    (z, z + 0.04),
+                    FLIGHT,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A dart stuck in the board `back` tiles in front of `a`, at `(u, z)`.
+fn dart_in_board(a: &Actor, r: &mut Raster, back: f32, (u, z): (f32, f32)) {
+    let shaft = ((u - 0.012, u + 0.012), (z - 0.012, z + 0.012));
+    a.block(r, (back - 0.08, back), shaft.0, shaft.1, METAL);
+    let flight = ((u - 0.025, u + 0.025), (z - 0.01, z + 0.03));
+    a.block(r, (back - 0.1, back - 0.07), flight.0, flight.1, FLIGHT);
 }
