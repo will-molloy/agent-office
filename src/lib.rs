@@ -29,6 +29,7 @@ pub mod source {
 
 pub mod scene {
     pub mod acts;
+    pub mod anchor;
     pub mod avatar;
     pub mod camera;
     pub mod chair;
@@ -47,9 +48,11 @@ pub mod scene {
     pub mod settled;
     pub mod tiers;
     pub mod uses;
+    pub mod view;
     pub mod walk;
     pub mod walk_grid;
     pub mod walkway;
+    pub mod zoom;
 }
 
 pub mod ui {
