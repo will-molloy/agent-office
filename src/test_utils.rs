@@ -1,4 +1,4 @@
-//! Builders for synthetic transcripts.
+//! Builders for synthetic transcripts, as parsed lines or as JSON.
 
 use std::path::PathBuf;
 
@@ -67,11 +67,8 @@ pub fn result(time: &str, id: Option<&str>, is_error: bool) -> Line {
 
 /// A session in `/home/dev/api-repo` that has seen no lines.
 pub fn session() -> AgentState {
-    let who = Who::Session {
-        custom_title: None,
-        summary: None,
-    };
-    AgentState::new(PathBuf::from("s.jsonl"), "-home-dev-api-repo".into(), who)
+    let (id, dir) = (PathBuf::from("s.jsonl"), "-home-dev-api-repo".into());
+    AgentState::new(id, dir, Who::session(), None)
 }
 
 /// Edits `main.rs` as call `e1` at 10:00:00, on a ticket branch.
@@ -113,4 +110,11 @@ pub fn folded(lines: impl IntoIterator<Item = Line>) -> AgentState {
     let mut agent = session();
     lines.into_iter().for_each(|line| agent.apply(line));
     agent
+}
+/// An empty directory of its own for the test that names it `name`.
+pub fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("agent-office-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
 }

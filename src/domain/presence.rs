@@ -113,6 +113,15 @@ impl Presence {
             Presence::Home { .. } => Group::Home,
         }
     }
+
+    /// The room it shows in, or `None` once it has gone home.
+    pub fn room(&self) -> Option<Room> {
+        match *self {
+            Presence::Desk { room, .. } => Some(Room::Department(room)),
+            Presence::IdleRoom { .. } => Some(Room::Idle),
+            Presence::Home { .. } => None,
+        }
+    }
 }
 
 #[cfg(test)]

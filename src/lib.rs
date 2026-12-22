@@ -11,6 +11,7 @@ pub mod domain {
     pub mod transcript;
 }
 
+pub mod aidlc;
 pub mod model_name;
 pub mod shell;
 pub mod text;

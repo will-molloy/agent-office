@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 
-use crate::domain::agent::{Activity, Pending, Turn, Who};
+use crate::domain::agent::{Activity, Pending, Turn, Who, Workflow};
 use crate::domain::classify;
 use crate::domain::room::Department;
 use crate::domain::tool_summary::{self, ToolSummary};
@@ -43,9 +43,15 @@ pub struct AgentState {
 }
 
 impl AgentState {
-    /// A transcript at `id` in the encoded project directory `project_dir`.
-    /// A subagent starts in the room its type, else its description, names.
-    pub fn new(id: PathBuf, project_dir: String, who: Who) -> AgentState {
+    /// A transcript at `id` in the encoded project directory `project_dir`,
+    /// begun at `started` when its first lines say so. A subagent starts in the
+    /// room its type, else its description, names.
+    pub fn new(
+        id: PathBuf,
+        project_dir: String,
+        who: Who,
+        started: Option<DateTime<Utc>>,
+    ) -> AgentState {
         let tool_room = match &who {
             Who::Session { .. } => None,
             Who::Subagent {
@@ -63,12 +69,31 @@ impl AgentState {
             cwd: None,
             branch: None,
             model: None,
-            started: None,
+            started,
             last_at: None,
             turn: Turn::Unknown,
             tool_room,
             recent: VecDeque::new(),
             outstanding: Outstanding::default(),
+        }
+    }
+
+    /// The directory to read a workflow state from: a session's working directory.
+    pub fn workflow_dir(&self) -> Option<&str> {
+        match self.who {
+            Who::Session { .. } => self.cwd.as_deref(),
+            Who::Subagent { .. } => None,
+        }
+    }
+
+    /// Records a session's workflow state. Returns whether it changed.
+    pub fn set_workflow(&mut self, state: Option<Workflow>) -> bool {
+        match &mut self.who {
+            Who::Session { workflow, .. } if *workflow != state => {
+                *workflow = state;
+                true
+            }
+            Who::Session { .. } | Who::Subagent { .. } => false,
         }
     }
 
