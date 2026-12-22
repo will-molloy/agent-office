@@ -7,7 +7,8 @@ use crate::scene::acts::Act;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::layout::{Drink, Facing, Game};
-use crate::scene::raster::{DARK, HIGHLIGHT, METAL, P3, Projection, Raster, Rgb};
+use crate::scene::palette::Palette;
+use crate::scene::raster::{P3, Projection, Raster, Rgb};
 
 #[rustfmt::skip]
 const HAIR: [Rgb; 6] = [(90, 58, 26), (34, 34, 40), (232, 192, 80), (200, 96, 42), (160, 160, 168), (59, 36, 18)];
@@ -64,6 +65,7 @@ impl Colours {
 /// The head of an agent that looks like `look` and faces `facing`, on its
 /// neck at `(x, y, neck)`, with its eyes `closed` or open.
 pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, closed: bool) {
+    let p = r.palette;
     let toward = if facing == Facing::Left { -1.0 } else { 1.0 };
     let (h0, h1) = (neck, neck + 0.3);
     r.cuboid(
@@ -78,8 +80,8 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
         let (px, py) = r.projection.project((ex, face, h0 + 0.17));
         let (px, py) = (px as i64 - e / 2, py as i64);
         match closed {
-            true => r.rect((px, py - e / 2), (e, (e / 2).max(1)), DARK),
-            false => r.rect((px, py - e), (e, e + e / 2), DARK),
+            true => r.rect((px, py - e / 2), (e, (e / 2).max(1)), p.dark),
+            false => r.rect((px, py - e), (e, e + e / 2), p.dark),
         }
     };
     match facing {
@@ -89,11 +91,11 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
     }
     if colours.robot {
         let stalk = (h1, h1 + 0.14);
-        r.cuboid((x - 0.02, x + 0.02), (y - 0.02, y + 0.02), stalk, METAL);
+        r.cuboid((x - 0.02, x + 0.02), (y - 0.02, y + 0.02), stalk, p.metal);
         let tip = (h1 + 0.14, h1 + 0.2);
         r.cuboid((x - 0.04, x + 0.04), (y - 0.04, y + 0.04), tip, ANTENNA_TIP);
         if facing == Facing::Up {
-            r.on_front(face, (x - 0.1, x + 0.1), (h0 + 0.08, h0 + 0.22), METAL);
+            r.on_front(face, (x - 0.1, x + 0.1), (h0 + 0.08, h0 + 0.22), p.metal);
         }
         return;
     }
@@ -171,6 +173,7 @@ impl Sprite {
 /// A sprite at `scale` reaching `across` either side of its anchor, `up`
 /// above it and `down` below it, in tiles, drawn about the anchor.
 pub fn canvas(
+    palette: &Palette,
     scale: Scale,
     (across, up, down): (f32, f32, f32),
     draw: impl FnOnce(&mut Raster),
@@ -181,38 +184,40 @@ pub fn canvas(
     let down = (down * TILE_D * s).ceil() as u32;
     let mut image = RgbaImage::new(2 * half, up + down);
     let origin = (half as f32, up as f32);
-    draw(&mut Raster::new(&mut image, Projection { origin, scale }));
+    let projection = Projection { origin, scale };
+    draw(&mut Raster::new(&mut image, projection, palette));
     let anchor = (i64::from(half), i64::from(up));
     Sprite { image, anchor }
 }
 
 /// An agent's picture at `scale`, its anchor at its feet.
-pub fn sprite(scale: Scale, look: &Look) -> Sprite {
+pub fn sprite(palette: &Palette, scale: Scale, look: &Look) -> Sprite {
     let (across, up) = match look.act {
         Some(_) => (ACT_HALF, ACT_UP),
         None => (SPRITE_HALF, SPRITE_UP),
     };
-    canvas(scale, (across, up, SPRITE_DOWN), |r| {
+    canvas(palette, scale, (across, up, SPRITE_DOWN), |r| {
         if look.selected {
             let (outer, inner) = (0.42, 0.33);
-            r.flat((-outer, outer), (-outer, -inner), 0.0, HIGHLIGHT);
-            r.flat((-outer, outer), (inner, outer), 0.0, HIGHLIGHT);
-            r.flat((-outer, -inner), (-outer, outer), 0.0, HIGHLIGHT);
-            r.flat((inner, outer), (-outer, outer), 0.0, HIGHLIGHT);
+            let ring = palette.highlight;
+            r.flat((-outer, outer), (-outer, -inner), 0.0, ring);
+            r.flat((-outer, outer), (inner, outer), 0.0, ring);
+            r.flat((-outer, -inner), (-outer, outer), 0.0, ring);
+            r.flat((inner, outer), (-outer, outer), 0.0, ring);
         }
         draw_avatar(r, look);
     })
 }
 
 /// The arrow over the selected agent, its anchor at the agent's feet.
-pub fn arrow(scale: Scale) -> Sprite {
+pub fn arrow(palette: &Palette, scale: Scale) -> Sprite {
     let t = i64::from(scale.block()).max(2);
     let mut image = RgbaImage::new((5 * t) as u32, (3 * t) as u32);
     let origin = (0.0, 0.0);
-    let mut r = Raster::new(&mut image, Projection { origin, scale });
+    let mut r = Raster::new(&mut image, Projection { origin, scale }, palette);
     for (row, width) in [5, 3, 1].into_iter().enumerate() {
         let corner = ((5 - width) * t / 2, row as i64 * t);
-        r.rect(corner, (width * t, t), HIGHLIGHT);
+        r.rect(corner, (width * t, t), palette.highlight);
     }
     let lift = ((AVATAR_Z + 0.2) * TILE_Z * scale.px()) as i64;
     let anchor = (5 * t / 2, 3 * t + lift);

@@ -11,7 +11,7 @@ use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::layout::{Facing, Tiles};
-use crate::scene::raster::{Raster, Rgb, WOOD, dark};
+use crate::scene::raster::{Raster, Rgb, dark};
 use crate::scene::uses::{Action, Play, Uses, here};
 
 const FELT: Rgb = (50, 150, 90);
@@ -19,9 +19,15 @@ const FELT: Rgb = (50, 150, 90);
 /// The table side on, standing on `foot`.
 pub fn table(r: &mut Raster, foot: Tiles) {
     let Tiles { x0, x1, y0, y1 } = foot;
+    let p = r.palette;
     let base = (0.0, DESK_TOP - 0.17);
-    r.cuboid((x0 + 0.2, x1 - 0.2), (y1 - 0.3, y1 - 0.2), base, WOOD);
-    r.cuboid((x0, x1), (y0, y1), (DESK_TOP - 0.17, DESK_TOP), dark(WOOD));
+    r.cuboid((x0 + 0.2, x1 - 0.2), (y1 - 0.3, y1 - 0.2), base, p.wood);
+    r.cuboid(
+        (x0, x1),
+        (y0, y1),
+        (DESK_TOP - 0.17, DESK_TOP),
+        dark(p.wood),
+    );
     r.flat(
         (x0 + 0.12, x1 - 0.12),
         (y0 + 0.12, y1 - 0.12),
@@ -143,6 +149,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
         return;
     }
     let hand = a.hand();
+    let wood = r.palette.wood;
     match g {
         Gesture::Chalk => {
             a.line(r, (0.06, -0.26, 0.02), (0.06, -0.26, 1.5), CUE);
@@ -157,7 +164,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
             stroke => {
                 let (butt, tip) = cue_line(stroke, a.facing);
                 a.line(r, butt, tip, CUE);
-                a.line(r, butt, along((butt, tip), 0.2), dark(WOOD));
+                a.line(r, butt, along((butt, tip), 0.2), dark(wood));
             }
         },
     }

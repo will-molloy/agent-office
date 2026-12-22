@@ -5,7 +5,7 @@ use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::Against;
-use crate::scene::raster::{DARK, FRAME, Raster, Rgb, WOOD, dark, light};
+use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
 const WATER: Rgb = (70, 150, 210);
@@ -18,12 +18,13 @@ const GRAVEL: Rgb = (220, 196, 140);
 /// A fish tank on a cabinet: the water at desk height and above, with gravel,
 /// weed and fish.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
+    let p = r.palette;
     let face = y + 0.5;
-    r.cuboid((x, x + 1.4), (y, face), (0.0, DESK_TOP), dark(WOOD));
+    r.cuboid((x, x + 1.4), (y, face), (0.0, DESK_TOP), dark(p.wood));
     for door in 0..2 {
         let dx = x + 0.08 + door as f32 * 0.64;
-        r.on_front(face, (dx, dx + 0.6), (0.08, 0.7), WOOD);
-        r.on_front(face, (dx + 0.26, dx + 0.34), (0.6, 0.64), DARK);
+        r.on_front(face, (dx, dx + 0.6), (0.08, 0.7), p.wood);
+        r.on_front(face, (dx + 0.26, dx + 0.34), (0.6, 0.64), p.dark);
     }
     let glass = face - 0.04;
     r.cuboid(
@@ -63,18 +64,19 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
         glass,
         (x + 0.04, x + 1.36),
         (TANK_TOP - 0.03, TANK_TOP),
-        FRAME,
+        p.frame,
     );
     for ex in [x, x + 1.36] {
-        r.on_front(face, (ex, ex + 0.04), (DESK_TOP, TANK_TOP), FRAME);
+        r.on_front(face, (ex, ex + 0.04), (DESK_TOP, TANK_TOP), p.frame);
     }
 }
 
 pub fn side(r: &mut Raster, w: Against) {
+    let p = r.palette;
     let (y0, y1) = (w.foot.y0, w.foot.y1);
-    w.block(r, (0.0, 0.5), (y0, y1), (0.0, DESK_TOP), dark(WOOD));
+    w.block(r, (0.0, 0.5), (y0, y1), (0.0, DESK_TOP), dark(p.wood));
     let (d0, d1) = w.out(0.06, 0.44);
-    r.on_front(y1, (d0, d1), (0.08, 0.7), WOOD);
+    r.on_front(y1, (d0, d1), (0.08, 0.7), p.wood);
     let glass = y1 - 0.04;
     w.block(
         r,
@@ -97,7 +99,7 @@ pub fn side(r: &mut Raster, w: Against) {
         let (t0, t1) = w.out(0.18, 0.26);
         r.flat((t0, t1), (y0 + fy, y0 + fy + 0.16), TANK_TOP, colour);
     }
-    r.on_front(glass, (w0, w1), (TANK_TOP - 0.03, TANK_TOP), FRAME);
+    r.on_front(glass, (w0, w1), (TANK_TOP - 0.03, TANK_TOP), p.frame);
 }
 
 const FISH: Rgb = (250, 140, 50);

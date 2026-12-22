@@ -5,6 +5,7 @@
 use crate::scene::avatar::draw::Sprite;
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::layout::{Furniture, Game, Layout, Tiles};
+use crate::scene::palette::Palette;
 use crate::scene::props::pool::balls::{self, Balls, RESTING};
 use crate::scene::props::table_tennis::ball::{self, Flight};
 use crate::scene::room_frame::Drawn;
@@ -77,9 +78,9 @@ impl GameTable {
 }
 
 /// What a game table shows on one frame, its anchor at the table's `anchor`.
-pub fn sprite(scale: Scale, on: OnTable) -> Sprite {
+pub fn sprite(palette: &Palette, scale: Scale, on: OnTable) -> Sprite {
     match on {
-        OnTable::Pool(balls) => balls::sprite(scale, balls),
-        OnTable::TableTennis(flight) => ball::sprite(scale, flight),
+        OnTable::Pool(balls) => balls::sprite(palette, scale, balls),
+        OnTable::TableTennis(flight) => ball::sprite(palette, scale, flight),
     }
 }
