@@ -394,6 +394,7 @@ mod tests {
     use crate::scene::anchor::Anchor;
     use crate::scene::avatar::draw::{Colours, Pose};
     use crate::scene::camera::Camera;
+    use crate::scene::holiday::Holiday;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
     use crate::scene::theme::Theme;
@@ -416,6 +417,7 @@ mod tests {
             selected: false,
             drink: None,
             act: None,
+            headwear: None,
         };
         let frame = |x| RoomFrame {
             layout: &layout,
@@ -468,6 +470,7 @@ mod tests {
             selected: true,
             drink: None,
             act: None,
+            headwear: None,
         };
         let frame = |layout| RoomFrame {
             layout,
@@ -496,6 +499,53 @@ mod tests {
         let carpet = sent(&layouts[1]);
 
         assert_eq!(carpet, classic);
+    }
+
+    #[test]
+    fn a_holiday_sends_the_floor_and_every_sprite_again() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts = [None, Some(Holiday::Christmas)].map(|h| Layout::new(fit.dressed(h)));
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Desk,
+            facing: Facing::Down,
+            frame: 0,
+            selected: true,
+            drink: None,
+            act: None,
+            headwear: None,
+        };
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                look,
+                x: 400,
+                y: 150,
+                pool: None,
+            }],
+            tables: Vec::new(),
+            glow_beat: 0,
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+        let mut sent = |layout| {
+            kitty.draw(&mut out, area, room, &frame(layout));
+            text(&mut out).matches("a=t,").count()
+        };
+
+        let plain = sent(&layouts[0]);
+        let dressed = sent(&layouts[1]);
+        let again = sent(&layouts[1]);
+
+        assert_eq!(plain, 7);
+        assert_eq!(dressed, 5 + 2 + 2);
+        assert_eq!(again, 0);
     }
 
     #[test]

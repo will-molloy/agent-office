@@ -219,6 +219,9 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     // An act may turn the head, which shifts it across.
     let x = x + shape.map_or(0.0, |s| s.head);
     head(r, colours, facing, (x, y, neck), !walking && frame == 3);
+    if let Some(headwear) = look.headwear {
+        headwear.draw(r, facing, (x, y, neck));
+    }
     if let Some(c) = &ctx {
         draw_gesture(c, r, Layer::Front);
     }

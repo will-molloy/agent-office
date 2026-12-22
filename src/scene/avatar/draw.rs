@@ -4,6 +4,7 @@
 use image::RgbaImage;
 
 use crate::scene::acts::Act;
+use crate::scene::avatar::headwear::Headwear;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::layout::{Drink, Facing, Game};
@@ -155,6 +156,9 @@ pub struct Look {
 
     /// What it does at its place, drawn over its pose.
     pub act: Option<Act>,
+
+    /// What it wears on its head.
+    pub headwear: Option<Headwear>,
 }
 
 /// A small picture placed with its anchor pixel on a point of the floor.

@@ -13,6 +13,7 @@ use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
 use crate::scene::glow::{self, Glow};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
+use crate::scene::holiday::decor::Decor;
 use crate::scene::props::{Prop, Side, SideProp};
 use crate::scene::route::Point;
 use walls::{back_wall, prop_stops, side_walls};
@@ -67,6 +68,9 @@ pub enum Furniture {
     /// A couch's arm nearest the viewer, which stands in front of the sitter beside it.
     CouchArm,
     CoffeeTable,
+
+    /// A holiday's decoration.
+    Decor(Decor),
 }
 
 /// A piece of furniture: its corner or centre, as its art draws it, and the
@@ -191,6 +195,10 @@ impl Layout {
             Room::Department(_) => cells.into_iter().for_each(|cell| layout.desk_pair(cell)),
         }
         layout.props = prop_stops(&layout, &wall);
+        if let Some(holiday) = camera.holiday {
+            let decor = holiday.pieces(&layout);
+            layout.pieces.extend(decor);
+        }
         layout.glows = glow::of(&layout);
         layout
     }

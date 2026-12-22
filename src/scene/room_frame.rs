@@ -17,6 +17,7 @@ use crate::scene::camera::{Camera, SUB};
 use crate::scene::floor::Wanted;
 use crate::scene::game_table::{GameTable, OnTable, tables};
 use crate::scene::glow;
+use crate::scene::holiday::Holiday;
 use crate::scene::layout::{Facing, Fixture, Layout, Place};
 use crate::scene::props::pool::balls::Balls;
 use crate::scene::props::pool::game::Turn;
@@ -194,6 +195,7 @@ pub fn of<'a>(
             selected: want.selected,
             drink: avatar.drink,
             act,
+            headwear: layout.camera.holiday.and_then(Holiday::headwear),
         };
         let sub = |v: f32| (v * SUB).round() as i32;
         let (x, y) = (sub(x), sub(y));

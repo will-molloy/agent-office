@@ -31,6 +31,7 @@ pub mod whiteboard;
 use crate::domain::room::Room;
 use crate::scene::chair::chair;
 use crate::scene::desk::desk;
+use crate::scene::holiday;
 use crate::scene::layout::{Furniture, Game, Piece, Tiles};
 use crate::scene::raster::{Raster, Rgb};
 
@@ -221,5 +222,6 @@ pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
         Furniture::Couch(side) => couch_set::couch(r, at, side),
         Furniture::CouchArm => couch_set::arm(r, at),
         Furniture::CoffeeTable => couch_set::coffee_table(r, at),
+        Furniture::Decor(decor) => holiday::decor::draw(r, decor, piece),
     }
 }

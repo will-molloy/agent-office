@@ -282,6 +282,7 @@ mod tests {
     use super::*;
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
+    use crate::scene::holiday::Holiday;
     use crate::scene::layout::Layout;
     use crate::scene::theme::Theme;
     use crate::scene::view::View;
@@ -368,5 +369,36 @@ mod tests {
         }
 
         assert_eq!(kept(&graphics), 2);
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_holidays() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts = [None, Some(Holiday::Christmas)].map(|h| Layout::new(fit.dressed(h)));
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+            glow_beat: 0,
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Iterm2);
+        let mut graphics = Graphics::new(picker).expect("iterm2");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+
+        for layout in &layouts {
+            graphics.draw(&mut buf, area, room, &frame(layout));
+        }
+
+        let Encoder::Composed(rooms, _) = &graphics.encoder else {
+            unreachable!()
+        };
+        assert_eq!(rooms[room.index()].kept.len(), 2);
     }
 }

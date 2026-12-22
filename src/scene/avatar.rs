@@ -1,6 +1,7 @@
 //! An agent as it appears in the scene.
 
 pub mod draw;
+pub mod headwear;
 pub mod motion;
 pub mod pairing;
 pub mod pose;
