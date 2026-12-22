@@ -3,6 +3,8 @@
 //! A palette is plain data. Drawing reads every shared colour from the
 //! palette of its camera's theme.
 
+mod map;
+
 use crate::domain::room::{Department, Room};
 use crate::scene::raster::Rgb;
 
