@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::domain::room::Room;
-use crate::scene::acts::{Act, Partner, Stay, acting, shown};
+use crate::scene::acts::{Act, Partner, Shown, Stay, acting, shown};
 use crate::scene::avatar::Avatar;
 use crate::scene::avatar::draw::{Colours, Look, Pose};
 use crate::scene::avatar::visit::{beat as beat_of, key, rehash, stay};
@@ -16,6 +16,8 @@ use crate::scene::camera::{Camera, SUB};
 use crate::scene::floor::Wanted;
 use crate::scene::game_table::{GameTable, OnTable, tables};
 use crate::scene::layout::{Facing, Fixture, Layout, Place};
+use crate::scene::props::pool::balls::Balls;
+use crate::scene::props::pool::game::Turn;
 use crate::scene::route::Point;
 use crate::scene::tiers::Crossfade;
 
@@ -29,6 +31,9 @@ pub struct Drawn<'a> {
     pub look: Look,
     pub x: i32,
     pub y: i32,
+
+    /// The balls the pool game it plays leaves on its table.
+    pub pool: Option<Balls>,
 }
 
 impl Drawn<'_> {
@@ -119,7 +124,7 @@ fn act_at(
     me: Settled,
     others: &HashMap<Spot, Settled>,
     now: Duration,
-) -> (Point, Option<Act>) {
+) -> (Point, Option<Act>, Option<Turn>) {
     let index = match spot {
         Spot::Place(i) | Spot::Stop(i) => i,
     };
@@ -140,9 +145,15 @@ fn act_at(
         }
     });
     let first = place.partner.is_none_or(|p| index < p);
-    match shown(place.fixture, me.stay, first, partner, beat_of(now)) {
-        Some((m, act)) => (acting(place, m), act),
-        None => ((place.x, place.y), None),
+    let at = (place.x, place.y);
+    match shown(place.fixture, at, me.stay, first, partner, now) {
+        Some(Shown {
+            pool: Some(turn),
+            act,
+            ..
+        }) => (turn.at, act, Some(turn)),
+        Some(Shown { m, act, pool: None }) => (acting(place, m), act, None),
+        None => (at, None, None),
     }
 }
 
@@ -187,23 +198,35 @@ pub fn of<'a>(
         let layout = &rooms[avatar.room.index()].layout;
         let here = &settled[avatar.room.index()];
         let placed = |place: &Place, spot: Spot| {
-            let (at, act) = match here.get(&spot) {
+            let (at, act, turn) = match here.get(&spot) {
                 Some(&me) => act_at(place, spot, me, here, now),
-                None => ((place.x, place.y), None),
+                None => ((place.x, place.y), None, None),
             };
             let start = act.and_then(|a| a.phase).map_or(id, u64::from);
             let beat = if act.is_some() { beat_of(now) } else { beat };
             let frame = (beat.wrapping_add(start) % 4) as u8;
+
+            // A pool player walking about its table steps through the walk cycle.
+            let (pose, facing, frame) = match turn {
+                Some(Turn {
+                    stride: Some(stride),
+                    facing,
+                    ..
+                }) => (Pose::Walk, facing, stride),
+                Some(Turn { facing, .. }) => (pose(place.fixture), facing, frame),
+                None => (pose(place.fixture), place.facing, frame),
+            };
             (
                 avatar.room,
-                pose(place.fixture),
-                place.facing,
+                pose,
+                facing,
                 frame,
                 act,
                 at,
+                turn.map(|t| t.balls),
             )
         };
-        let (room, pose, facing, frame, act, (x, y)) = match avatar.seen(now, rooms) {
+        let (room, pose, facing, frame, act, (x, y), pool) = match avatar.seen(now, rooms) {
             Some(Seen::At { seat, .. }) => {
                 placed(&layout.places[seat.place], Spot::Place(seat.place))
             }
@@ -212,14 +235,14 @@ pub fn of<'a>(
             }
             Some(Seen::Grabbing { at, since }) => {
                 let frame = (now.saturating_sub(since).as_millis() / 300 % 4) as u8;
-                (avatar.room, Pose::Grab, Facing::Up, frame, None, at)
+                (avatar.room, Pose::Grab, Facing::Up, frame, None, at, None)
             }
             Some(Seen::Walking {
                 room,
                 at,
                 facing,
                 frame,
-            }) => (room, Pose::Walk, facing, frame, None, at),
+            }) => (room, Pose::Walk, facing, frame, None, at, None),
             None if want.home => continue,
             None => {
                 frames[want.room.index()].more += 1;
@@ -244,13 +267,14 @@ pub fn of<'a>(
             look,
             x,
             y,
+            pool,
         });
     }
     for frame in &mut frames {
         frame.agents.sort_by_key(|a| (a.y, a.x, a.id));
         frame.tables = tables(frame.layout)
             .into_iter()
-            .map(|t| (t, t.shows(&frame.agents, beat_of(now))))
+            .map(|t| (t, t.shows(&frame.agents)))
             .collect();
     }
     frames

@@ -397,6 +397,7 @@ mod tests {
                 look,
                 x,
                 y: 150,
+                pool: None,
             }],
             tables: Vec::new(),
         };
