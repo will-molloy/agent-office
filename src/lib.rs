@@ -12,7 +12,9 @@ pub mod domain {
 }
 
 pub mod source {
+    pub mod background;
     pub mod discover;
+    pub mod parse;
     pub mod tail;
 }
 

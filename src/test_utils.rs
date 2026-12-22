@@ -118,3 +118,38 @@ pub fn temp_dir(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+/// Transcript lines as sessions write them.
+pub mod json {
+    use serde_json::{Value, json};
+
+    /// A line of type `kind` written at `time` on the synthetic day, with `fields` added.
+    pub fn line(kind: &str, time: &str, fields: Value) -> String {
+        let mut line = json!({ "type": kind, "timestamp": format!("2026-01-01T{time}Z") });
+        let Value::Object(fields) = fields else {
+            panic!("fields must be an object")
+        };
+        line.as_object_mut().unwrap().extend(fields);
+        line.to_string()
+    }
+
+    /// An assistant line with `content` blocks.
+    pub fn assistant(time: &str, content: Value) -> String {
+        let message = json!({ "model": "claude-opus-5-5", "content": content });
+        line("assistant", time, json!({ "message": message }))
+    }
+
+    pub fn tool_use(time: &str, id: &str, name: &str, input: Value) -> String {
+        let block = json!({ "type": "tool_use", "id": id, "name": name, "input": input });
+        assistant(time, json!([block]))
+    }
+
+    pub fn tool_result(time: &str, id: &str) -> String {
+        let block = json!({ "type": "tool_result", "tool_use_id": id, "content": "ok" });
+        line("user", time, json!({ "message": { "content": [block] } }))
+    }
+
+    pub fn reply(time: &str, text: &str) -> String {
+        assistant(time, json!([{ "type": "text", "text": text }]))
+    }
+}
