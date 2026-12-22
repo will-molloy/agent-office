@@ -56,6 +56,9 @@ PRs that break these won't be accepted.
 - **Art.**
   - All art is drawn in code from shaded boxes, with one palette and the light from the upper left.
   - Add art the same way.
+  - Keep per-frame work to the agents, since the rooms are cached.
+  - With Kitty, move sprite placements instead of sending pixels.
+  - Draw nothing while nothing changes.
 - **Text.**
   - Text is fitted with `text::fit`, which cuts at a word boundary and ends with `…`.
   - Never clip a label silently.
