@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🐛 Bug Fixes
+* fix: draw furniture overlays behind the pieces in front of them by @will-molloy in https://github.com/will-molloy/agent-office/pull/24
+* fix: stop agents walking through couches by @will-molloy in https://github.com/will-molloy/agent-office/pull/25
+* fix: draw desk chairs as office chairs on a five-spoke base by @will-molloy in https://github.com/will-molloy/agent-office/pull/26
+* fix: start and end games cleanly when players join and leave by @will-molloy in https://github.com/will-molloy/agent-office/pull/27
+* fix: remove the details and help panes that turned the office into ASCII art by @will-molloy in https://github.com/will-molloy/agent-office/pull/28
+### 📝 Documentation
+* docs: hold the office to a high bar for quality and realism by @will-molloy in https://github.com/will-molloy/agent-office/pull/23
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.4.0...v0.5.0
+
 ## 0.4.0 (2026-12-22)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
