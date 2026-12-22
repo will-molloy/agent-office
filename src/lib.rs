@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+
 pub mod domain {
     pub mod agent;
     pub mod agent_state;
@@ -13,4 +14,6 @@ pub mod domain {
 pub mod model_name;
 pub mod shell;
 pub mod text;
+
+#[cfg(test)]
 mod test_utils;
