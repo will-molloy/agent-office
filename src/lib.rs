@@ -7,6 +7,9 @@ pub mod domain {
     pub mod classify;
     pub mod metadata {
         pub mod model;
+        pub mod pr;
+        pub mod ticket;
+        pub mod tokens;
     }
     pub mod presence;
     pub mod room;
