@@ -29,7 +29,8 @@ pub mod vending;
 pub mod whiteboard;
 
 use crate::domain::room::Room;
-use crate::scene::desk::{chair, desk};
+use crate::scene::chair::chair;
+use crate::scene::desk::desk;
 use crate::scene::layout::{Furniture, Game, Piece, Tiles};
 use crate::scene::raster::{Raster, Rgb};
 
