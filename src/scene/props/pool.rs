@@ -2,6 +2,7 @@
 
 pub mod balls;
 pub mod game;
+pub mod positions;
 
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
