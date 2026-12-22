@@ -46,6 +46,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
     theme: ThemeChoice,
 
+    /// Ring the terminal bell once when an agent starts needing you
+    #[arg(long)]
+    bell: bool,
+
     /// Turn mouse capture off, so the terminal's own text selection works
     #[arg(long)]
     no_mouse: bool,
@@ -72,6 +76,7 @@ fn main() -> ExitCode {
             keep_attention: args.keep_attention,
         },
         mouse: !args.no_mouse,
+        bell: args.bell,
         ui: Ui {
             thresholds: Thresholds {
                 idle_after: args.idle_after,
