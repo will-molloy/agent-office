@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use image::{DynamicImage, RgbaImage};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::{DynamicImage, ExtendedColorType, ImageEncoder, RgbaImage};
 use serde_json::{Value, json};
 
 /// The time every frame is drawn at.
@@ -171,14 +172,14 @@ pub fn assert_screenshot(name: &str, actual: &RgbaImage) {
     }
     if std::env::var_os("UPDATE_SCREENSHOTS").is_some() {
         fs::create_dir_all(saved.parent().unwrap()).unwrap();
-        actual.save(&saved).unwrap();
+        save(actual, &saved);
         return;
     }
     let failed = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("screenshots")
         .join(format!("{name}.png"));
     fs::create_dir_all(failed.parent().unwrap()).unwrap();
-    actual.save(&failed).unwrap();
+    save(actual, &failed);
     let why = match expected {
         None => "is missing or unreadable".to_owned(),
         Some(e) if e.dimensions() != actual.dimensions() => {
@@ -198,6 +199,17 @@ pub fn assert_screenshot(name: &str, actual: &RgbaImage) {
         saved.display(),
         failed.display(),
     );
+}
+
+/// Saves `image` as a PNG at `path`, compressed as far as it goes so the
+/// saved screenshots stay small.
+fn save(image: &RgbaImage, path: &Path) {
+    let file = fs::File::create(path).unwrap();
+    let encoder = PngEncoder::new_with_quality(file, CompressionType::Best, FilterType::Adaptive);
+    let (w, h) = image.dimensions();
+    encoder
+        .write_image(image.as_raw(), w, h, ExtendedColorType::Rgba8)
+        .unwrap();
 }
 
 /// `agent-office` over the office in `root` at `NOW`, with `args` after the
