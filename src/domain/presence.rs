@@ -1,4 +1,4 @@
-//! Where an agent shows at a given time.
+//! Where an agent shows at a given time, and what it needs from the person.
 
 use std::time::Duration;
 
@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::agent::Activity;
 use crate::domain::agent::{Agent, Turn};
+use crate::domain::attention::Attention;
 use crate::domain::room::{Department, Room};
 
 /// Room used before an agent's first classified tool call.
@@ -45,13 +46,21 @@ pub enum Status {
     Idle(Duration),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where an agent shows, and what it needs from the person while in the office.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Presence {
     /// At its desk, working or idle for less than `idle_after`.
-    Desk { room: Department, status: Status },
+    Desk {
+        room: Department,
+        status: Status,
+        attention: Option<Attention>,
+    },
 
     /// Idle in the Idle room.
-    IdleRoom { idle: Duration },
+    IdleRoom {
+        idle: Duration,
+        attention: Option<Attention>,
+    },
 
     /// Gone home. `room` is where it would show otherwise.
     Home { idle: Duration, room: Room },
@@ -60,18 +69,20 @@ pub enum Presence {
 /// The group the header counts an agent in, from most to least important.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
+    NeedAttention,
     Working,
     Idle,
     Home,
 }
 
 impl Presence {
-    /// Where `agent` shows at `now`.
+    /// Where `agent` shows at `now`, and what it needs unless it has gone home.
     ///
     /// It is active while quiet for less than its activity's bound, else idle
     /// since its last event, and idle for zero before any event.
     pub fn of(agent: &Agent, now: DateTime<Utc>, thresholds: &Thresholds) -> Presence {
         let desk = agent.room.unwrap_or(DEFAULT_ROOM);
+        let attention = || Attention::of(agent, now, thresholds);
         let idle = match agent.last_at {
             None => Duration::ZERO,
             Some(last_at) => {
@@ -83,8 +94,12 @@ impl Presence {
                     Activity::Turn(Turn::Replied { .. } | Turn::Unknown) => None,
                 };
                 if bound.is_some_and(|bound| quiet < bound) {
-                    let status = Status::Active;
-                    return Presence::Desk { room: desk, status };
+                    let (status, attention) = (Status::Active, attention());
+                    return Presence::Desk {
+                        room: desk,
+                        status,
+                        attention,
+                    };
                 }
                 quiet
             }
@@ -98,18 +113,42 @@ impl Presence {
             };
             Presence::Home { idle, room }
         } else if idle_room {
-            Presence::IdleRoom { idle }
+            let attention = attention();
+            Presence::IdleRoom { idle, attention }
         } else {
-            let status = Status::Idle(idle);
-            Presence::Desk { room: desk, status }
+            let (status, attention) = (Status::Idle(idle), attention());
+            Presence::Desk {
+                room: desk,
+                status,
+                attention,
+            }
+        }
+    }
+
+    pub fn attention(&self) -> Option<&Attention> {
+        match self {
+            Presence::Desk { attention, .. } | Presence::IdleRoom { attention, .. } => {
+                attention.as_ref()
+            }
+            Presence::Home { .. } => None,
         }
     }
 
     /// Agents idle at their desks count as working, because they look busy.
-    pub fn group(self) -> Group {
+    pub fn group(&self) -> Group {
         match self {
-            Presence::Desk { .. } => Group::Working,
-            Presence::IdleRoom { .. } => Group::Idle,
+            Presence::Desk {
+                attention: Some(_), ..
+            }
+            | Presence::IdleRoom {
+                attention: Some(_), ..
+            } => Group::NeedAttention,
+            Presence::Desk {
+                attention: None, ..
+            } => Group::Working,
+            Presence::IdleRoom {
+                attention: None, ..
+            } => Group::Idle,
             Presence::Home { .. } => Group::Home,
         }
     }
@@ -127,64 +166,78 @@ impl Presence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::attention::Reason;
     use crate::domain::transcript::{Ask, Event, Line};
     use crate::test_utils::{
         ask, at, build, edit, edit_done, folded, line, reply, result, tool_use,
     };
 
-    /// Where the session that folded `lines` shows at each of `times`.
+    /// Where the session that folded `lines` shows at each of `times`,
+    /// leaving out the attention, which the `attention` tests cover.
     fn presences<const N: usize>(
         lines: Vec<Line>,
         times: [&str; N],
         thresholds: Thresholds,
     ) -> [Presence; N] {
         let agent = Agent::from(&folded(lines));
-        times.map(|time| Presence::of(&agent, at(time), &thresholds))
+        times.map(|time| match Presence::of(&agent, at(time), &thresholds) {
+            Presence::Desk { room, status, .. } => desk(room, status),
+            Presence::IdleRoom { idle, .. } => idle_room(idle.as_secs()),
+            home @ Presence::Home { .. } => home,
+        })
     }
 
     fn by_default<const N: usize>(lines: Vec<Line>, times: [&str; N]) -> [Presence; N] {
         presences(lines, times, Thresholds::default())
     }
 
-    const ACTIVE: Presence = desk(Status::Active);
+    const ACTIVE: Presence = desk(Department::Dev, Status::Active);
 
-    const fn desk(status: Status) -> Presence {
-        let room = Department::Dev;
-        Presence::Desk { room, status }
+    const fn desk(room: Department, status: Status) -> Presence {
+        let attention = None;
+        Presence::Desk {
+            room,
+            status,
+            attention,
+        }
     }
 
     fn quiet(secs: u64) -> Presence {
-        desk(Status::Idle(Duration::from_secs(secs)))
+        desk(Department::Dev, Status::Idle(Duration::from_secs(secs)))
     }
 
     fn idle_room(secs: u64) -> Presence {
-        Presence::IdleRoom {
-            idle: Duration::from_secs(secs),
-        }
+        let (idle, attention) = (Duration::from_secs(secs), None);
+        Presence::IdleRoom { idle, attention }
     }
 
     fn home(secs: u64, room: Room) -> Presence {
-        Presence::Home {
-            idle: Duration::from_secs(secs),
-            room,
-        }
+        let idle = Duration::from_secs(secs);
+        Presence::Home { idle, room }
     }
 
     #[test]
     fn presence_keeps_a_replied_agent_at_its_desk_then_moves_it_to_idle_then_home() {
-        let presences = by_default(
-            vec![edit(), edit_done(), reply()],
-            ["10:01:59", "10:02:00", "11:02:00"],
-        );
+        let lines = vec![edit(), edit_done(), reply()];
+        let times = ["10:01:59", "10:02:00", "11:02:00"];
+        let agent = Agent::from(&folded(lines.clone()));
+        let of = |time| Presence::of(&agent, at(time), &Thresholds::default());
+        let (reason, detail, since) = (Reason::Reply, "Done".into(), Some(at("10:01:00")));
+        let reply = Attention {
+            reason,
+            detail,
+            since,
+        };
 
         assert_eq!(
-            presences,
+            by_default(lines, times),
             [quiet(59), idle_room(60), home(3660, Room::Idle)]
         );
         assert_eq!(
-            presences.map(Presence::group),
-            [Group::Working, Group::Idle, Group::Home]
+            times.map(|t| of(t).group()),
+            [Group::Working, Group::NeedAttention, Group::Home]
         );
+        assert_eq!(of("10:02:00").attention(), Some(&reply));
     }
 
     #[test]

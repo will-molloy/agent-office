@@ -26,11 +26,11 @@ struct Args {
     #[arg(long, default_value = "60s", value_parser = parse_duration)]
     idle_after: Duration,
 
-    /// Count a mid-turn agent with nothing running as idle after this long without a new line
+    /// Count a mid-turn agent with nothing running as idle, and flag it stuck?, after this long without a new line
     #[arg(long, default_value = "2m", value_parser = parse_duration)]
     stuck_after: Duration,
 
-    /// Count an agent waiting on its own tool, background task or subagent as idle after this long without a new line
+    /// Count an agent waiting on its own tool, background task or subagent as idle, and flag it stuck?, after this long without a new line
     #[arg(long, default_value = "15m", value_parser = parse_duration)]
     waiting_stuck_after: Duration,
 

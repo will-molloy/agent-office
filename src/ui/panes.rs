@@ -27,7 +27,10 @@ const KEY_WIDTH: usize = 10;
 
 const KEYS: [(&str, &str); 9] = [
     ("q", "quit"),
-    ("↑ ↓  j k", "move through the agents"),
+    (
+        "↑ ↓  j k",
+        "move through the agents, with ! rows that need attention first",
+    ),
     ("enter", "show or hide the selected agent's details"),
     ("click", "select an agent"),
     ("wheel", "scroll the table"),
@@ -73,14 +76,17 @@ fn details(row: &Row) -> Vec<Spans> {
         .room()
         .map(|r| r.title().to_owned())
         .unwrap_or_default();
+    let attention = row.presence.attention();
+    let attention = attention.map(|n| format!("{}: {}", n.reason.label(), n.detail));
     let fields = [
         ("Kind", Some(kind)),
         ("Project", Some(agent.project.clone())),
         ("Room", Some(room)),
-        ("Status", Some(status(row.presence))),
+        ("Status", Some(status(&row.presence))),
         ("Age", Some(row.age.map(age).unwrap_or_default())),
         ("Model", agent.model.clone()),
         ("Stage", agent.stage.clone()),
+        ("Attention", attention),
     ];
     let field = |(name, value): (&str, Option<String>)| {
         let name = format!("{name:<NAME_WIDTH$}");
@@ -122,7 +128,7 @@ fn help(thresholds: &Thresholds, inner: usize) -> Vec<Spans> {
         ),
         "Agents waiting on their own tools or background tasks stay at their desks.".to_owned(),
         format!(
-            "Quiet agents count as idle after {} mid-turn, or {} waiting on a tool.",
+            "Quiet agents are flagged stuck? after {} mid-turn, or {} waiting on a tool.",
             age(thresholds.stuck_after),
             age(thresholds.waiting_stuck_after)
         ),
@@ -215,14 +221,15 @@ mod tests {
             .collect();
 
         assert_eq!(
-            texts[2..4],
+            texts[1..4],
             [
-                "enter     show or hide the selected",
-                "          agent's details"
+                "↑ ↓  j k  move through the agents,",
+                "          with ! rows that need",
+                "          attention first"
             ]
         );
         assert_eq!(
-            texts[13..15],
+            texts[15..17],
             ["Idle room after 1m and go home after", "1h."]
         );
     }

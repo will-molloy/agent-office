@@ -88,6 +88,7 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
 /// add up to the number of agents.
 fn counts(rows: &[Row]) -> Spans {
     let groups = [
+        (Group::NeedAttention, "need attention", Tone::Attention),
         (Group::Working, "working", Tone::Plain),
         (Group::Idle, "idle", Tone::Plain),
         (Group::Home, "home", Tone::Secondary),
@@ -113,14 +114,25 @@ fn width(spans: &Spans) -> usize {
     spans.iter().map(|(text, _)| text::width(text)).sum()
 }
 
-/// Keeps the spans that fit in `width` columns and fits the first that doesn't.
+/// Keeps the spans that fit in `width` columns and fits the first that
+/// doesn't. When no room is left for it, the last kept span ends in `…`.
 pub fn fit_spans(spans: Spans, width: usize) -> Spans {
     let mut left = width;
-    let mut fitted = Vec::new();
+    let mut fitted: Spans = Vec::new();
     for (text, tone) in spans {
         let span_width = text::width(&text);
         if span_width > left {
-            fitted.push((text::fit(&text, left), tone));
+            let cut = match (left, fitted.pop()) {
+                (0, Some((kept, kept_tone))) => {
+                    let kept_width = text::width(&kept);
+                    (text::fit(&(kept + text.as_str()), kept_width), kept_tone)
+                }
+                (_, kept) => {
+                    fitted.extend(kept);
+                    (text::fit(&text, left), tone)
+                }
+            };
+            fitted.push(cut);
             break;
         }
         left -= span_width;
@@ -144,8 +156,12 @@ mod tests {
     #[test]
     fn fit_spans_cuts_the_first_span_that_overflows() {
         let spans = |texts: &[&str]| texts.iter().map(|t| (t.to_string(), Tone::Plain)).collect();
-        let counts = spans(&[" ", "3 working", " · ", "2 idle", " "]);
+        let counts: Spans = spans(&[" ", "3 working", " · ", "2 idle", " "]);
 
-        assert_eq!(fit_spans(counts, 12), spans(&[" ", "3 working", "…"]));
+        assert_eq!(
+            fit_spans(counts.clone(), 12),
+            spans(&[" ", "3 working", "…"])
+        );
+        assert_eq!(fit_spans(counts, 10), spans(&[" ", "3 workin…"]));
     }
 }

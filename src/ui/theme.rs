@@ -43,6 +43,9 @@ pub enum Tone {
     /// An agent at work.
     Active,
     Room(Room),
+
+    /// An agent that needs the person, bold even without colour.
+    Attention,
 }
 
 impl Palette {
@@ -83,7 +86,16 @@ impl Palette {
             }
             Tone::Room(Room::Department(Department::Test)) => (Color::Yellow, Color::Indexed(130)),
             Tone::Room(Room::Department(Department::Review)) => (Color::LightCyan, Color::Cyan),
+            Tone::Attention => {
+                let bold = Style::new().add_modifier(Modifier::BOLD);
+                return bold.patch(self.fg(Color::LightRed, Color::Red));
+            }
         };
+        self.fg(dark, light)
+    }
+
+    /// The foreground for a dark or light background, or none without colour.
+    fn fg(self, dark: Color, light: Color) -> Style {
         match self {
             Palette::Dark => Style::new().fg(dark),
             Palette::Light => Style::new().fg(light),
