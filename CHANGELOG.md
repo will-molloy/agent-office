@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-22)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### ✨ Features
+* feat: lay out the pixel office rooms and desks by @will-molloy in https://github.com/will-molloy/agent-office/pull/13
+* feat: draw room pictures and send them with Kitty, iTerm2 or Sixel by @will-molloy in https://github.com/will-molloy/agent-office/pull/14
+* feat: draw the office as pixel art with Kitty, iTerm2 or Sixel by @will-molloy in https://github.com/will-molloy/agent-office/pull/15
+* feat: furnish rooms with wall props, side props and Idle furniture by @will-molloy in https://github.com/will-molloy/agent-office/pull/16
+### 👷 CI
+* ci: build every PR in a stack by @will-molloy in https://github.com/will-molloy/agent-office/pull/42
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.2.0...v0.3.0
+
 ## 0.2.0 (2026-12-22)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
