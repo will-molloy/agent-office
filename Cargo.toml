@@ -6,7 +6,9 @@ license = "GPL-2.0-only"
 description = "Watch your agents working in a lightweight TUI, drawn as ASCII characters in department rooms"
 
 [dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 clap = { version = "4.6.10", features = ["derive"] }
+unicode-width = "0.2"
 
 [profile.release]
 lto = "thin"
