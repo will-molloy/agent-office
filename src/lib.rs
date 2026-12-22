@@ -28,7 +28,7 @@ pub mod source {
 }
 
 pub mod scene {
-    pub mod agent;
+    pub mod avatar;
     pub mod camera;
     pub mod desk;
     pub mod floor;
@@ -41,6 +41,7 @@ pub mod scene {
     pub mod tiers;
     pub mod walk;
     pub mod walk_grid;
+    pub mod walkway;
 }
 
 pub mod ui {

@@ -6,6 +6,7 @@
 //! to fill it, so a room's picture changes only when its tier or panel does.
 
 use crate::domain::room::Room;
+use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
 use crate::scene::raster::Projection;
 
@@ -20,6 +21,11 @@ pub const SUB: f32 = 64.0;
 /// The back wall's height, and the floor slab's depth below the floor, in tiles.
 pub const WALL_Z: f32 = 2.2;
 pub const SLAB: f32 = 0.25;
+
+/// How far in from the front edge walkers come in and leave, and how far
+/// below it, past their sprite, they wait out of sight, in tiles.
+const ENTRY: f32 = 0.3;
+const OFFSTAGE_MARGIN: f32 = 0.25;
 
 /// How big an art pixel is on screen, in sixteenths of a screen pixel.
 ///
@@ -163,6 +169,19 @@ impl Camera {
         // A row is slab when its pixel centre is on or below the edge.
         let (_, y) = self.projection().project((0.0, self.depth, 0.0));
         (y - 0.5).ceil() as i64
+    }
+
+    /// How far front to back walkers come in and leave by.
+    pub fn door_depth(&self) -> f32 {
+        self.depth - ENTRY
+    }
+
+    /// How far front to back a walker stands, below the front edge, for its
+    /// whole sprite to be cut off there.
+    pub fn offstage(&self) -> f32 {
+        let s = self.scale.px();
+        let up = (SPRITE_UP * TILE_Z * s).ceil();
+        self.depth + up / (TILE_D * s) + OFFSTAGE_MARGIN
     }
 }
 

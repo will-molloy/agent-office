@@ -18,7 +18,7 @@ use ratatui::layout::{Rect, Size};
 
 use crate::domain::room::Room;
 use crate::graphics::FloorKey;
-use crate::scene::agent::{Figure, Sprite, arrow, sprite};
+use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::floor::RoomFrame;
 use crate::scene::render::{self, Overlay};
@@ -31,8 +31,8 @@ const FIRST_ID: u32 = 0x00A0_0000;
 
 /// What a sprite shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Look {
-    Figure(Figure),
+enum SpriteKind {
+    Avatar(Look),
     Arrow,
 }
 
@@ -85,7 +85,7 @@ pub struct Kitty {
     /// The screen size in cells the images were placed on.
     pub screen: Option<Size>,
     floors: [Option<Floor>; Room::ALL.len()],
-    sprites: HashMap<(Look, Scale), Sent>,
+    sprites: HashMap<(SpriteKind, Scale), Sent>,
     placed: BTreeMap<Slot, Placed>,
     last_id: u32,
 }
@@ -158,12 +158,14 @@ impl Kitty {
                 let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
                 (slot, sent.image, corner, z, Some(sent.size))
             };
-            let figure = (Look::Figure(agent.figure), camera.scale);
-            let body = self.sprite(out, figure, || sprite(camera.scale, &agent.figure));
+            let key = (SpriteKind::Avatar(agent.look), camera.scale);
+            let avatar = self.sprite(out, key, || sprite(camera.scale, &agent.look));
             let z = depth(agent.y as f32 / SUB, 2);
-            wanted.push(at(body, (room, Part::Agent(agent.id)), z));
-            if agent.figure.selected {
-                let marker = self.sprite(out, (Look::Arrow, camera.scale), || arrow(camera.scale));
+            wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
+            if agent.look.selected {
+                let marker = self.sprite(out, (SpriteKind::Arrow, camera.scale), || {
+                    arrow(camera.scale)
+                });
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }
         }
@@ -256,10 +258,10 @@ impl Kitty {
     fn sprite(
         &mut self,
         out: &mut Vec<u8>,
-        look: (Look, Scale),
+        key: (SpriteKind, Scale),
         draw: impl FnOnce() -> Sprite,
     ) -> Sent {
-        if let Some(&kept) = self.sprites.get(&look) {
+        if let Some(&kept) = self.sprites.get(&key) {
             return kept;
         }
         let sprite = draw();
@@ -270,7 +272,7 @@ impl Kitty {
             size: sprite.image.dimensions(),
         };
         transmit(out, image, sprite.image);
-        self.sprites.insert(look, sent);
+        self.sprites.insert(key, sent);
         sent
     }
 }
@@ -352,7 +354,7 @@ mod tests {
 
     use super::*;
     use crate::domain::room::Department;
-    use crate::scene::agent::{Look as Colours, Pose};
+    use crate::scene::avatar::draw::{Colours, Pose};
     use crate::scene::camera::Camera;
     use crate::scene::floor::Drawn;
     use crate::scene::layout::{Facing, Layout};
@@ -365,8 +367,8 @@ mod tests {
     fn a_frame_sends_each_image_once_moves_what_moved_and_resends_after_a_reset() {
         let room = Room::Department(Department::Dev);
         let layout = Layout::new(Camera::new(room, 2, 600, 300));
-        let figure = Figure {
-            look: Colours::of(1, false),
+        let look = Look {
+            colours: Colours::of(1, false),
             pose: Pose::Desk,
             facing: Facing::Down,
             frame: 0,
@@ -381,7 +383,7 @@ mod tests {
             agents: vec![Drawn {
                 path: Path::new("/a"),
                 id: 7,
-                figure,
+                look,
                 x,
                 y: 150,
             }],

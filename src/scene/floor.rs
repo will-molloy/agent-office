@@ -1,7 +1,6 @@
-//! The office over time: each room's tier and camera, and each agent's place,
-//! and the frame drawn from them.
+//! The office over time: each room's tier and camera, each agent's avatar, and
+//! the frame drawn from them.
 //!
-//! Agents appear at their places at once, and a room change is a teleport.
 //! A work room agent takes the first free desk in its own order of desks, a
 //! hash of its transcript path and room, so it gets its old desk back when it
 //! returns. An Idle room guest takes the first free place.
@@ -11,11 +10,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::domain::room::Room;
-use crate::scene::agent::{Figure, Gesture, Look, Pose};
+use crate::scene::avatar::Avatar;
+use crate::scene::avatar::draw::{Colours, Gesture, Look, Pose};
+use crate::scene::avatar::whereabouts::{Rooms, Seen};
 use crate::scene::camera::{Camera, SUB};
 use crate::scene::growth::Growth;
 use crate::scene::layout::{Fixture, Layout};
 use crate::scene::tiers::{CROSSFADE, Crossfade, Tiers};
+use crate::scene::walkway::Walkway;
 
 /// One agent the office shows, or has sent home.
 pub struct Wanted<'a> {
@@ -36,7 +38,7 @@ pub struct Drawn<'a> {
 
     /// A hash of its path, stable across frames.
     pub id: u64,
-    pub figure: Figure,
+    pub look: Look,
     pub x: i32,
     pub y: i32,
 }
@@ -53,24 +55,36 @@ pub struct RoomFrame<'a> {
     pub layout: &'a Layout,
     pub fade: Option<Crossfade>,
 
-    /// The agents in the room, and of those the ones with no place left.
+    /// The agents in the room, and of those the ones with no place to be drawn at.
     pub count: usize,
     pub more: usize,
 
-    /// Nearest last.
+    /// The agents drawn in the room, which may be walking out of it, nearest last.
     pub agents: Vec<Drawn<'a>>,
 }
 
-/// A room's camera for the tier and panel size it was made for.
-struct Shown {
+/// A room's camera for the tier and panel size it was made for, and where its agents walk.
+pub struct Shown {
     made_for: (usize, u32, u32),
-    layout: Layout,
+    pub layout: Layout,
+    pub walkway: Walkway,
 
     /// The camera it is crossfading from, and when it began.
     fade: Option<(Camera, Duration)>,
 }
 
 impl Shown {
+    fn new(made_for: (usize, u32, u32), camera: Camera, fade: Option<(Camera, Duration)>) -> Shown {
+        let layout = Layout::new(camera);
+        let walkway = Walkway::new(&layout);
+        Shown {
+            made_for,
+            layout,
+            walkway,
+            fade,
+        }
+    }
+
     fn fade(&self, now: Duration) -> Option<Crossfade> {
         let (old, start) = self.fade?;
         Crossfade::at((old.width, old.height, old.tier), start, now)
@@ -80,16 +94,16 @@ impl Shown {
 #[derive(Default)]
 pub struct Floor {
     tiers: Tiers,
-    rooms: [Option<Shown>; Room::ALL.len()],
 
-    /// Each agent's room and place in it, in path order.
-    seats: BTreeMap<PathBuf, (Room, Option<usize>)>,
+    /// `None` until the office first shows.
+    rooms: Option<Box<Rooms>>,
+    avatars: BTreeMap<PathBuf, Avatar>,
 }
 
 impl Floor {
     /// Brings every room and agent up to `wanted` at `now`, with each room's
     /// picture `sizes` pixels, and gives the frame. `None` when a panel is too
-    /// small to show a desk pair. Agents blink on `beat`.
+    /// small to show a desk pair. Agents at their places blink on `beat`.
     pub fn frame<'a>(
         &'a mut self,
         wanted: &[Wanted<'a>],
@@ -97,166 +111,226 @@ impl Floor {
         beat: u64,
         now: Duration,
     ) -> Option<[RoomFrame<'a>; Room::ALL.len()]> {
-        let size = |room: Room| sizes[room.index()];
-        let growths = Room::ALL.map(|room| Growth::new(room, size(room).0, size(room).1));
+        let growths = Room::ALL.map(|room| {
+            let (w, h) = sizes[room.index()];
+            Growth::new(room, w, h)
+        });
         let mut counts = [0; Room::ALL.len()];
         wanted
             .iter()
             .filter(|w| !w.home)
             .for_each(|w| counts[w.room.index()] += 1);
-        let seats = &self.seats;
+        let avatars = &self.avatars;
         let settled = |room, smaller| {
-            let mut here = seats.values().filter(|(r, _)| *r == room);
-            here.all(|(_, place)| place.is_none_or(|p| p < smaller))
+            let mut here = avatars.values().filter(|b| b.room == room && !b.leaving());
+            here.all(|b| b.place().is_none_or(|p| p < smaller))
         };
         let update = self.tiers.update(counts, &growths, settled, now);
         if !sizes.iter().all(|&(w, h)| Camera::fits(w, h)) {
             return None;
         }
-        for room in Room::ALL {
-            let (w, h) = size(room);
-            self.show(room, (update.tiers[room.index()], w, h), now);
-        }
-        self.seat(wanted, update.compact);
-        Some(Room::ALL.map(|room| self.room_frame(room, wanted, beat, now)))
+        let first = self.rooms.is_none();
+        let made_for = Room::ALL.map(|room| {
+            let (w, h) = sizes[room.index()];
+            (update.tiers[room.index()], w, h)
+        });
+        self.show(made_for, now);
+        self.update(wanted, first, update.compact, now);
+        let rooms = self.rooms.as_deref().expect("just shown");
+        Some(frames(rooms, &self.avatars, wanted, beat, now))
     }
 
-    /// Whether a room is crossfading at `now`.
-    pub fn fading(&self, now: Duration) -> bool {
-        self.rooms.iter().flatten().any(|s| s.fade(now).is_some())
+    /// Whether anything drawn changes with time after `now`.
+    pub fn moving(&self, now: Duration) -> bool {
+        let mut rooms = self.rooms.iter().flat_map(|rooms| rooms.iter());
+        rooms.any(|shown| shown.fade(now).is_some()) || self.avatars.values().any(|b| b.moving(now))
     }
 
-    /// Moves `room` to the camera `made_for` gives. A new tier in the same panel
-    /// crossfades and keeps everyone's place. A resized panel moves every
-    /// place, so its agents are seated again.
-    fn show(&mut self, room: Room, (tier, w, h): (usize, u32, u32), now: Duration) {
-        let shown = &mut self.rooms[room.index()];
-        if shown.as_ref().is_none_or(|s| s.made_for != (tier, w, h)) {
-            let camera = Camera::new(room, tier, w, h);
-            let old = shown.take();
-            let fade = match &old {
-                Some(old) if old.layout.camera == camera => old.fade,
-                Some(old) if (old.layout.camera.width, old.layout.camera.height) == (w, h) => {
-                    Some((old.layout.camera, now))
+    /// Moves each room to the camera `made_for` gives. A new tier in the same
+    /// panel crossfades, and its avatars follow its floor. A resized panel
+    /// moves every place, so its agents appear at places again.
+    fn show(&mut self, made_for: [(usize, u32, u32); Room::ALL.len()], now: Duration) {
+        let camera = |room: Room| {
+            let (tier, w, h) = made_for[room.index()];
+            Camera::new(room, tier, w, h)
+        };
+        let mut fresh = [true; Room::ALL.len()];
+        let mut retiers = Vec::new();
+        let rooms = match self.rooms.take() {
+            None => Room::ALL.map(|room| Shown::new(made_for[room.index()], camera(room), None)),
+            Some(old) => (*old).map(|shown| {
+                let room = shown.layout.camera.room;
+                let (i, was) = (room.index(), shown.layout.camera);
+                if shown.made_for == made_for[i] {
+                    fresh[i] = false;
+                    return shown;
                 }
-                _ => {
-                    self.seats
-                        .values_mut()
-                        .filter(|(r, _)| *r == room)
-                        .for_each(|seat| seat.1 = None);
-                    None
+                let camera = camera(room);
+                if camera == was {
+                    fresh[i] = false;
+                    let made_for = made_for[i];
+                    return Shown { made_for, ..shown };
                 }
-            };
-            let layout = match old {
-                Some(old) if old.layout.camera == camera => old.layout,
-                _ => Layout::new(camera),
-            };
-            *shown = Some(Shown {
-                made_for: (tier, w, h),
-                layout,
-                fade,
-            });
+                fresh[i] = (was.width, was.height) != (camera.width, camera.height);
+                if !fresh[i] {
+                    retiers.push((room, ((was.left, was.top), (camera.left, camera.top))));
+                }
+                Shown::new(made_for[i], camera, (!fresh[i]).then_some((was, now)))
+            }),
+        };
+        let rooms = &**self.rooms.insert(Box::new(rooms));
+        for (room, shift) in retiers {
+            for avatar in self.avatars.values_mut() {
+                avatar.retier(room, shift, now, rooms);
+            }
         }
-        let shown = shown.as_mut().expect("just shown");
-        shown.fade.take_if(|(_, start)| now >= *start + CROSSFADE);
+        self.avatars.retain(|_, avatar| avatar.refresh(fresh));
+        for shown in self.rooms.as_deref_mut().into_iter().flatten() {
+            shown.fade.take_if(|(_, start)| now >= *start + CROSSFADE);
+        }
     }
 
-    /// Takes in new agents, drops those gone or home, teleports those that
-    /// changed room, then seats everyone without a place and moves those past
-    /// a room's `compact` target inside it.
-    fn seat(&mut self, wanted: &[Wanted], compact: [Option<usize>; Room::ALL.len()]) {
-        let here: HashSet<&Path> = wanted.iter().filter(|w| !w.home).map(|w| w.id).collect();
-        self.seats.retain(|id, _| here.contains(id.as_path()));
-        for want in wanted.iter().filter(|w| !w.home) {
-            let seat = self
-                .seats
-                .entry(want.id.to_path_buf())
-                .or_insert((want.room, None));
-            if seat.0 != want.room {
-                *seat = (want.room, None);
+    /// Brings every avatar up to `wanted` at `now`: walks and exits end, room
+    /// changes start, everyone without a place gets one, and those past a
+    /// room's `compact` target move inside it.
+    fn update(
+        &mut self,
+        wanted: &[Wanted],
+        first: bool,
+        compact: [Option<usize>; Room::ALL.len()],
+        now: Duration,
+    ) {
+        let rooms = self.rooms.as_deref().expect("shown");
+        let ids: HashSet<&Path> = wanted.iter().map(|w| w.id).collect();
+        let avatars = &mut self.avatars;
+        avatars.retain(|id, avatar| ids.contains(id.as_path()) && avatar.step(now, rooms));
+        let mut order: Vec<&Wanted> = wanted.iter().collect();
+        order.sort_by_key(|w| w.id);
+        for want in order {
+            let Some(avatar) = avatars.get_mut(want.id) else {
+                if !want.home {
+                    avatars.insert(want.id.to_path_buf(), Avatar::new(want.room, first, now));
+                }
+                continue;
+            };
+            if want.home {
+                if !avatar.leaving() && !avatar.go_home(now, rooms) {
+                    avatars.remove(want.id);
+                }
+            } else if avatar.leaving() || avatar.room != want.room {
+                avatar.change_room(want.room, now, rooms);
             }
         }
         let mut taken: [HashSet<usize>; Room::ALL.len()] = Default::default();
-        for (room, place) in self.seats.values() {
-            taken[room.index()].extend(place);
+        for avatar in avatars.values() {
+            taken[avatar.room.index()].extend(avatar.place());
         }
-        for (id, (room, place)) in self.seats.iter_mut().filter(|(_, s)| s.1.is_none()) {
-            let places = self.rooms[room.index()]
-                .as_ref()
-                .map_or(0, |s| s.layout.places.len());
-            *place = free_place(id, *room, places, &taken[room.index()]);
-            taken[room.index()].extend(*place);
+        let placeless = avatars
+            .iter_mut()
+            .filter(|(_, b)| !b.leaving() && b.place().is_none());
+        for (id, avatar) in placeless {
+            let room = avatar.room;
+            let places = rooms[room.index()].layout.places.len();
+            if let Some(place) = free_place(id, room, places, &taken[room.index()]) {
+                taken[room.index()].insert(place);
+                avatar.seat(place, now, rooms);
+            }
         }
         for (room, smaller) in Room::ALL.into_iter().zip(compact) {
             let Some(smaller) = smaller else { continue };
-            let movers = self
-                .seats
+            let here = |b: &Avatar| b.room == room && !b.leaving();
+            let mut taken: HashSet<usize> = avatars
+                .values()
+                .filter(|b| here(b))
+                .filter_map(Avatar::place)
+                .collect();
+            let movers = avatars
                 .iter_mut()
-                .filter(|(_, (r, p))| *r == room && p.is_some_and(|p| p >= smaller));
-            for (id, (_, place)) in movers {
-                if let Some(free) = free_place(id, room, smaller, &taken[room.index()]) {
-                    taken[room.index()].insert(free);
-                    *place = Some(free);
+                .filter(|(_, b)| here(b) && b.place().is_some_and(|p| p >= smaller));
+            for (id, avatar) in movers {
+                if let Some(place) = free_place(id, room, smaller, &taken) {
+                    taken.insert(place);
+                    avatar.move_to(place, now, rooms);
                 }
             }
         }
     }
+}
 
-    fn room_frame<'a>(
-        &'a self,
-        room: Room,
-        wanted: &[Wanted<'a>],
-        beat: u64,
-        now: Duration,
-    ) -> RoomFrame<'a> {
-        let shown = self.rooms[room.index()]
-            .as_ref()
-            .expect("every room is shown");
-        let layout = &shown.layout;
-        let (mut count, mut more, mut agents) = (0, 0, Vec::new());
-        for want in wanted.iter().filter(|w| !w.home && w.room == room) {
-            count += 1;
-            let Some(place) = self.seats[want.id].1 else {
-                more += 1;
+/// Each room's frame of `wanted`, with each agent drawn as its avatar is seen at `now`.
+fn frames<'a>(
+    rooms: &'a Rooms,
+    avatars: &BTreeMap<PathBuf, Avatar>,
+    wanted: &[Wanted<'a>],
+    beat: u64,
+    now: Duration,
+) -> [RoomFrame<'a>; Room::ALL.len()] {
+    let mut frames = rooms.each_ref().map(|shown| RoomFrame {
+        layout: &shown.layout,
+        fade: shown.fade(now),
+        count: 0,
+        more: 0,
+        agents: Vec::new(),
+    });
+    for want in wanted {
+        if !want.home {
+            frames[want.room.index()].count += 1;
+        }
+        let Some(avatar) = avatars.get(want.id) else {
+            continue;
+        };
+        let id = hash(want.id, &[]);
+        let look = |pose, facing, frame| Look {
+            colours: Colours::of(id, want.robot),
+            pose,
+            facing,
+            frame,
+            selected: want.selected,
+            act: (pose == Pose::Desk && want.working).then_some(Gesture::Type),
+        };
+        let (room, look, (x, y)) = match avatar.seen(now, rooms) {
+            Some(Seen::Place(place)) => {
+                let place = rooms[avatar.room.index()].layout.places[place];
+                let pose = match place.fixture {
+                    Fixture::DeskPair => Pose::Desk,
+                    Fixture::Drinks => Pose::Stand,
+                    Fixture::Game(game) => Pose::Play(game),
+                    Fixture::CouchSet => Pose::Couch,
+                };
+                let frame = (beat.wrapping_add(id) % 4) as u8;
+                (
+                    avatar.room,
+                    look(pose, place.facing, frame),
+                    (place.x, place.y),
+                )
+            }
+            Some(Seen::Walking {
+                room,
+                at,
+                facing,
+                frame,
+            }) => (room, look(Pose::Walk, facing, frame), at),
+            None if want.home => continue,
+            None => {
+                frames[want.room.index()].more += 1;
                 continue;
-            };
-            let place = layout.places[place];
-            let id = hash(want.id, &[]);
-            let pose = match place.fixture {
-                Fixture::DeskPair => Pose::Desk,
-                Fixture::Drinks => Pose::Stand,
-                Fixture::Game(game) => Pose::Play(game),
-                Fixture::CouchSet => Pose::Couch,
-            };
-            let desk = pose == Pose::Desk;
-            let figure = Figure {
-                look: Look::of(id, want.robot),
-                pose,
-                facing: place.facing,
-                frame: (beat.wrapping_add(id) % 4) as u8,
-                selected: want.selected,
-                act: (desk && want.working).then_some(Gesture::Type),
-            };
-            let sub = |v: f32| (v * SUB).round() as i32;
-            let (x, y) = (sub(place.x), sub(place.y));
-            agents.push(Drawn {
-                path: want.id,
-                id,
-                figure,
-                x,
-                y,
-            });
-        }
-        agents.sort_by_key(|a| (a.y, a.x, a.id));
-        let fade = shown.fade(now);
-        RoomFrame {
-            layout,
-            fade,
-            count,
-            more,
-            agents,
-        }
+            }
+        };
+        let sub = |v: f32| (v * SUB).round() as i32;
+        let (x, y) = (sub(x), sub(y));
+        let path = want.id;
+        frames[room.index()].agents.push(Drawn {
+            path,
+            id,
+            look,
+            x,
+            y,
+        });
     }
+    for frame in &mut frames {
+        frame.agents.sort_by_key(|a| (a.y, a.x, a.id));
+    }
+    frames
 }
 
 /// The first free place among the first `places` in `room`: in a work room
@@ -277,52 +351,4 @@ pub fn hash(id: &Path, more: &[u64]) -> u64 {
     bytes
         .chain(more.iter().copied())
         .fold(0xcbf2_9ce4_8422_2325, step)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::room::Department;
-
-    const DEV: Room = Room::Department(Department::Dev);
-
-    /// Each agent's room and place after a frame of `wanted` at `secs`, and
-    /// whether a room is crossfading.
-    fn step(floor: &mut Floor, wanted: &[(&str, Room)], secs: f32) -> (Vec<(Room, usize)>, bool) {
-        let now = Duration::from_secs_f32(secs);
-        let wanted: Vec<Wanted> = wanted
-            .iter()
-            .map(|&(id, room)| Wanted {
-                id: Path::new(id),
-                room,
-                home: false,
-                working: true,
-                robot: false,
-                selected: false,
-            })
-            .collect();
-        floor.frame(&wanted, [(600, 300); 6], 0, now).expect("fits");
-        let seats = wanted.iter().map(|w| floor.seats[w.id]);
-        let seats = seats
-            .map(|(room, place)| (room, place.expect("seated")))
-            .collect();
-        (seats, floor.fading(now))
-    }
-
-    #[test]
-    fn agents_keep_their_desks_teleport_between_rooms_and_a_new_tier_crossfades() {
-        let mut floor = Floor::default();
-        let (a, b, c) = ("/t/a.jsonl", "/t/b.jsonl", "/t/c.jsonl");
-        let test = Room::Department(Department::Test);
-
-        let two = step(&mut floor, &[(a, DEV), (b, DEV)], 0.0);
-        let moved = step(&mut floor, &[(a, DEV), (b, test)], 1.0);
-        let three = step(&mut floor, &[(a, DEV), (b, DEV), (c, DEV)], 2.0);
-        let settled = step(&mut floor, &[(a, DEV), (b, DEV), (c, DEV)], 2.5);
-
-        assert_eq!(two, (vec![(DEV, 0), (DEV, 1)], false));
-        assert_eq!(moved, (vec![(DEV, 0), (test, 0)], false));
-        assert_eq!(three, (vec![(DEV, 0), (DEV, 3), (DEV, 2)], true));
-        assert_eq!(settled, (vec![(DEV, 0), (DEV, 3), (DEV, 2)], false));
-    }
 }

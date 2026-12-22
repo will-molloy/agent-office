@@ -7,7 +7,7 @@
 use image::{Rgba, RgbaImage};
 
 use crate::domain::room::{Department, Room};
-use crate::scene::agent::{arrow, canvas, sprite};
+use crate::scene::avatar::draw::{arrow, canvas, sprite};
 use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
 use crate::scene::floor::Drawn;
 use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
@@ -208,7 +208,7 @@ pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage 
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
             Item::Table(t) => blit(&mut image, &t.image, (t.left, t.top), edge),
             Item::Agent(agent) => {
-                let sprite = sprite(camera.scale, &agent.figure);
+                let sprite = sprite(camera.scale, &agent.look);
                 blit(
                     &mut image,
                     &sprite.image,
@@ -219,7 +219,7 @@ pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage 
         }
     }
     let marker = arrow(camera.scale);
-    for agent in agents.iter().filter(|a| a.figure.selected) {
+    for agent in agents.iter().filter(|a| a.look.selected) {
         blit(
             &mut image,
             &marker.image,

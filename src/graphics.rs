@@ -4,7 +4,9 @@
 //! up once per floor, and each agent is a small image placed over them, so a
 //! frame where agents change only moves placements. iTerm2 and Sixel have no
 //! placements, so a room's whole picture is composed and sent when it changes,
-//! and the last two of each room are kept for a frame that repeats one.
+//! and the last two of each room are kept for a frame that repeats one. A new
+//! Sixel picture paints over the one before, since blanking its cells first
+//! makes the room flicker.
 
 mod kitty;
 
@@ -16,11 +18,12 @@ use ratatui::layout::{Rect, Size};
 use ratatui::widgets::Widget;
 use ratatui_image::picker::{Capability, Picker, ProtocolType};
 use ratatui_image::protocol::Protocol as Encoded;
+use ratatui_image::protocol::sixel::Sixel;
 use ratatui_image::{Image, Resize};
 
 use crate::domain::room::Room;
 use crate::graphics::kitty::Kitty;
-use crate::scene::agent::Figure;
+use crate::scene::avatar::draw::Look;
 use crate::scene::camera::Camera;
 use crate::scene::floor::RoomFrame;
 use crate::scene::render::{self, Layers};
@@ -48,7 +51,7 @@ impl Protocol {
 type FloorKey = (Camera, Option<Crossfade>);
 
 /// A composed picture's agents and size, which with its floor decide its pixels.
-type ComposedKey = (Option<Crossfade>, usize, Vec<(u64, Figure, i32, i32)>, Size);
+type ComposedKey = (Option<Crossfade>, usize, Vec<(u64, Look, i32, i32)>, Size);
 
 enum Encoder {
     Kitty(Box<Kitty>),
@@ -60,7 +63,12 @@ enum Encoder {
 #[derive(Default)]
 struct ComposedRoom {
     floor: Option<(FloorKey, Layers)>,
-    kept: Vec<(ComposedKey, Encoded, u64)>,
+
+    /// Each kept picture, the erase that clears its cells, and when it was last shown.
+    kept: Vec<(ComposedKey, Encoded, String, u64)>,
+
+    /// Where its last picture was drawn, while it is still on screen.
+    on_screen: Option<Rect>,
 }
 
 pub struct Graphics {
@@ -154,8 +162,9 @@ impl Graphics {
 
     /// Takes the office off the screen for a frame that does not show it.
     pub fn hide(&mut self) {
-        if let Encoder::Kitty(kitty) = &mut self.encoder {
-            kitty.hide(&mut self.out);
+        match &mut self.encoder {
+            Encoder::Kitty(kitty) => kitty.hide(&mut self.out),
+            Encoder::Composed(rooms, _) => rooms.iter_mut().for_each(|r| r.on_screen = None),
         }
     }
 
@@ -178,12 +187,15 @@ impl Graphics {
         let agents = frame
             .agents
             .iter()
-            .map(|a| (a.id, a.figure, a.x, a.y))
+            .map(|a| (a.id, a.look, a.x, a.y))
             .collect();
         let wanted = (frame.fade, frame.layout.camera.tier, agents, area.as_size());
-        if let Some((_, encoded, used)) = shown.kept.iter_mut().find(|(k, ..)| *k == wanted) {
+        let fresh = shown.on_screen != Some(area);
+        shown.on_screen = Some(area);
+        if let Some((_, encoded, erase, used)) = shown.kept.iter_mut().find(|(k, ..)| *k == wanted)
+        {
             *used = *clock;
-            Image::new(encoded).render(area, buf);
+            put(encoded, erase, fresh, area, buf);
             return true;
         }
         if shown.floor.as_ref().is_none_or(|(k, _)| *k != key) {
@@ -192,12 +204,13 @@ impl Graphics {
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
         let image = render::compose(layers, &frame.layout.camera, &frame.agents);
         let fit = Resize::Fit(None);
-        let Ok(encoded) =
+        let Ok(mut encoded) =
             self.picker
                 .new_protocol(DynamicImage::ImageRgba8(image), area.as_size(), fit)
         else {
             return false;
         };
+        let erase = split_erase(&mut encoded);
         if shown.kept.len() >= 2 {
             let oldest = shown
                 .kept
@@ -207,8 +220,8 @@ impl Graphics {
             let oldest = oldest.map(|(i, _)| i).expect("two kept");
             shown.kept.remove(oldest);
         }
-        Image::new(&encoded).render(area, buf);
-        shown.kept.push((wanted, encoded, *clock));
+        put(&encoded, &erase, fresh, area, buf);
+        shown.kept.push((wanted, encoded, erase, *clock));
         true
     }
 
@@ -221,5 +234,58 @@ impl Graphics {
         to.write_all(&std::mem::take(&mut self.out))?;
         to.write_all(b"\x1b8")?;
         to.flush()
+    }
+}
+
+/// Takes off the erase `ratatui-image` writes before a Sixel picture, and
+/// returns it. It is empty for other protocols, and inside tmux, where the
+/// picture is wrapped whole.
+fn split_erase(encoded: &mut Encoded) -> String {
+    match encoded {
+        Encoded::Sixel(sixel) if sixel.data.starts_with("\x1b[") => {
+            match sixel.data.find("\x1bP") {
+                Some(start) => sixel.data.drain(..start).collect(),
+                None => String::new(),
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// Draws `encoded` in `area`, after `erase` when the cells are `fresh` and may
+/// still hold text.
+fn put(encoded: &Encoded, erase: &str, fresh: bool, area: Rect, buf: &mut Buffer) {
+    match encoded {
+        Encoded::Sixel(sixel) if fresh && !erase.is_empty() => {
+            let data = format!("{erase}{}", sixel.data);
+            let erased = Encoded::Sixel(Sixel {
+                data,
+                ..sixel.clone()
+            });
+            Image::new(&erased).render(area, buf);
+        }
+        _ => Image::new(encoded).render(area, buf),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_erase_takes_the_erase_off_a_sixel_picture() {
+        let data = "\x1b[4X\x1b[1B\x1b[4X\x1b[1B\x1b[2A\x1bPq#0~\x1b\\".to_owned();
+        let mut encoded = Encoded::Sixel(Sixel {
+            data,
+            ..Sixel::default()
+        });
+
+        let erase = split_erase(&mut encoded);
+
+        let Encoded::Sixel(sixel) = encoded else {
+            unreachable!()
+        };
+        assert_eq!(erase, "\x1b[4X\x1b[1B\x1b[4X\x1b[1B\x1b[2A");
+        assert_eq!(sixel.data, "\x1bPq#0~\x1b\\");
     }
 }
