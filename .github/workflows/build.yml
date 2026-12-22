@@ -1,0 +1,33 @@
+name: build
+run-name: build by @${{ github.actor }}
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest and windows-latest come back when the repo goes public.
+        os: [ ubuntu-latest ]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-rust
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+
+  release:
+    needs: build
