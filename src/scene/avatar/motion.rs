@@ -200,6 +200,7 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::avatar::draw::Pose;
     use crate::scene::floor::{Floor, Wanted};
+    use crate::scene::view::View;
 
     use super::*;
 
@@ -221,7 +222,9 @@ mod tests {
                 selected: false,
             })
             .collect();
-        let frames = floor.frame(&wanted, [(600, 300); 6], 0, now).expect("fits");
+        let frames = floor
+            .frame(&wanted, [(600, 300); 6], View::FIT, 0, now)
+            .expect("fits");
         let drawn = wanted.iter().map(|w| {
             let mut rooms = Room::ALL.into_iter().zip(&frames);
             rooms.find_map(|(room, f)| {

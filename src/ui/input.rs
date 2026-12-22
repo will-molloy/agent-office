@@ -5,17 +5,27 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 
+use crate::scene::anchor::Anchor;
+use crate::ui::divider::Divider;
 use crate::ui::state::{Msg, Step, Target};
 
-/// Where click targets were drawn, and the table's area.
+/// Where click targets were drawn, the table's area, and each room's picture
+/// while the office is drawn as pictures.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hits {
     pub(super) targets: Vec<(Rect, Target)>,
     pub(super) table: Rect,
+    pub(super) pictures: Vec<Rect>,
+
+    /// The office's bottom edge, while the office shows.
+    pub(super) divider: Option<Divider>,
 }
 
-/// What a key press or mouse event asks for. Only Ctrl+C reads modifiers,
-/// and the wheel scrolls only over the table, header included.
+/// What a key press or mouse event asks for. Only Ctrl+C reads modifiers.
+/// The wheel scrolls over the table, header included, and zooms over the
+/// office's pictures, about the point under the pointer. The left button
+/// presses, drags and releases the divider. The middle button presses, drags
+/// and releases the pan over a picture.
 pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
     match event {
         Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
@@ -33,15 +43,33 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
         Event::Mouse(mouse) => {
             let point = Position::new(mouse.column, mouse.row);
             let over_table = hits.table.contains(point);
+            let picture = hits.pictures.iter().find(|rect| rect.contains(point));
+            let grabbed = hits.divider.is_some_and(|divider| divider.grabs(point));
 
             // Later, more specific targets win.
             let hit =
                 |(rect, target): &(Rect, Target)| rect.contains(point).then(|| target.clone());
             let clicked = hits.targets.iter().rev().find_map(hit);
             match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) if grabbed => Some(Msg::GrabDivider),
                 MouseEventKind::Down(MouseButton::Left) => Some(Msg::Click(clicked)),
+                MouseEventKind::Drag(MouseButton::Left) => hits
+                    .divider
+                    .map(|divider| Msg::DragDivider(divider.dragged_to(mouse.row))),
+                MouseEventKind::Up(MouseButton::Left) => Some(Msg::ReleaseDivider),
+                MouseEventKind::Down(MouseButton::Middle) => {
+                    picture.map(|rect| Msg::GrabPan(point, *rect))
+                }
+                MouseEventKind::Drag(MouseButton::Middle) => Some(Msg::DragPan(point)),
+                MouseEventKind::Up(MouseButton::Middle) => Some(Msg::ReleasePan),
                 MouseEventKind::ScrollUp if over_table => Some(Msg::Scroll(Step::Up)),
                 MouseEventKind::ScrollDown if over_table => Some(Msg::Scroll(Step::Down)),
+                MouseEventKind::ScrollUp if picture.is_some() => {
+                    picture.map(|rect| Msg::ZoomIn(Anchor::of(point, *rect)))
+                }
+                MouseEventKind::ScrollDown if picture.is_some() => {
+                    picture.map(|rect| Msg::ZoomOut(Anchor::of(point, *rect)))
+                }
                 _ => None,
             }
         }
@@ -55,10 +83,12 @@ mod tests {
 
     use ratatui::buffer::Buffer;
     use ratatui::crossterm::event::KeyCode::Char;
-    use ratatui::crossterm::event::MouseEventKind::{Down, ScrollDown, ScrollUp};
+    use ratatui::crossterm::event::MouseEventKind::{Down, ScrollDown, ScrollUp, Up};
     use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 
     use super::*;
+    use crate::scene::anchor::Anchor;
+    use crate::ui::divider::Split;
     use crate::ui::frame;
     use crate::ui::state::Ui;
 
@@ -103,5 +133,88 @@ mod tests {
         assert_eq!(mouse(Down(MouseButton::Left), 0), Some(Msg::Click(None)));
         assert_eq!(mouse(ScrollDown, 5), Some(Msg::Scroll(Step::Down)));
         assert_eq!(mouse(ScrollUp, 0), None);
+    }
+
+    #[test]
+    fn message_grabs_drags_and_releases_the_divider_with_the_left_button() {
+        let hits = Hits {
+            divider: Some(Divider::new(Rect::new(1, 1, 38, 28), 11, 11)),
+            ..Hits::default()
+        };
+        let mouse = |kind, row| {
+            let (column, modifiers) = (5, NONE);
+            let event = MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            };
+            message(&Event::Mouse(event), &hits)
+        };
+        let drag = MouseEventKind::Drag(MouseButton::Left);
+        let left = MouseButton::Left;
+
+        assert_eq!(mouse(Down(left), 11), Some(Msg::GrabDivider));
+        assert_eq!(mouse(Down(left), 12), Some(Msg::Click(None)));
+        assert_eq!(mouse(drag, 16), Some(Msg::DragDivider(Split::Office(17))));
+        assert_eq!(mouse(Up(left), 16), Some(Msg::ReleaseDivider));
+    }
+
+    #[test]
+    fn message_zooms_with_the_wheel_over_the_pictures_only() {
+        let hits = Hits {
+            pictures: vec![Rect::new(0, 1, 10, 5), Rect::new(10, 1, 30, 5)],
+            table: Rect::new(0, 6, 40, 4),
+            ..Hits::default()
+        };
+        let wheel = |kind, column, row| {
+            let modifiers = NONE;
+            let event = MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            };
+            message(&Event::Mouse(event), &hits)
+        };
+        let at = |x, y| Anchor { x, y };
+
+        assert_eq!(wheel(ScrollUp, 0, 1), Some(Msg::ZoomIn(at(50, 100))));
+        assert_eq!(wheel(ScrollDown, 9, 5), Some(Msg::ZoomOut(at(950, 900))));
+        assert_eq!(wheel(ScrollUp, 25, 3), Some(Msg::ZoomIn(at(516, 500))));
+        assert_eq!(wheel(ScrollDown, 5, 6), Some(Msg::Scroll(Step::Down)));
+        assert_eq!(wheel(ScrollUp, 5, 0), None);
+    }
+
+    #[test]
+    fn message_grabs_drags_and_releases_a_pan_with_the_middle_button() {
+        let hits = Hits {
+            pictures: vec![Rect::new(0, 1, 10, 5), Rect::new(10, 1, 30, 5)],
+            table: Rect::new(0, 6, 40, 4),
+            ..Hits::default()
+        };
+        let mouse = |kind, column, row| {
+            let modifiers = NONE;
+            let event = MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            };
+            message(&Event::Mouse(event), &hits)
+        };
+        let middle = MouseButton::Middle;
+        let at = Position::new;
+
+        assert_eq!(
+            mouse(Down(middle), 25, 3),
+            Some(Msg::GrabPan(at(25, 3), Rect::new(10, 1, 30, 5)))
+        );
+        assert_eq!(mouse(Down(middle), 5, 8), None);
+        assert_eq!(
+            mouse(MouseEventKind::Drag(middle), 30, 4),
+            Some(Msg::DragPan(at(30, 4)))
+        );
+        assert_eq!(mouse(Up(middle), 30, 4), Some(Msg::ReleasePan));
     }
 }

@@ -2,15 +2,20 @@
 
 use crate::open_url::SafeUrl;
 use crate::ui::rows::Row;
-use crate::ui::state::{Cell, Effect, Hint, Msg, Step, Target, Ui};
+use crate::ui::state::{Cell, Effect, Hint, Msg, PanGrab, Step, Target, Ui};
 
 /// Applies `msg` to `ui`, given the rows on screen, and returns what the
 /// caller must do outside the UI.
 ///
-/// Every message but a scroll clears the hint.
+/// Every message but a scroll clears the hint. A drag moves the divider only
+/// between a grab and a release or click. A drag pans the office only between
+/// a pan grab and its release, and a click in between selects nothing.
 pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
     if !matches!(msg, Msg::Scroll(_)) {
         ui.hint = None;
+    }
+    if matches!(msg, Msg::Click(_)) {
+        ui.divider_held = false;
     }
     match msg {
         Msg::Quit => return Some(Effect::Quit),
@@ -29,12 +34,36 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
         Msg::Right => shift(ui, rows, 1),
         Msg::Enter => return enter(ui, rows),
         Msg::CycleSort => ui.sort = ui.sort.next(),
+        Msg::Click(_) if ui.pan_grab.is_some() => {}
         Msg::Click(Some(Target::Agent(id))) => ui.selected = Some(id),
         Msg::Click(Some(Target::Cell(id, cell))) => {
             (ui.selected, ui.cell) = (Some(id), cell);
             return enter(ui, rows);
         }
         Msg::Click(None) => {}
+        Msg::ZoomIn(at) => ui.view = ui.view.zoomed(ui.view.zoom.deeper(), at),
+        Msg::ZoomOut(at) => ui.view = ui.view.zoomed(ui.view.zoom.shallower(), at),
+        Msg::GrabDivider => ui.divider_held = true,
+        Msg::DragDivider(split) if ui.divider_held => ui.split = split,
+        Msg::DragDivider(_) => {}
+        Msg::ReleaseDivider => ui.divider_held = false,
+        Msg::GrabPan(at, picture) => {
+            let view = ui.view;
+            ui.pan_grab = Some(PanGrab { at, picture, view });
+        }
+        Msg::DragPan(to) => {
+            if let Some(grab) = ui.pan_grab {
+                let across = |from: u16, to: u16, size: u16| {
+                    (i32::from(to) - i32::from(from)) * 1000 / i32::from(size.max(1))
+                };
+                let (dx, dy) = (
+                    across(grab.at.x, to.x, grab.picture.width),
+                    across(grab.at.y, to.y, grab.picture.height),
+                );
+                ui.view = grab.view.panned(dx, dy);
+            }
+        }
+        Msg::ReleasePan => ui.pan_grab = None,
     }
     None
 }
@@ -80,10 +109,16 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use ratatui::layout::{Position, Rect};
+
     use crate::domain::agent::Agent;
     use crate::domain::metadata::pr::PullRequest;
     use crate::domain::metadata::ticket::TicketUrl;
+    use crate::scene::anchor::Anchor;
+    use crate::scene::view::{Pan, View};
+    use crate::scene::zoom::Zoom;
     use crate::test_utils::{at, edit, edit_done, named};
+    use crate::ui::divider::Split;
 
     /// Working agents at paths `a`, `b` and `c`, on a branch with a ticket.
     fn three() -> Vec<Agent> {
@@ -110,6 +145,103 @@ mod tests {
         assert_eq!(selected(&ui), PathBuf::from("a"));
         ui.reconcile(&[]);
         assert_eq!(ui.selected, None);
+    }
+
+    #[test]
+    fn update_zooms_between_the_fit_and_the_deepest_zoom_about_the_pointer() {
+        let mut ui = Ui::default();
+        let top_left = Anchor { x: 0, y: 0 };
+        let mut zoom = |msg: Msg, times| {
+            (0..times).for_each(|_| _ = update(&mut ui, msg.clone(), &[]));
+            ui.view
+        };
+
+        assert_eq!(zoom(Msg::ZoomOut(top_left), 1), View::FIT);
+        let deep = zoom(Msg::ZoomIn(Anchor { x: 1000, y: 1000 }), 9);
+        assert_eq!(deep.zoom, Zoom::MAX);
+        assert_eq!(deep.pan, Pan { x: -2000, y: -2000 });
+        assert_eq!(zoom(Msg::ZoomOut(top_left), 6), View::FIT);
+    }
+
+    #[test]
+    fn update_pans_by_the_drag_in_cells_only_while_the_pan_is_held() {
+        let mut ui = Ui::default();
+        let picture = Rect::new(10, 2, 40, 10);
+        let at = Position::new;
+        let mut step = |msg| {
+            update(&mut ui, msg, &[]);
+            (ui.view.pan, ui.pan_grab.is_some())
+        };
+        let zoom_in = Msg::ZoomIn(Anchor { x: 500, y: 500 });
+
+        assert_eq!(step(zoom_in), (Pan { x: -250, y: -250 }, false));
+        assert_eq!(
+            step(Msg::DragPan(at(30, 7))),
+            (Pan { x: -250, y: -250 }, false)
+        );
+        assert_eq!(
+            step(Msg::GrabPan(at(30, 7), picture)),
+            (Pan { x: -250, y: -250 }, true)
+        );
+
+        // Dragging 4 cells right and 3 down moves 100 and 300 thousandths,
+        // and the picture's top edge stops at the panel's.
+        assert_eq!(
+            step(Msg::DragPan(at(34, 10))),
+            (Pan { x: -150, y: 0 }, true)
+        );
+        assert_eq!(
+            step(Msg::DragPan(at(0, 0))),
+            (Pan { x: -500, y: -500 }, true)
+        );
+        assert_eq!(
+            step(Msg::DragPan(at(32, 8))),
+            (Pan { x: -200, y: -150 }, true)
+        );
+        assert_eq!(step(Msg::ReleasePan), (Pan { x: -200, y: -150 }, false));
+        assert_eq!(
+            step(Msg::DragPan(at(34, 10))),
+            (Pan { x: -200, y: -150 }, false)
+        );
+    }
+
+    #[test]
+    fn update_does_not_pan_a_fit_view_and_ignores_clicks_during_a_pan() {
+        let (mut ui, picture) = (Ui::default(), Rect::new(0, 0, 40, 10));
+        let agent = three();
+        let rows = ui.rows(&agent, at("10:00:30"));
+        ui.reconcile(&rows);
+        let click = Msg::Click(Some(Target::Agent(PathBuf::from("b"))));
+
+        update(&mut ui, Msg::GrabPan(Position::new(5, 5), picture), &rows);
+        update(&mut ui, Msg::DragPan(Position::new(25, 8)), &rows);
+        update(&mut ui, click.clone(), &rows);
+
+        assert_eq!(ui.view, View::FIT);
+        assert_eq!(ui.selected, Some(PathBuf::from("a")));
+
+        update(&mut ui, Msg::ReleasePan, &rows);
+        update(&mut ui, click, &rows);
+
+        assert_eq!(ui.selected, Some(PathBuf::from("b")));
+    }
+
+    #[test]
+    fn update_moves_the_divider_only_while_it_is_held() {
+        let mut ui = Ui::default();
+        let mut drag = |msg| {
+            update(&mut ui, msg, &[]);
+            (ui.split, ui.divider_held)
+        };
+        let to = |rows| Msg::DragDivider(Split::Office(rows));
+
+        assert_eq!(drag(to(15)), (Split::Even, false));
+        assert_eq!(drag(Msg::GrabDivider), (Split::Even, true));
+        assert_eq!(drag(to(15)), (Split::Office(15), true));
+        assert_eq!(drag(Msg::ReleaseDivider), (Split::Office(15), false));
+        assert_eq!(drag(to(21)), (Split::Office(15), false));
+        assert_eq!(drag(Msg::GrabDivider), (Split::Office(15), true));
+        assert_eq!(drag(Msg::Click(None)), (Split::Office(15), false));
     }
 
     #[test]

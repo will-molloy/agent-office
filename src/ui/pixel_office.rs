@@ -2,7 +2,9 @@
 //! terminal's graphics protocol.
 //!
 //! The panels are an even grid of three by two that depends only on the
-//! office's size. Each room zooms out on its own as its tier grows.
+//! office's size. Each room zooms out on its own as its tier grows, and the
+//! person's zoom magnifies every room by the same factor on top of that,
+//! about the same relative point in each.
 
 use std::io::{self, Write};
 use std::time::Duration;
@@ -17,7 +19,9 @@ use crate::domain::presence::{Presence, Status};
 use crate::domain::room::Room;
 use crate::graphics::{Graphics, Protocol};
 use crate::scene::avatar::draw::bounds;
+use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
+use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
 use crate::ui::office::{ROOM_COLUMNS, room_title};
 use crate::ui::rows::Row;
@@ -28,6 +32,10 @@ use crate::ui::theme::Tone;
 pub const NO_PICTURES: &str = "Pictures need Kitty, Ghostty, WezTerm, iTerm2 or Sixel";
 
 const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
+
+/// Where the search for the least office height gives up, as when the
+/// panels are too narrow for any height to fit a desk pair.
+const MAX_LEAST: u16 = 400;
 
 /// How often a frame is drawn while agents walk or a room crossfades, and
 /// while agents are in the office, for their gestures' half-second beat.
@@ -76,6 +84,22 @@ impl Pictures {
             true => Some(MOVING_FRAME),
             false => agents.then_some(BEAT_FRAME),
         }
+    }
+
+    /// The least height in rows an office `width` columns wide has for every
+    /// panel to fit a desk pair at the terminal's cell size.
+    pub(super) fn least_office_rows(&self, width: u16) -> u16 {
+        let (fw, fh) = self.graphics.font();
+        let picture_w = u32::from((width / ROOM_COLUMNS as u16).saturating_sub(2)) * u32::from(fw);
+
+        // The top panels are the shorter ones.
+        let fits = |rows: u16| {
+            let picture_h = u32::from((rows / 2).saturating_sub(2)) * u32::from(fh);
+            Camera::fits(picture_w, picture_h)
+        };
+        (MIN_OFFICE..=MAX_LEAST)
+            .find(|&rows| fits(rows))
+            .unwrap_or(MIN_OFFICE)
     }
 
     pub(super) fn begin_frame(&mut self, area: Rect) {
@@ -136,7 +160,7 @@ pub fn draw(
         Protocol::Kitty => clock.as_millis() as u64 / 500,
         Protocol::Iterm2 | Protocol::Sixel => 0,
     };
-    let Some(frames) = floor.frame(&wanted, sizes, beat, clock) else {
+    let Some(frames) = floor.frame(&wanted, sizes, ui.view, beat, clock) else {
         graphics.hide();
         return false;
     };
@@ -149,6 +173,7 @@ pub fn draw(
         buf.set_string(panel.x + 1, panel.y, title, accent.patch(BOLD));
         let picture = panel.inner(Margin::new(1, 1));
         let camera = &frame.layout.camera;
+        hits.pictures.push(picture);
         for agent in &frame.agents {
             let rect = cells_over(picture, (fw, fh), bounds(camera, agent.feet(camera)));
             hits.targets
@@ -194,7 +219,24 @@ fn cells_over(area: Rect, (fw, fh): (u16, u16), (x, y, w, h): (i64, i64, i64, i6
 
 #[cfg(test)]
 mod tests {
+    use ratatui_image::picker::{Picker, ProtocolType};
+
     use super::*;
+
+    #[test]
+    fn least_office_rows_is_the_shortest_office_whose_panels_fit_a_desk_pair() {
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let graphics = Graphics::new(picker).expect("sixel");
+        let pictures = Pictures {
+            graphics,
+            floor: Floor::default(),
+        };
+
+        assert_eq!(pictures.least_office_rows(158), 14);
+        assert_eq!(pictures.least_office_rows(3), MIN_OFFICE);
+    }
 
     #[test]
     fn panels_split_evenly_and_give_spare_cells_to_the_top_and_left() {

@@ -58,6 +58,7 @@ pub mod scene {
 pub mod ui {
     pub mod ascii_office;
     pub mod column;
+    pub mod divider;
     pub mod frame;
     pub mod input;
     pub mod office;

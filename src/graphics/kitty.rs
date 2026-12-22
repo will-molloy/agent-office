@@ -364,10 +364,13 @@ mod tests {
 
     use super::*;
     use crate::domain::room::Department;
+    use crate::scene::anchor::Anchor;
     use crate::scene::avatar::draw::{Colours, Pose};
     use crate::scene::camera::Camera;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
+    use crate::scene::view::View;
+    use crate::scene::zoom::Zoom;
 
     fn text(out: &mut Vec<u8>) -> String {
         String::from_utf8_lossy(&std::mem::take(out)).into_owned()
@@ -421,5 +424,34 @@ mod tests {
         assert_eq!(same, "");
         assert_eq!(sent(&moved), (0, 1));
         assert_eq!(sent(&again), sent(&first));
+    }
+
+    #[test]
+    fn a_new_zoom_sends_the_floor_again_and_a_repeated_one_sends_nothing() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let deep = View::FIT.zoomed(Zoom::MAX, Anchor { x: 500, y: 500 });
+        let layouts = [View::FIT, deep].map(|view| Layout::new(fit.zoomed(view)));
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+        let mut sent = |layout| {
+            kitty.draw(&mut out, area, room, &frame(layout));
+            text(&mut out).matches("a=t,").count()
+        };
+
+        let first = sent(&layouts[0]);
+        let repeated = sent(&layouts[0]);
+        let zoomed = sent(&layouts[1]);
+
+        // The background and the overlays on view, which zooming in crops.
+        assert_eq!((first, repeated, zoomed), (5, 0, 4));
     }
 }

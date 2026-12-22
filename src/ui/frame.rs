@@ -2,10 +2,11 @@
 //! drawing never clips, and records where clickable things landed.
 //!
 //! The frame's border carries the app title, the header counts and the key
-//! hints. Inside, the office takes the top half, and the table takes the
-//! rest. The office is six pictures, or six room boxes that show their agents
-//! as sprites when there are no pictures to draw. Nothing is drawn over the
-//! office, so it keeps its pictures at every size where it fits.
+//! hints. Inside, the office takes the top half, or the height the person
+//! dragged its divider to, and the table takes the rest. The office is six
+//! pictures, or six room boxes that show their agents as sprites when there
+//! are no pictures to draw. Nothing is drawn over the office, so it keeps its
+//! pictures at every size where it fits.
 
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use ratatui::widgets::{Block, Clear, Widget};
 use crate::domain::presence::Group;
 use crate::text;
 use crate::ui::ascii_office::{self, sprites};
+use crate::ui::divider::{Divider, MIN_OFFICE};
 use crate::ui::input::Hits;
 use crate::ui::pixel_office::{self, Pictures};
 use crate::ui::rows::Row;
@@ -72,7 +74,12 @@ pub fn draw(
         None if area.width >= 100 => {
             let sort = ui.sort.name();
             let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
-            (format!(" q quit · {keys} "), Tone::Plain)
+            let mouse = match (area.width >= 130, pictures.is_some()) {
+                (false, _) => "",
+                (true, true) => " · wheel zoom · middle-drag pan · drag edge resize",
+                (true, false) => " · drag edge resize",
+            };
+            (format!(" q quit · {keys}{mouse} "), Tone::Plain)
         }
         None => (" q quit ".to_owned(), Tone::Plain),
     };
@@ -82,10 +89,17 @@ pub fn draw(
 
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;
+    let least = match pictures.as_deref() {
+        Some(pictures) => pictures.least_office_rows(inner.width),
+        None => MIN_OFFICE,
+    };
     let top = match office {
-        true => ascii_office::height(inner.height / 2),
+        true => ui.split.office_rows(inner.height, least),
         false => 1,
     };
+    if office {
+        hits.divider = Some(Divider::new(inner, top, least));
+    }
     let [top_area, table_area] =
         Layout::vertical([Constraint::Length(top), Constraint::Fill(1)]).areas(inner);
     let drawn = match pictures {
@@ -93,7 +107,10 @@ pub fn draw(
             let mut floor = Hits::default();
             let drawn = pixel_office::draw(rows, ui, pictures, clock, top_area, buf, &mut floor);
             match drawn {
-                true => hits.targets.extend(floor.targets),
+                true => {
+                    hits.targets.extend(floor.targets);
+                    hits.pictures = floor.pictures;
+                }
                 false => Clear.render(top_area, buf),
             }
             drawn
@@ -184,7 +201,33 @@ pub fn put_spans(buf: &mut Buffer, (mut x, y): (u16, u16), spans: Spans, palette
 
 #[cfg(test)]
 mod tests {
+    use ratatui::layout::Rect;
+
     use super::*;
+    use crate::ui::divider::Split;
+
+    #[test]
+    fn draw_gives_the_office_the_height_the_split_asks_for() {
+        let table_at = |split| {
+            let ui = Ui {
+                split,
+                ..Ui::default()
+            };
+            let mut buf = Buffer::empty(Rect::new(0, 0, 70, 40));
+            let now = chrono::DateTime::UNIX_EPOCH;
+            let hits = draw(&[], &ui, now, None, Duration::ZERO, &mut buf);
+            (hits.table, hits.divider)
+        };
+
+        let (even, divider) = table_at(Split::Even);
+        let (tall, _) = table_at(Split::Office(25));
+        let (short, _) = table_at(Split::Office(1));
+
+        assert_eq!(even, Rect::new(1, 20, 68, 19));
+        assert_eq!(tall, Rect::new(1, 26, 68, 13));
+        assert_eq!(short, Rect::new(1, 12, 68, 27));
+        assert_eq!(divider, Some(Divider::new(Rect::new(1, 1, 68, 38), 19, 11)));
+    }
 
     #[test]
     fn fit_spans_cuts_the_first_span_that_overflows() {

@@ -213,6 +213,7 @@ pub fn of<'a>(
 mod tests {
     use crate::domain::room::Department;
     use crate::scene::floor::Floor;
+    use crate::scene::view::View;
 
     use super::*;
 
@@ -232,7 +233,9 @@ mod tests {
         let frames: Vec<u8> = (0..4)
             .map(|i| {
                 let now = Duration::from_millis(500 * i);
-                let rooms = floor.frame(&wanted, [(600, 300); 6], 0, now).expect("fits");
+                let rooms = floor
+                    .frame(&wanted, [(600, 300); 6], View::FIT, 0, now)
+                    .expect("fits");
                 rooms[room.index()].agents[0].look.frame
             })
             .collect();
