@@ -94,75 +94,23 @@ mod tests {
     use image::RgbaImage;
 
     use super::*;
-    use crate::scene::avatar::draw::{Colours, Look, Pose, sprite};
-    use crate::scene::camera::Scale;
-    use crate::scene::layout::Game;
+    use crate::scene::avatar::draw::Look;
+    use crate::scene::avatar::headwear::sample::{found, looks, picture, what, worn};
     use crate::scene::raster::light;
     use crate::scene::theme::DEFAULT;
 
-    const POSES: [Pose; 7] = [
-        Pose::Desk,
-        Pose::Couch,
-        Pose::Stand,
-        Pose::Play(Game::Pool),
-        Pose::Play(Game::TableTennis),
-        Pose::Walk,
-        Pose::Grab,
-    ];
-
-    const FACINGS: [Facing; 4] = [Facing::Down, Facing::Up, Facing::Left, Facing::Right];
-
-    fn picture(look: &Look) -> RgbaImage {
-        sprite(&DEFAULT.palette, Scale(64), look).image
-    }
-
-    fn colour(pixel: &image::Rgba<u8>) -> Rgb {
-        (pixel.0[0], pixel.0[1], pixel.0[2])
-    }
-
-    /// Each of the hat's pixels, which differ from the same look bare, as
-    /// its row, column and colour.
-    fn hat_pixels(look: &Look) -> Vec<(u32, u32, Rgb)> {
-        let bare = picture(&Look {
-            headwear: None,
-            ..*look
-        });
-        let hatted = picture(look);
-        hatted
-            .enumerate_pixels()
-            .filter(|(x, y, p)| *p != bare.get_pixel(*x, *y))
-            .map(|(x, y, p)| (y, x, colour(p)))
-            .collect()
-    }
-
-    fn looks() -> impl Iterator<Item = Look> {
-        [false, true].into_iter().flat_map(|robot| {
-            POSES.into_iter().flat_map(move |pose| {
-                FACINGS.into_iter().map(move |facing| Look {
-                    colours: Colours::of(5, robot),
-                    pose,
-                    facing,
-                    frame: 1,
-                    selected: false,
-                    drink: None,
-                    act: None,
-                    headwear: Some(&SANTA),
-                })
-            })
-        })
+    fn santas() -> impl Iterator<Item = Look> {
+        looks(&SANTA)
     }
 
     #[test]
     fn a_hat_is_red_with_a_white_brim_and_bobble_and_never_pink() {
         let palette = [RED, RED_TOP, TIP, TIP_TOP, WHITE, light(WHITE)];
-        for look in looks() {
-            let pixels = hat_pixels(&look);
+        for look in santas() {
+            let pixels = worn(&look);
             let colours: Vec<Rgb> = pixels.iter().map(|p| p.2).collect();
             let count = |c: Rgb| colours.iter().filter(|&&x| x == c).count();
-            let what = format!(
-                "{:?} {:?} robot {}",
-                look.pose, look.facing, look.colours.robot
-            );
+            let what = what(&look);
 
             let odd: Vec<_> = colours.iter().filter(|c| !palette.contains(c)).collect();
             assert!(odd.is_empty(), "{what}: {odd:?}");
@@ -180,23 +128,17 @@ mod tests {
     #[test]
     fn a_hat_stands_above_the_eyes_and_leaves_them_showing() {
         let eyes = DEFAULT.palette.dark;
-        for look in looks().filter(|l| l.facing != Facing::Up) {
+        for look in santas().filter(|l| l.facing != Facing::Up) {
             let bare = picture(&Look {
                 headwear: None,
                 ..look
             });
             let hatted = picture(&look);
-            let dark = |image: &RgbaImage| {
-                let found = image.enumerate_pixels().filter(|(.., p)| colour(p) == eyes);
-                found.map(|(x, y, _)| (y, x)).collect::<Vec<_>>()
-            };
+            let dark = |image: &RgbaImage| found(image, eyes);
             let top_eye = dark(&bare).into_iter().map(|(y, _)| y).min().unwrap();
-            let lowest_hat = hat_pixels(&look).iter().map(|p| p.0).max().unwrap();
+            let lowest_hat = worn(&look).iter().map(|p| p.0).max().unwrap();
 
-            let what = format!(
-                "{:?} {:?} robot {}",
-                look.pose, look.facing, look.colours.robot
-            );
+            let what = what(&look);
             assert!(lowest_hat < top_eye, "{what}: hat down to row {lowest_hat}");
             assert_eq!(dark(&hatted), dark(&bare), "{what}");
         }
