@@ -40,6 +40,7 @@ pub mod ui {
 }
 
 pub mod aidlc;
+pub mod open_url;
 pub mod run;
 pub mod shell;
 pub mod text;
