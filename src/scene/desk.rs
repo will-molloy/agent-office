@@ -17,8 +17,6 @@ use crate::scene::raster::{
 /// How high a desk's top is, in tiles. Every table and counter agents use is this high.
 pub const DESK_TOP: f32 = 0.8;
 
-const CHAIR: Rgb = (60, 64, 80);
-
 /// How far either side of the seat a desk's side slot's middle is, and how far
 /// to the agent's right of its seat the mouse is, in tiles.
 const SIDE_SLOT: f32 = 0.66;
@@ -302,33 +300,5 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
                 r.on_front(ys.1, (lx, lx + 0.06), (z + 0.08, z + 0.14), led);
             }
         }
-    }
-}
-
-/// An office chair whose sitter faces `facing`, so its back is behind them.
-pub fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
-    let behind = if facing == Facing::Up { -1.0 } else { 1.0 };
-    let span = |a: f32, b: f32| {
-        let (a, b) = (y - a * behind, y - b * behind);
-        (a.min(b), a.max(b))
-    };
-    r.cuboid((x - 0.2, x + 0.2), span(-0.15, 0.05), (0.0, 0.05), DARK);
-    r.cuboid(
-        (x - 0.03, x + 0.03),
-        span(-0.08, -0.02),
-        (0.05, 0.38),
-        METAL,
-    );
-    let seat = (span(-0.15, 0.25), (0.38, 0.45));
-    let back = (span(0.25, 0.35), (0.4, 1.05));
-
-    // Farther first, so the nearer part covers it.
-    let parts = if facing == Facing::Up {
-        [seat, back]
-    } else {
-        [back, seat]
-    };
-    for (ys, zs) in parts {
-        r.cuboid((x - 0.22, x + 0.22), ys, zs, CHAIR);
     }
 }
