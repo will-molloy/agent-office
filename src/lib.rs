@@ -30,6 +30,7 @@ pub mod source {
 pub mod scene {
     pub mod camera;
     pub mod growth;
+    pub mod layout;
     pub mod raster;
     pub mod tiers;
 }
