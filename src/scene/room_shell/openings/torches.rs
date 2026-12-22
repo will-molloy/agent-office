@@ -3,7 +3,7 @@
 //! The banner and the torches' sconces are part of the still wall. Each
 //! torch's flame is a glow over its cup.
 
-use crate::scene::glow::{Glow, Kind};
+use crate::scene::glow::{Glow, flame};
 use crate::scene::raster::{P3, Raster, Rgb, dark, light};
 use crate::scene::room_shell::grain::{PX_X, PX_Z};
 
@@ -42,7 +42,7 @@ pub fn draw(r: &mut Raster, x: f32, colour: Rgb) {
 pub fn glows(x: f32) -> [Glow; 2] {
     let c = middle(x);
     [c + TORCH_LEFT, c + TORCH_RIGHT].map(|left| Glow {
-        kind: Kind::Flame,
+        kind: &flame::KIND,
         at: point(left, RIM),
         front: 0.0,
     })

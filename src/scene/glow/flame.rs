@@ -5,6 +5,7 @@
 
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
+use crate::scene::glow::Kind;
 use crate::scene::palette::Palette;
 use crate::scene::room_shell::grain::{PX_X, PX_Z};
 
@@ -49,8 +50,15 @@ pub const FRAMES: u8 = ART.len() as u8;
 /// The most rows a frame has, which sets the picture's height.
 const TALLEST: usize = 8;
 
+/// A torch's flame, anchored on the middle of its cup's rim.
+pub static KIND: Kind = Kind {
+    name: "flame",
+    frames: FRAMES,
+    draw: sprite,
+};
+
 /// The flame on `frame`.
-pub fn sprite(palette: &Palette, scale: Scale, frame: u8) -> Sprite {
+fn sprite(palette: &Palette, scale: Scale, frame: u8) -> Sprite {
     let art = ART[usize::from(frame % FRAMES)];
     let [outer, mid, core] = palette.shell.fire;
     let up = (TALLEST + 1) as f32 * PX_Z;

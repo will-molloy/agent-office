@@ -2,7 +2,7 @@
 
 use chrono::{Datelike, NaiveDate};
 
-use crate::scene::glow::{Glow, Kind};
+use crate::scene::glow::{Glow, flame};
 use crate::scene::holiday::{Dress, Holiday};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::raster::{Raster, Rgb};
@@ -46,7 +46,7 @@ pub fn wall_mark(date: NaiveDate) -> Rgb {
 
 /// The glow the glows hook adds.
 pub const GLOW: Glow = Glow {
-    kind: Kind::Flame,
+    kind: &flame::KIND,
     at: (1.0, 0.0, 1.0),
     front: 0.0,
 };

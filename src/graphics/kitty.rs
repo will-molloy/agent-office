@@ -41,7 +41,7 @@ enum SpriteKind {
     Arrow,
 
     /// A glow on this frame of its cycle.
-    Glow(glow::Kind, u8),
+    Glow(&'static glow::Kind, u8),
 }
 
 /// What decides a sprite's pixels: what it shows, its scale, the theme it is

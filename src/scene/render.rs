@@ -193,7 +193,7 @@ pub fn compose(
     let edge = camera.front_edge();
 
     // Every glow of a kind shows the same picture on a beat.
-    let mut pictures: HashMap<glow::Kind, Sprite> = HashMap::new();
+    let mut pictures: HashMap<&glow::Kind, Sprite> = HashMap::new();
     for (.., item) in items {
         match item {
             Item::Glow(g) => {
@@ -261,7 +261,7 @@ mod tests {
         let camera = &layout.camera;
         let layers = layers(&layout, None);
         let flame = Glow {
-            kind: glow::Kind::Flame,
+            kind: &glow::flame::KIND,
             at: (3.0, 0.0, 1.5),
             front: 0.0,
         };
