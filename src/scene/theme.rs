@@ -6,6 +6,7 @@
 mod carpet;
 pub(super) mod classic;
 mod dungeon;
+mod pink;
 mod prison;
 mod wood;
 
@@ -30,16 +31,20 @@ pub enum Theme {
 
     /// Concrete floors and walls, barred windows and steel desks.
     Prison,
+
+    /// Blush walls, a soft pink carpet, white desks and berry chairs.
+    Pink,
 }
 
 impl Theme {
     /// Every theme, in the order they are listed.
-    pub const ALL: [Theme; 5] = [
+    pub const ALL: [Theme; 6] = [
         Theme::Classic,
         Theme::Carpet,
         Theme::Wood,
         Theme::Dungeon,
         Theme::Prison,
+        Theme::Pink,
     ];
 
     /// The colours the scene is drawn in.
@@ -50,6 +55,7 @@ impl Theme {
             Theme::Wood => &wood::PALETTE,
             Theme::Dungeon => &dungeon::PALETTE,
             Theme::Prison => &prison::PALETTE,
+            Theme::Pink => &pink::PALETTE,
         }
     }
 
@@ -86,6 +92,12 @@ impl Theme {
                 openings: Openings::Bars,
                 rugs: false,
             },
+            Theme::Pink => Style {
+                floor: FloorPattern::Weave,
+                wall: WallFinish::Panelled,
+                openings: Openings::Windows,
+                rugs: true,
+            },
         }
     }
 
@@ -97,6 +109,7 @@ impl Theme {
             Theme::Wood => "wood",
             Theme::Dungeon => "dungeon",
             Theme::Prison => "prison",
+            Theme::Pink => "pink",
         }
     }
 }

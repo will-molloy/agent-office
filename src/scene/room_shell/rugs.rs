@@ -16,7 +16,7 @@ const LINE: f32 = 4.0;
 pub fn desks(r: &mut Raster, layout: &Layout) {
     let p = r.palette;
     let accent = p.accents.of(layout.camera.room);
-    let rug = blend(p.shell.rug, accent, 2);
+    let rug = blend(p.shell.rug, accent, p.shell.tint);
     let desks_and_chairs = layout
         .pieces
         .iter()
