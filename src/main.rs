@@ -7,7 +7,7 @@ use clap::Parser;
 
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
-use agent_office::run::{self, Config};
+use agent_office::run::{self, Art, Config};
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
 use agent_office::ui::theme::{Palette, ThemeChoice};
@@ -55,6 +55,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
     theme: ThemeChoice,
 
+    /// Office drawing; auto draws pixel art when the terminal supports Kitty, iTerm2 or Sixel graphics, else ASCII art
+    #[arg(long, value_enum, default_value_t = Art::Auto)]
+    art: Art,
+
     /// Ring the terminal bell once when an agent starts needing you
     #[arg(long)]
     bell: bool,
@@ -67,7 +71,7 @@ struct Args {
     #[arg(long, value_name = "WxH", value_parser = parse_size)]
     snapshot: Option<(u16, u16)>,
 
-    /// Pretend it is this time (RFC 3339), for reproducible snapshots
+    /// Pretend it is always this time (RFC 3339), for reproducible snapshots and screenshots
     #[arg(long, hide = true)]
     now: Option<DateTime<Utc>>,
 }
@@ -86,6 +90,8 @@ fn main() -> ExitCode {
         },
         mouse: !args.no_mouse,
         bell: args.bell,
+        art: args.art,
+        now: args.now,
         ui: Ui {
             thresholds: Thresholds {
                 idle_after: args.idle_after,
@@ -100,8 +106,7 @@ fn main() -> ExitCode {
         },
     };
     if let Some(size) = args.snapshot {
-        let now = args.now.unwrap_or_else(Utc::now);
-        print!("{}", run::snapshot(&config, size, now));
+        print!("{}", run::snapshot(&config, size));
         return ExitCode::SUCCESS;
     }
     match run::interactive(&config) {

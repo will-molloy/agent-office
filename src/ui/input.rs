@@ -53,6 +53,8 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use ratatui::buffer::Buffer;
     use ratatui::crossterm::event::KeyCode::Char;
     use ratatui::crossterm::event::MouseEventKind::{Down, ScrollDown, ScrollUp};
@@ -81,7 +83,14 @@ mod tests {
     #[test]
     fn message_clicks_anywhere_but_scrolls_only_over_the_table() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
-        let hits = frame::draw(&[], &Ui::default(), chrono::DateTime::UNIX_EPOCH, &mut buf);
+        let hits = frame::draw(
+            &[],
+            &Ui::default(),
+            chrono::DateTime::UNIX_EPOCH,
+            None,
+            Duration::ZERO,
+            &mut buf,
+        );
         let mouse = |kind, row| {
             let (column, modifiers) = (5, NONE);
             let event = MouseEvent {

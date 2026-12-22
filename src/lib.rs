@@ -46,6 +46,7 @@ pub mod ui {
     pub mod input;
     pub mod office;
     pub mod panes;
+    pub mod pixel_office;
     pub mod rows;
     pub mod state;
     pub mod table;

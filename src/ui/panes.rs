@@ -13,9 +13,11 @@ use crate::domain::agent::Who;
 use crate::domain::metadata::pr::PullRequest;
 use crate::domain::metadata::tokens::{self, Totals};
 use crate::domain::presence::Thresholds;
+use crate::graphics::Protocol;
 use crate::text;
 use crate::ui::column::{age, status};
 use crate::ui::frame::{Spans, fit_spans, put_spans};
+use crate::ui::pixel_office::NO_PICTURES;
 use crate::ui::rows::Row;
 use crate::ui::state::{Pane, Ui};
 use crate::ui::theme::{Palette, Tone};
@@ -46,8 +48,9 @@ const KEYS: [(&str, &str); 10] = [
     ("esc", "close a pane"),
 ];
 
-/// Draws the open pane. Details shows nothing while no agent is selected.
-pub fn draw(pane: Pane, rows: &[Row], ui: &Ui, buf: &mut Buffer) {
+/// Draws the open pane, with Help naming the graphics `protocol` the office
+/// is drawn with. Details shows nothing while no agent is selected.
+pub fn draw(pane: Pane, rows: &[Row], ui: &Ui, protocol: Option<Protocol>, buf: &mut Buffer) {
     let (width, title, footer, lines) = match pane {
         Pane::Details => {
             let Some(i) = ui.selected_index(rows) else {
@@ -60,7 +63,8 @@ pub fn draw(pane: Pane, rows: &[Row], ui: &Ui, buf: &mut Buffer) {
         }
         Pane::Help => {
             let width = HELP_WIDTH.min(buf.area.width);
-            let lines = help(&ui.thresholds, usize::from(width.saturating_sub(4)));
+            let inner = usize::from(width.saturating_sub(4));
+            let lines = help(&ui.thresholds, protocol, inner);
             (width, " Help ".to_owned(), None, lines)
         }
     };
@@ -121,7 +125,7 @@ fn details(row: &Row) -> Vec<Spans> {
 }
 
 /// The keys, then notes on how agents move, wrapped to `inner` columns.
-fn help(thresholds: &Thresholds, inner: usize) -> Vec<Spans> {
+fn help(thresholds: &Thresholds, protocol: Option<Protocol>, inner: usize) -> Vec<Spans> {
     let mut lines = Vec::new();
     for (key, what) in KEYS {
         let parts = wrap(what, inner.saturating_sub(KEY_WIDTH));
@@ -144,7 +148,15 @@ fn help(thresholds: &Thresholds, inner: usize) -> Vec<Spans> {
             age(thresholds.waiting_stuck_after)
         ),
         "Opening a link you pick is the only thing the app does.".to_owned(),
+        "The selected agent is outlined in the office.".to_owned(),
         "Start with --no-mouse to select text with the mouse instead.".to_owned(),
+        match protocol {
+            Some(protocol) => format!(
+                "The office is drawn with the {} graphics protocol.",
+                protocol.name()
+            ),
+            None => format!("{NO_PICTURES}."),
+        },
     ];
     for note in notes {
         let wrapped = wrap(&note, inner).into_iter();
@@ -227,7 +239,7 @@ mod tests {
 
     #[test]
     fn help_wraps_its_lines_to_the_pane() {
-        let lines = help(&Thresholds::default(), 36).into_iter();
+        let lines = help(&Thresholds::default(), Some(Protocol::Kitty), 36).into_iter();
         let texts: Vec<String> = lines
             .map(|l| l.into_iter().map(|(t, _)| t).collect())
             .collect();
