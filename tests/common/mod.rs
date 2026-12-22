@@ -149,6 +149,14 @@ pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
     image::open(path).unwrap().into_rgba8()
 }
 
+/// Asserts that the office drawn in the theme called `theme` matches its saved
+/// screenshot.
+pub fn assert_office_screenshots(theme: &str) {
+    let screenshot = office_screenshot(&office(), &[]);
+
+    assert_screenshot(theme, &screenshot);
+}
+
 /// Asserts that `actual` has the pixels of `tests/screenshots/<name>.png`.
 ///
 /// A mismatch saves `actual` under the target directory and names both files.
