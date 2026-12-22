@@ -117,6 +117,7 @@ When a session's working directory has an AI-DLC `aidlc-state.md`, its active ag
 - The redraw timer fires every `REDRAW_EVERY` while there are agents, so ages and statuses stay current and the sprites step.
 - While the pictures animate, it also wakes at their frame interval, plus one frame after.
 
+Events already queued are applied before the next draw, so a burst of wheel or drag events costs one frame.
 Each pass draws the frame from scratch.
 
 - `Ui::rows` pairs each `Agent` with its `Presence`, age and ticket key in a `Row`.
@@ -127,13 +128,14 @@ Each pass draws the frame from scratch.
 - `frame::draw` draws the border with the header counts and key hints, the office when it fits, and the table.
   [Office art](#office-art) covers the office.
   It fits every text with `text::fit`, so nothing clips.
-  It returns `Hits`, which records where each clickable agent landed and where the table is.
+  It returns `Hits`, which records where each clickable agent landed, where the table and the pictures are, and the `Divider` between office and table.
+  `divider::Split` says how tall the office is, within limits that keep the table and the office's pictures whole.
 - With `--bell`, a drawn frame that shows attention the last drawn frame didn't rings the terminal bell once.
 
 Input goes back through the same state.
 
 - `input::message` turns an input event into a `Msg`, using the `Hits` from the last draw.
-- `update` applies the `Msg` to the `Ui`, which holds the sort, the selected agent and the selected cell.
+- `update` applies the `Msg` to the `Ui`, which holds the sort, the selected agent, the selected cell, the office's zoom and its split with the table.
   It may return an `Effect`, which is `Quit`, `Rescan` or `Open`.
 - On `Open`, the main loop hands the PR link, or the ticket link the `--ticket-url` template fills, to `open_url`.
 
@@ -168,6 +170,10 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 - `pixel_office` draws six room panels, and `graphics` sends their pictures after the frame.
 - `scene` turns the agents into each room's tier, camera and places, and `scene::render` draws the pictures from shaded boxes.
 - Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
+- The wheel zooms every room by one `scene::view::View`, which scales each camera over the same floor, about the point under the pointer, and holds the whole picture over the panel.
+  Dragging with the middle button pans every room by the same fraction of its panel, and the pan is held to the picture's edges.
+  Places stay where they are, and a new view redraws the cached pictures like a new camera does.
+  The ASCII office has no zoom, since its boxes are cells.
 - With Kitty, the agents are separate placements that move, so an unchanged room sends no pixels.
 - `scene::avatar` is an agent as it appears in the scene. `whereabouts` holds where it is, such as placed or walking, `motion` moves it on when its room or place changes, and `draw` draws it.
   `walkway` routes walks between places and through the doors, so agents walk between rooms instead of jumping.
