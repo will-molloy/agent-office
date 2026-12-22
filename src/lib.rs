@@ -1,0 +1,19 @@
+#![forbid(unsafe_code)]
+
+pub mod domain {
+    pub mod agent;
+    pub mod agent_state;
+    pub mod classify;
+    pub mod presence;
+    pub mod room;
+    pub mod rules;
+    pub mod tool_summary;
+    pub mod transcript;
+}
+
+pub mod model_name;
+pub mod shell;
+pub mod text;
+
+#[cfg(test)]
+mod test_utils;

@@ -31,6 +31,8 @@ PRs that break these won't be accepted.
 
 ## Code
 
+[ARCHITECTURE.md](ARCHITECTURE.md) describes how the code fits together.
+
 - Time is always an argument, so a test can ask for the exact state at a given time.
   For example, a test can ask exactly where a walking agent is after a given time, with no waiting.
 - Behaviour lives in data tables.
