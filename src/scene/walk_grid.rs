@@ -191,16 +191,18 @@ mod tests {
     use super::*;
     use crate::domain::room::{Department, Room};
     use crate::scene::camera::Camera;
+    use crate::scene::holiday::{Dressing, fixture};
     use crate::scene::layout::Furniture;
     use crate::scene::walkway::Walkway;
 
     /// Every `(tier, room, place, piece)` where a route between a door and
-    /// a place passes through a piece, other than the chair it ends in.
-    fn crossings() -> Vec<(usize, Room, usize, usize)> {
+    /// a place passes through a piece, other than the chair it ends in, in
+    /// rooms dressed for `holiday`.
+    fn crossings(holiday: Option<Dressing>) -> Vec<(usize, Room, usize, usize)> {
         let mut found = vec![];
         for room in Room::ALL {
             for tier in [2, 4, 8, 12, 20] {
-                let layout = Layout::new(Camera::new(room, tier, 2000, 600));
+                let layout = Layout::new(Camera::new(room, tier, 2000, 600).dressed(holiday));
                 let way = Walkway::new(&layout);
                 for (i, place) in layout.places.iter().enumerate() {
                     let to = ((place.x, place.y), place.piece);
@@ -243,7 +245,29 @@ mod tests {
 
     #[test]
     fn no_route_to_or_from_a_place_passes_through_furniture() {
-        assert_eq!(crossings(), []);
+        assert_eq!(crossings(None), []);
+    }
+
+    #[test]
+    fn no_route_passes_through_a_decoration_and_decorations_block_the_walk() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let dressing = Dressing {
+            holiday: &fixture::DRESSED,
+            date,
+        };
+        let layout = Layout::new(Camera::new(Room::Idle, 8, 2000, 600).dressed(Some(dressing)));
+        let boxed = layout
+            .pieces
+            .iter()
+            .position(|p| p.furniture == Furniture::Decor(fixture::BOX))
+            .expect("a box stands in the room");
+        let grid = WalkGrid::new(&layout);
+        let foot = layout.pieces[boxed].foot;
+        let middle = ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0);
+
+        let (col, row) = grid.cell(middle);
+        assert_eq!(grid.owner[row * grid.columns + col], Some(boxed));
+        assert_eq!(crossings(Some(dressing)), []);
     }
 
     #[test]

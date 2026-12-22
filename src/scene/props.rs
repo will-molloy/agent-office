@@ -221,5 +221,6 @@ pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
         Furniture::Couch(side) => couch_set::couch(r, at, side),
         Furniture::CouchArm => couch_set::arm(r, at),
         Furniture::CoffeeTable => couch_set::coffee_table(r, at),
+        Furniture::Decor(decor) => (decor.draw)(r, piece),
     }
 }

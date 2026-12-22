@@ -9,6 +9,7 @@
 
 #[cfg(test)]
 pub mod fixture;
+pub mod spots;
 
 use chrono::NaiveDate;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
@@ -67,6 +68,10 @@ pub struct Dress {
     /// Draws what it adds to a piece of furniture, after the piece itself.
     pub on_piece: fn(&mut Raster, &Piece),
 
+    /// The decorations it stands in the room, found on floor that nothing
+    /// else uses. See `spots`.
+    pub pieces: fn(&Layout) -> Vec<Piece>,
+
     /// What it adds to the room's glows, which change from beat to beat.
     pub glows: fn(&Layout) -> Vec<Glow>,
 }
@@ -77,9 +82,30 @@ impl Dress {
         floor: |_, _| {},
         wall: |_, _| {},
         on_piece: |_, _| {},
+        pieces: |_| Vec::new(),
         glows: |_| Vec::new(),
     };
 }
+
+/// A decoration a holiday stands among the furniture, drawn as one piece.
+///
+/// A decoration is identified by its name, so two are equal when their names
+/// are. It is a plain value in the file of the holiday that stands it.
+#[derive(Clone, Copy, Debug)]
+pub struct Decor {
+    pub name: &'static str,
+
+    /// Draws the decoration for its piece, which holds where it stands.
+    pub draw: fn(&mut Raster, &Piece),
+}
+
+impl PartialEq for Decor {
+    fn eq(&self, other: &Decor) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Decor {}
 
 /// A holiday and the date it is shown on.
 ///
@@ -169,6 +195,7 @@ mod tests {
     use crate::domain::room::{Department, Room};
     use crate::scene::camera::Camera;
     use crate::scene::holiday::fixture;
+    use crate::scene::layout::Furniture;
     use crate::scene::raster::Rgb;
     use crate::scene::{render, room_shell};
 
@@ -337,6 +364,46 @@ mod tests {
             colour(fixture::PIECE)
         );
         assert!(layout.glows.contains(&fixture::GLOW));
+    }
+
+    #[test]
+    fn a_decoration_is_one_more_piece_that_overlaps_no_piece_and_no_place_or_stop() {
+        let dressing = Dressing {
+            holiday: &fixture::DRESSED,
+            date: date(2026, 3, 9),
+        };
+        let mut standing = 0;
+        let sizes = [
+            (2, (900, 600)),
+            (4, (900, 600)),
+            (2, (300, 200)),
+            (12, (1400, 900)),
+        ];
+        for room in Room::ALL {
+            for (tier, (w, h)) in sizes {
+                let bare = Layout::new(Camera::new(room, tier, w, h));
+                let dressed = Layout::new(bare.camera.dressed(Some(dressing)));
+                let (old, new) = dressed.pieces.split_at(bare.pieces.len());
+
+                assert_eq!(old, bare.pieces.as_slice());
+                for decor in new {
+                    standing += 1;
+                    let foot = decor.foot;
+                    assert_eq!(decor.furniture, Furniture::Decor(fixture::BOX));
+                    for other in old {
+                        let (a, b) = (foot, other.foot);
+                        let apart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+                        assert!(apart, "{room:?} tier {tier} overlaps {:?}", other.furniture);
+                    }
+                    for stop in bare.places.iter().chain(&bare.props) {
+                        let inside = (foot.x0..=foot.x1).contains(&stop.x)
+                            && (foot.y0..=foot.y1).contains(&stop.y);
+                        assert!(!inside, "{room:?} tier {tier} covers a place");
+                    }
+                }
+            }
+        }
+        assert!(standing > 0);
     }
 
     #[test]
