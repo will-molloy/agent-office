@@ -7,9 +7,14 @@
 use std::path::PathBuf;
 
 use crate::domain::metadata::ticket::{TicketPattern, TicketUrl};
+use ratatui::layout::{Position, Rect};
+
 use crate::domain::presence::Thresholds;
 use crate::open_url::SafeUrl;
+use crate::scene::anchor::Anchor;
+use crate::scene::view::View;
 use crate::ui::column::Column;
+use crate::ui::divider::Split;
 use crate::ui::rows::{Row, Sort};
 use crate::ui::theme::Palette;
 
@@ -94,6 +99,35 @@ pub enum Msg {
 
     /// A click, with what was drawn there, if anything.
     Click(Option<Target>),
+
+    /// A half step deeper or shallower for every room of the pixel office,
+    /// about the point in a room's picture the pointer is over.
+    ZoomIn(Anchor),
+    ZoomOut(Anchor),
+
+    /// A press on the divider, which starts a drag.
+    GrabDivider,
+
+    /// A drag to a new split, which counts only while the divider is held.
+    DragDivider(Split),
+    ReleaseDivider,
+
+    /// A middle-button press at a point in a room's picture, which starts a
+    /// pan of every room by how far the pointer is dragged across it.
+    GrabPan(Position, Rect),
+
+    /// A drag to a point, which counts only while a pan is held.
+    DragPan(Position),
+    ReleasePan,
+}
+
+/// A pan in progress, from where the pointer pressed in a picture and the
+/// view it began with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PanGrab {
+    pub at: Position,
+    pub picture: Rect,
+    pub view: View,
 }
 
 /// What the caller must do after an update.
@@ -116,6 +150,17 @@ pub struct Ui {
     /// it falls back to its Agent cell.
     pub cell: Cell,
     pub hint: Option<Hint>,
+
+    /// How far in the pixel office is zoomed, and where, for every room at once.
+    pub view: View,
+
+    /// The pan the person is dragging, while the middle button is held.
+    pub pan_grab: Option<PanGrab>,
+
+    /// How the office and table share the frame, and whether the person is
+    /// dragging the divider between them.
+    pub split: Split,
+    pub divider_held: bool,
     pub thresholds: Thresholds,
     pub palette: Palette,
     pub ticket_pattern: TicketPattern,

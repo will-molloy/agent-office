@@ -61,7 +61,7 @@ pub fn layers(layout: &Layout, fade: Option<Crossfade>) -> Layers {
     let mut layers = draw(layout);
     if let Some(from) = fade {
         let camera = layout.camera;
-        let old = Camera::new(camera.room, from.tier, from.width, from.height);
+        let old = Camera::new(camera.room, from.tier, from.width, from.height).zoomed(camera.view);
         let old = draw(&Layout::new(old)).background;
         let keep =
             u32::from(CROSSFADES - from.step.min(CROSSFADES - 1)) * 16 / u32::from(CROSSFADES + 1);

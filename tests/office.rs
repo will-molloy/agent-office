@@ -239,7 +239,7 @@ const FRAME_160X40: &str = "\
 │                                                                                                                                                              │
 │                                                                                                                                                              │
 │                                                                                                                                                              │
-└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan ─────────────────────────────────────────────────────────────────────────────────────────────────┘
+└ q quit · ↑↓←→ select · enter open · s sort: room · r rescan · drag edge resize ──────────────────────────────────────────────────────────────────────────────┘
 ";
 
 /// Too small for the office, and too narrow for both titles, so the counts win.

@@ -41,11 +41,11 @@ pub enum Protocol {
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 
-/// A composed picture's agents, what its game tables show and its size, which
-/// with its floor decide its pixels.
+/// A composed picture's camera, agents, what its game tables show and its
+/// size, which decide its pixels.
 type ComposedKey = (
     Option<Crossfade>,
-    usize,
+    Camera,
     Vec<(u64, Look, i32, i32)>,
     Vec<Option<OnTable>>,
     Size,
@@ -190,7 +190,7 @@ impl Graphics {
         let on_tables = frame.tables.iter().map(|&(_, on)| on).collect();
         let wanted = (
             frame.fade,
-            frame.layout.camera.tier,
+            frame.layout.camera,
             agents,
             on_tables,
             area.as_size(),
@@ -277,6 +277,11 @@ fn put(encoded: &Encoded, erase: &str, fresh: bool, area: Rect, buf: &mut Buffer
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::room::Department;
+    use crate::scene::anchor::Anchor;
+    use crate::scene::layout::Layout;
+    use crate::scene::view::View;
+    use crate::scene::zoom::Zoom;
 
     #[test]
     fn split_erase_takes_the_erase_off_a_sixel_picture() {
@@ -293,5 +298,38 @@ mod tests {
         };
         assert_eq!(erase, "\x1b[4X\x1b[1B\x1b[4X\x1b[1B\x1b[2A");
         assert_eq!(sixel.data, "\x1bPq#0~\x1b\\");
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_zooms_or_pans() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let views =
+            [(0, 0), (1000, 1000)].map(|(x, y)| View::FIT.zoomed(Zoom::MAX, Anchor { x, y }));
+        let layouts = views.map(|view| Layout::new(fit.zoomed(view)));
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let mut graphics = Graphics::new(picker).expect("sixel");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+        let kept = |graphics: &Graphics| match &graphics.encoder {
+            Encoder::Composed(rooms, _) => rooms[room.index()].kept.len(),
+            Encoder::Kitty(_) => unreachable!(),
+        };
+
+        graphics.draw(&mut buf, area, room, &frame(&layouts[0]));
+        graphics.draw(&mut buf, area, room, &frame(&layouts[0]));
+        assert_eq!(kept(&graphics), 1);
+        graphics.draw(&mut buf, area, room, &frame(&layouts[1]));
+        assert_eq!(kept(&graphics), 2);
     }
 }

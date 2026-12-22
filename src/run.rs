@@ -191,30 +191,41 @@ fn run(
         }
         let tick = REDRAW_EVERY.saturating_sub(last_tick.elapsed());
         let due = next.map_or(tick, |n| n.saturating_sub(last_frame.elapsed()));
-        let event = match woken.recv_timeout(tick.min(due)) {
-            Ok(Wake::Input(event)) => event?,
-            Ok(Wake::Agents(latest)) => {
-                agents = latest;
-                dirty = true;
-                continue;
-            }
+        let first = match woken.recv_timeout(tick.min(due)) {
+            Ok(wake) => wake,
             Err(RecvTimeoutError::Timeout) => continue,
-            Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
-        if let Event::Resize(..) = event {
-            pictures.as_mut().map(Pictures::reset);
-            dirty = true;
-        } else if let Some(msg) = message(&event, &hits) {
-            dirty = true;
-            match update(&mut ui, msg, &rows) {
-                Some(Effect::Quit) => return Ok(()),
-                Some(Effect::Rescan) => rescan.request(),
-                Some(Effect::Open(url)) if open_url::open(&url).is_err() => {
-                    ui.hint = Some(Hint::CouldNotOpen);
+
+        // Everything already queued is applied before the next draw, so a
+        // burst of wheel or drag events costs one frame.
+        let mut newest = None;
+        for wake in std::iter::once(first).chain(woken.try_iter()) {
+            let event = match wake {
+                Wake::Input(event) => event?,
+                Wake::Agents(latest) => {
+                    newest = Some(latest);
+                    dirty = true;
+                    continue;
                 }
-                Some(Effect::Open(_)) | None => {}
+                Wake::Stop => return Ok(()),
+            };
+            if let Event::Resize(..) = event {
+                pictures.as_mut().map(Pictures::reset);
+                dirty = true;
+            } else if let Some(msg) = message(&event, &hits) {
+                dirty = true;
+                match update(&mut ui, msg, &rows) {
+                    Some(Effect::Quit) => return Ok(()),
+                    Some(Effect::Rescan) => rescan.request(),
+                    Some(Effect::Open(url)) if open_url::open(&url).is_err() => {
+                        ui.hint = Some(Hint::CouldNotOpen);
+                    }
+                    Some(Effect::Open(_)) | None => {}
+                }
             }
         }
+        agents = newest.unwrap_or(agents);
     }
 }
 
