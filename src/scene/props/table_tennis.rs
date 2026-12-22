@@ -1,6 +1,7 @@
 //! A table tennis table, and how its players hold themselves and their paddles.
 
 pub mod ball;
+pub mod game;
 
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
@@ -8,7 +9,7 @@ use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::layout::{Facing, Tiles};
 use crate::scene::raster::{METAL, PAPER, Raster, Rgb, WOOD, light};
-use crate::scene::uses::{Action, Play, Uses, after, here};
+use crate::scene::uses::{Action, Play, Uses, here};
 
 /// The table side on, standing on `foot`.
 pub fn table(r: &mut Raster, foot: Tiles) {
@@ -39,27 +40,62 @@ const FOLLOW: Fuz = (0.1, 0.06, 0.78);
 const READY: Fuz = (0.06, 0.16, 0.76);
 const LOW: Fuz = (0.04, 0.14, 0.68);
 
-/// Where a server's free hand tosses the ball from.
-const TOSS: Fuz = (0.1, -0.1, 0.88);
+/// Where a server's free hand is on each frame of the serve, held out in
+/// front, and where the ball is as it rests on the palm and hops off it.
+const TOSS: [Fuz; 4] = [
+    (0.24, -0.1, 0.84),
+    (0.24, -0.1, 0.84),
+    (0.24, -0.1, 0.82),
+    (0.2, -0.1, 0.8),
+];
+const TOSSED: [Fuz; 3] = [(0.24, -0.1, 0.9), (0.24, -0.1, 1.0), (0.24, -0.1, 1.06)];
 
-/// A gesture at the table tennis table.
+/// How far a player kneels to pick up the ball, in tiles, and where its
+/// paddle hand is on each frame of the fetch. The ball lies beside the player
+/// on the viewer's side, and the paddle scoops it up from the second frame.
+const FETCH_CROUCH: f32 = 0.25;
+const FETCH: [Fuz; 4] = [
+    (0.06, 0.24, 0.2),
+    (0.04, 0.26, 0.06),
+    (0.06, 0.2, 0.3),
+    (0.06, 0.16, 0.5),
+];
+const DROPPED: Fuz = (0.04, 0.3, 0.04);
+
+/// Where the ball is as it flies past a player who misses it.
+const PAST: Fuz = (-0.12, 0.3, 0.3);
+
+/// What a table tennis player does on one beat of a point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Gesture {
-    Rally,
+    /// Holds, tosses and strikes the ball, over a loop's four frames.
     Serve,
-    Return,
+
+    /// Frame 0 strikes the ball, and frame 1 follows through.
+    Hit,
+
+    /// Stands with the paddle ready, waiting for the ball.
+    Ready,
+
+    /// Swings late as the ball flies past.
+    Miss,
+
+    /// Kneels to pick up the ball, over four frames.
+    Fetch,
 }
 
 const fn tt(g: Gesture) -> gesture::Gesture {
     gesture::Gesture::TableTennis(g)
 }
 
+/// A game's actions say only that its two players stand at their places and
+/// play together. The game picks each beat's gesture.
 pub const USES: Uses = Uses {
     stops: &[],
-    actions: &[
-        Action::Paired(here(tt(Gesture::Rally)), after(2, here(tt(Gesture::Rally)))),
-        Action::Paired(here(tt(Gesture::Serve)), here(tt(Gesture::Return))),
-    ],
+    actions: &[Action::Paired(
+        here(tt(Gesture::Ready)),
+        here(tt(Gesture::Ready)),
+    )],
     pair_every: 1,
     play: Play::Always,
 };
@@ -68,29 +104,37 @@ pub const USES: Uses = Uses {
 pub fn shape(g: Gesture, m: &Moment) -> Shape {
     let f = m.f;
     match g {
-        Gesture::Rally => Shape::one([HIT, FOLLOW, READY, LOW][f]),
+        Gesture::Hit => Shape::one([HIT, FOLLOW][f % 2]),
+        Gesture::Ready => Shape::one(READY),
+        Gesture::Miss => Shape::one(HIT),
         Gesture::Serve => Shape {
-            hands: [Some([LOW, HIT, READY, READY][f]), (f == 0).then_some(TOSS)],
+            hands: [Some([READY, READY, LOW, HIT][f]), Some(TOSS[f])],
             ..Shape::default()
         },
-        Gesture::Return => Shape::one([READY, READY, LOW, HIT][f]),
+        Gesture::Fetch => Shape {
+            crouch: FETCH_CROUCH,
+            hands: [Some(FETCH[f]), None],
+            ..Shape::default()
+        },
     }
 }
 
-/// Draws the paddle, and the ball at it or tossed to serve, that belong in
-/// `layer`. Between hits the table draws the ball over the net.
+/// Draws the paddle, and the ball when the player holds it, that belong in
+/// `layer`. While the ball flies between players the table draws it.
 pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
     let (f, hand) = (a.f(), a.hand());
     match layer {
         Layer::Body => paddle(r, a, hand),
         Layer::Front => {
             let at_paddle = (hand.0 + 0.08, hand.1, hand.2 + 0.2);
-            match (g, f) {
-                (Gesture::Rally, 0) | (Gesture::Serve, 1) | (Gesture::Return, 3) => {
-                    ball(r, a, at_paddle)
-                }
-                (Gesture::Serve, 0) => ball(r, a, (0.1, -0.1, 1.04)),
-                _ => {}
+            match g {
+                Gesture::Hit if f % 2 == 0 => ball(r, a, at_paddle),
+                Gesture::Serve if f == 3 => ball(r, a, at_paddle),
+                Gesture::Serve => ball(r, a, TOSSED[f]),
+                Gesture::Miss => ball(r, a, PAST),
+                Gesture::Fetch if f == 0 => ball(r, a, DROPPED),
+                Gesture::Fetch => ball(r, a, at_paddle),
+                Gesture::Hit | Gesture::Ready => {}
             }
         }
         Layer::Behind => {}

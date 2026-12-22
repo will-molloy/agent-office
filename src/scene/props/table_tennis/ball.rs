@@ -23,20 +23,23 @@ pub struct Flight {
     pub receiver: Facing,
 }
 
-/// The flight the table's `players` show: the ball is over the net while it
-/// flies in to a waiting player.
+/// The flight the table's `players` show: the ball is over the net on the
+/// beat after a hit, while the hitter follows through.
 pub fn in_flight<'a>(mut players: impl Iterator<Item = &'a Drawn<'a>>) -> Option<Flight> {
     players
         .find(|a| {
             let gesture = a.look.act.map(|act| act.gesture);
             matches!(
                 (gesture, a.look.frame % 4),
-                (Some(Gesture::TableTennis(table_tennis::Gesture::Rally)), 3)
-                    | (Some(Gesture::TableTennis(table_tennis::Gesture::Return)), 2)
+                (Some(Gesture::TableTennis(table_tennis::Gesture::Hit)), 1)
             )
         })
         .map(|a| Flight {
-            receiver: a.look.facing,
+            receiver: match a.look.facing {
+                Facing::Left => Facing::Right,
+                Facing::Right => Facing::Left,
+                Facing::Up | Facing::Down => a.look.facing,
+            },
         })
 }
 
