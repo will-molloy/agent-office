@@ -4,6 +4,7 @@
 //! every piece of furniture, every place an agent sits or stands, and the lane
 //! walkers come in by.
 
+use crate::scene::layout::idle::{CORNER_W, COUCH_L};
 use crate::scene::layout::{Layout, Tiles, WALL_ALONG};
 
 /// How far a decoration keeps from furniture, in tiles.
@@ -58,6 +59,27 @@ pub fn clear(layout: &Layout, foot: &Tiles) -> bool {
         && spots.into_iter().all(|s| apart(&s, PLACE_GAP))
 }
 
+/// How far a rug reaches past its desk pair, with a little to spare, across
+/// and front to back, in tiles.
+const RUG_GAP: (f32, f32) = (0.4, 0.2);
+
+/// Whether `foot` lies clear of every rug, under a desk pair or between the
+/// couches of a couch set.
+pub fn off_rugs(layout: &Layout, foot: &Tiles) -> bool {
+    let apart = |other: Tiles| {
+        foot.x1 <= other.x0 || other.x1 <= foot.x0 || foot.y1 <= other.y0 || other.y1 <= foot.y0
+    };
+    let desks = layout.desk_pairs.iter().map(|d| {
+        let (gx, gy) = RUG_GAP;
+        Tiles::new((d.x0 - gx, d.x1 + gx), (d.y0 - gy, d.y1 + gy))
+    });
+    let couches = layout
+        .rugs
+        .iter()
+        .map(|&(x, y)| Tiles::new((x, x + CORNER_W), (y, y + COUCH_L)));
+    desks.chain(couches).all(apart)
+}
+
 /// Which end of the back wall to search from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
@@ -94,4 +116,38 @@ pub fn along_back(
         .filter(|&xs| !windows(xs))
         .map(|xs| Tiles::new(xs, (WALL_ALONG, WALL_ALONG + d)))
         .find(|foot| clear(layout, foot))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::room::{Department, Room};
+    use crate::scene::camera::Camera;
+
+    fn square(x: f32, y: f32) -> Tiles {
+        Tiles::new((x, x + 0.2), (y, y + 0.2))
+    }
+
+    #[test]
+    fn a_desk_pair_rug_reaches_past_the_desks_and_chairs_it_lies_under() {
+        let layout = Layout::new(Camera::new(Room::Department(Department::Dev), 2, 900, 600));
+        let pair = layout.desk_pairs[0];
+        let middle = ((pair.x0 + pair.x1) / 2.0, (pair.y0 + pair.y1) / 2.0);
+
+        assert!(!off_rugs(&layout, &square(middle.0, middle.1)));
+        assert!(!off_rugs(&layout, &square(pair.x1 + 0.2, middle.1)));
+        assert!(off_rugs(&layout, &square(pair.x1 + 0.5, middle.1)));
+    }
+
+    #[test]
+    fn a_couch_rug_fills_the_space_between_the_couches() {
+        let layout = Layout::new(Camera::new(Room::Idle, 12, 1400, 900));
+        let &(x, y) = layout.rugs.first().expect("a couch set");
+
+        assert!(!off_rugs(
+            &layout,
+            &square(x + CORNER_W / 2.0, y + COUCH_L / 2.0)
+        ));
+        assert!(off_rugs(&layout, &square(x + CORNER_W + 0.1, y)));
+    }
 }
