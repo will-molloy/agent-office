@@ -38,7 +38,6 @@
 
 ### ⚡ Performance
 
-* read transcripts on file events instead of polling ([cec5a87](https://github.com/will-molloy/agent-office/commit/cec5a87daa526c21f02ce19650f693d55421c0e4))
 * read transcripts on file events instead of polling ([#10](https://github.com/will-molloy/agent-office/issues/10)) ([5a4038c](https://github.com/will-molloy/agent-office/commit/5a4038c18790108ed7ae16eb43aa4e5b1fe42bd4))
 
 
@@ -69,5 +68,3 @@
 * add editor, git and lint config with the GPL-2.0 license ([a87fa3e](https://github.com/will-molloy/agent-office/commit/a87fa3e9162d3add7d71cde4ec679b38147fe37a))
 * add the Renovate config ([c03c8bc](https://github.com/will-molloy/agent-office/commit/c03c8bc08cdd17e3a5ddd4e0158dc239095dc04c))
 * set up the repository and CI with a clap stub ([#5](https://github.com/will-molloy/agent-office/issues/5)) ([2738a59](https://github.com/will-molloy/agent-office/commit/2738a59ebb20f29c37f6c8ff634d9a8a99e4620d))
-
-## Changelog
