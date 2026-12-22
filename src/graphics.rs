@@ -331,9 +331,12 @@ fn put(encoded: &Encoded, erase: &str, fresh: bool, area: Rect, buf: &mut Buffer
 
 #[cfg(test)]
 mod tests {
+    use chrono::NaiveDate;
+
     use super::*;
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
+    use crate::scene::holiday::{Dressing, fixture};
     use crate::scene::layout::Layout;
     use crate::scene::theme::THEMES;
     use crate::scene::view::View;
@@ -388,6 +391,41 @@ mod tests {
         assert_eq!(kept(&graphics), 1);
         graphics.draw(&mut buf, area, room, &frame(&layouts[1]));
         assert_eq!(kept(&graphics), 2);
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_holidays() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let dressing = Dressing {
+            holiday: &fixture::JANUARY,
+            date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        };
+        let layouts = [None, Some(dressing)].map(|holiday| Layout::new(fit.dressed(holiday)));
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+            glow_beat: 0,
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let mut graphics = Graphics::new(picker).expect("sixel");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+
+        for layout in &layouts {
+            graphics.draw(&mut buf, area, room, &frame(layout));
+        }
+
+        let Encoder::Composed(rooms, _) = &graphics.encoder else {
+            unreachable!()
+        };
+        assert_eq!(rooms[room.index()].kept.len(), 2);
     }
 
     #[test]

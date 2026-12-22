@@ -22,6 +22,7 @@ use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::game_table::{self, OnTable};
 use crate::scene::glow;
+use crate::scene::holiday::Dressing;
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
 use crate::scene::theme::Theme;
@@ -43,9 +44,9 @@ enum SpriteKind {
     Glow(glow::Kind, u8),
 }
 
-/// What decides a sprite's pixels: what it shows, its scale and the theme it is
-/// drawn in.
-type SpriteKey = (SpriteKind, Scale, &'static Theme);
+/// What decides a sprite's pixels: what it shows, its scale, the theme it is
+/// drawn in and the holiday it is dressed for.
+type SpriteKey = (SpriteKind, Scale, &'static Theme, Option<Dressing>);
 
 /// Something placed in a room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -162,7 +163,7 @@ impl Kitty {
         for (i, glow) in frame.layout.glows.iter().enumerate() {
             let beat = frame.glow_beat;
             let kind = SpriteKind::Glow(glow.kind, glow.kind.frame(beat));
-            let key = (kind, camera.scale, camera.theme);
+            let key = (kind, camera.scale, camera.theme, camera.holiday);
             let sent = self.sprite(out, key, || {
                 glow.kind.sprite(camera.palette(), camera.scale, beat)
             });
@@ -176,7 +177,8 @@ impl Kitty {
             let Some(on) = *on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale, camera.theme);
+            let (scale, theme, holiday) = (camera.scale, camera.theme, camera.holiday);
+            let balls = (SpriteKind::Table(on), scale, theme, holiday);
             let sent = self.sprite(out, balls, || {
                 game_table::sprite(camera.palette(), camera.scale, on)
             });
@@ -197,14 +199,15 @@ impl Kitty {
                 let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
                 (slot, sent.image, corner, z, Some(sent.size))
             };
-            let key = (SpriteKind::Avatar(agent.look), camera.scale, camera.theme);
+            let (scale, theme, holiday) = (camera.scale, camera.theme, camera.holiday);
+            let key = (SpriteKind::Avatar(agent.look), scale, theme, holiday);
             let avatar = self.sprite(out, key, || {
                 sprite(camera.palette(), camera.scale, &agent.look)
             });
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
-                let key = (SpriteKind::Arrow, camera.scale, camera.theme);
+                let key = (SpriteKind::Arrow, scale, theme, holiday);
                 let marker = self.sprite(out, key, || arrow(camera.palette(), camera.scale));
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }
@@ -383,11 +386,14 @@ fn delete_image(out: &mut Vec<u8>, image: u32) {
 mod tests {
     use std::path::Path;
 
+    use chrono::NaiveDate;
+
     use super::*;
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
     use crate::scene::avatar::draw::{Colours, Pose};
     use crate::scene::camera::Camera;
+    use crate::scene::holiday::fixture;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
     use crate::scene::theme::THEMES;
@@ -499,6 +505,61 @@ mod tests {
         let flames = |layout: &Layout| usize::from(!layout.glows.is_empty());
         let expected: Vec<usize> = layouts.iter().map(|l| 7 + flames(l)).collect();
         assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn a_new_holiday_sends_the_floor_and_every_sprite_again() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Desk,
+            facing: Facing::Down,
+            frame: 0,
+            selected: true,
+            drink: None,
+            act: None,
+        };
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                look,
+                x: 400,
+                y: 150,
+                pool: None,
+            }],
+            tables: Vec::new(),
+            glow_beat: 0,
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+        let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let dressing = |holiday| Some(Dressing { holiday, date });
+
+        let layouts: Vec<Layout> = [
+            None,
+            dressing(&fixture::JANUARY),
+            dressing(&fixture::EVERY_FIRST),
+        ]
+        .into_iter()
+        .map(|holiday| Layout::new(fit.dressed(holiday)))
+        .collect();
+        let sent: Vec<usize> = layouts
+            .iter()
+            .map(|layout| {
+                kitty.draw(&mut out, area, room, &frame(layout));
+                text(&mut out).matches("a=t,").count()
+            })
+            .collect();
+
+        // The background, an overlay for the big screen, each desk and the
+        // front chair, and the agent and its arrow, for every holiday.
+        assert_eq!(sent, [7, 7, 7]);
     }
 
     #[test]

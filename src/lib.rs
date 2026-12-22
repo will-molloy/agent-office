@@ -40,6 +40,7 @@ pub mod scene {
     pub mod gesture;
     pub mod glow;
     pub mod growth;
+    pub mod holiday;
     pub mod layout;
     pub mod palette;
     pub mod props;

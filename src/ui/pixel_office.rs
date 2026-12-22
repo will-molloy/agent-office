@@ -22,6 +22,7 @@ use crate::graphics::{Graphics, Protocol};
 use crate::scene::avatar::draw::bounds;
 use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
+use crate::scene::holiday::Dressing;
 use crate::scene::theme::Theme;
 use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
@@ -52,19 +53,19 @@ pub struct Pictures {
 
 impl Pictures {
     /// Asks the terminal for a graphics protocol, before any key is read, and
-    /// draws the rooms in `theme`.
-    pub fn detect(theme: &'static Theme) -> Option<Pictures> {
-        let floor = Floor::new(theme);
+    /// draws the rooms in `theme`, dressed for `holiday`.
+    pub fn detect(theme: &'static Theme, holiday: Option<Dressing>) -> Option<Pictures> {
+        let floor = Floor::new(theme, holiday);
         Graphics::detect().map(|graphics| Pictures { graphics, floor })
     }
 
-    /// Pictures in `theme` with cells `font` pixels big, kept for `captured`
-    /// instead of sent to a terminal.
-    pub fn capture(font: (u16, u16), theme: &'static Theme) -> Pictures {
+    /// Pictures in `theme`, dressed for `holiday`, with cells `font` pixels
+    /// big, kept for `captured` instead of sent to a terminal.
+    pub fn capture(font: (u16, u16), theme: &'static Theme, holiday: Option<Dressing>) -> Pictures {
         let graphics = Graphics::capture(font);
         Pictures {
             graphics,
-            floor: Floor::new(theme),
+            floor: Floor::new(theme, holiday),
         }
     }
 

@@ -16,6 +16,7 @@ use crate::scene::avatar::visit::{key, rehash};
 use crate::scene::avatar::whereabouts::Rooms;
 use crate::scene::camera::Camera;
 use crate::scene::growth::Growth;
+use crate::scene::holiday::Dressing;
 use crate::scene::layout::Layout;
 use crate::scene::room_frame::{self, RoomFrame};
 use crate::scene::theme::{self, Theme};
@@ -66,6 +67,9 @@ impl Shown {
 pub struct Floor {
     /// The look every room is drawn in.
     theme: &'static Theme,
+
+    /// What the rooms are dressed for, over their theme.
+    holiday: Option<Dressing>,
     tiers: Tiers,
 
     /// `None` until the office first shows.
@@ -75,15 +79,16 @@ pub struct Floor {
 
 impl Default for Floor {
     fn default() -> Floor {
-        Floor::new(theme::DEFAULT)
+        Floor::new(theme::DEFAULT, None)
     }
 }
 
 impl Floor {
-    /// An empty office whose rooms are drawn in `theme`.
-    pub fn new(theme: &'static Theme) -> Floor {
+    /// An empty office whose rooms are drawn in `theme`, dressed for `holiday`.
+    pub fn new(theme: &'static Theme, holiday: Option<Dressing>) -> Floor {
         Floor {
             theme,
+            holiday,
             tiers: Tiers::default(),
             rooms: None,
             avatars: BTreeMap::new(),
@@ -154,6 +159,7 @@ impl Floor {
             let (tier, w, h) = made_for[room.index()];
             Camera::new(room, tier, w, h)
                 .themed(self.theme)
+                .dressed(self.holiday)
                 .zoomed(view)
         };
         let mut fresh = [true; Room::ALL.len()];
@@ -294,6 +300,23 @@ mod tests {
     use super::*;
     use crate::scene::anchor::Anchor;
     use crate::scene::zoom::Zoom;
+
+    #[test]
+    fn every_room_is_drawn_for_the_floors_holiday() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let dressing = Dressing {
+            holiday: &crate::scene::holiday::fixture::JANUARY,
+            date,
+        };
+        let mut floor = Floor::new(theme::DEFAULT, Some(dressing));
+
+        let frames = floor.frame(&[], [(600, 300); 6], View::FIT, 0, Duration::ZERO);
+
+        let frames = frames.expect("fits");
+        for frame in frames {
+            assert_eq!(frame.layout.camera.holiday, Some(dressing));
+        }
+    }
 
     #[test]
     fn a_new_zoom_reframes_every_room_without_moving_its_places_or_fading() {

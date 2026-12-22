@@ -10,6 +10,7 @@ use image::RgbaImage;
 use crate::domain::room::Room;
 use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
+use crate::scene::holiday::Dressing;
 use crate::scene::palette::Palette;
 use crate::scene::raster::{P3, Projection, Raster};
 use crate::scene::theme::{self, Theme};
@@ -95,6 +96,9 @@ pub struct Camera {
 
     /// The look the room is drawn in.
     pub theme: &'static Theme,
+
+    /// The holiday the room is dressed for, over its theme.
+    pub holiday: Option<Dressing>,
     pub width: u32,
     pub height: u32,
 
@@ -148,6 +152,7 @@ impl Camera {
             fit: scale,
             view: View::FIT,
             theme: theme::DEFAULT,
+            holiday: None,
             width,
             height,
             floor_w,
@@ -194,6 +199,11 @@ impl Camera {
     /// This camera drawing in `theme`, over the same floor, grid and view.
     pub fn themed(self, theme: &'static Theme) -> Camera {
         Camera { theme, ..self }
+    }
+
+    /// This camera dressed for `holiday`, over the same floor, grid and view.
+    pub fn dressed(self, holiday: Option<Dressing>) -> Camera {
+        Camera { holiday, ..self }
     }
 
     /// Whether a panel `width` by `height` pixels shows a desk pair at full size.

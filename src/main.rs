@@ -2,12 +2,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use clap::Parser;
 
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
+use agent_office::scene::holiday::Choice as HolidayChoice;
 use agent_office::scene::theme::{self, Theme};
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
@@ -91,6 +92,11 @@ fn main() -> ExitCode {
         eprintln!("agent-office: cannot find the home directory; pass --root");
         return ExitCode::FAILURE;
     };
+    let today = args
+        .now
+        .unwrap_or_else(Utc::now)
+        .with_timezone(&Local)
+        .date_naive();
     let config = Config {
         scope: Scope {
             root,
@@ -101,6 +107,7 @@ fn main() -> ExitCode {
         bell: args.bell,
         art: args.art,
         office_theme: args.office_theme,
+        holiday: HolidayChoice::Auto.resolve(today),
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {

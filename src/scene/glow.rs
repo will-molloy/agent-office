@@ -55,7 +55,11 @@ pub struct Glow {
     pub front: f32,
 }
 
-/// Every glow in `layout`'s room.
+/// Every glow in `layout`'s room, the shell's then its holiday's.
 pub fn of(layout: &Layout) -> Vec<Glow> {
-    room_shell::glows(layout)
+    let mut glows = room_shell::glows(layout);
+    if let Some(dressing) = layout.camera.holiday {
+        glows.extend((dressing.holiday.dress.glows)(layout));
+    }
+    glows
 }
