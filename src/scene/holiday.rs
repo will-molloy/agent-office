@@ -15,6 +15,7 @@ mod halloween;
 mod new_year;
 pub mod spots;
 pub mod swag;
+mod valentines;
 
 use chrono::NaiveDate;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
@@ -141,6 +142,7 @@ pub const HOLIDAYS: &[&Holiday] = &[
     &new_year::HOLIDAY,
     &easter::HOLIDAY,
     &halloween::HOLIDAY,
+    &valentines::HOLIDAY,
 ];
 
 /// The holiday that `auto` dresses the office for on `date`, if any.
