@@ -11,7 +11,7 @@ use crate::domain::room::Room;
 use crate::scene::camera::snap;
 use crate::scene::growth::{ACTIVITY_W, Cell, MODULE_D, cell_at};
 use crate::scene::layout::{
-    Facing, Fixture, Furniture, Game, Layout, Piece, Slot, Tiles, WALL_ALONG,
+    Drink, Facing, Fixture, Furniture, Game, Layout, Piece, Place, Slot, Tiles, WALL_ALONG,
 };
 use crate::scene::props::Side;
 use crate::scene::props::pool::POOL_FRONT;
@@ -65,13 +65,24 @@ impl Layout {
         let cooler = Piece::new(cooler, (c0, y), Tiles::new((c0, c1), (y, y + 0.5)));
         let coffee = Piece::new(coffee, (k0, y), Tiles::new((k0, k1), (y, y + 0.55)));
         self.pieces.extend([cooler, coffee]);
+        self.stations.extend([
+            (Drink::Water, (snap(middle - 0.45 * side), y + 0.8)),
+            (Drink::Coffee, (snap(middle + 0.35 * side), y + 0.85)),
+        ]);
         let front = y + DRINKS_FRONT;
         let (cooler, coffee) = match mirrored {
             false => ((c0, Facing::Right), (k1, Facing::Left)),
             true => ((c1, Facing::Left), (k0, Facing::Right)),
         };
-        let ends = [cooler, coffee].map(|(x, facing)| (x, front, facing, None));
-        self.pair(Fixture::Drinks, ends);
+        let places = [(cooler, Drink::Water), (coffee, Drink::Coffee)];
+        self.places.extend(places.map(|((x, facing), drink)| Place {
+            x,
+            y: front,
+            facing,
+            fixture: Fixture::Drinks(drink),
+            piece: None,
+            partner: None,
+        }));
     }
 
     /// The table for `game` in the middle of the cell with its back-left corner at `(x, y)`.
@@ -138,7 +149,7 @@ impl Layout {
 mod tests {
     use crate::domain::room::Room;
     use crate::scene::camera::Camera;
-    use crate::scene::layout::{Fixture, Game, Layout};
+    use crate::scene::layout::{Drink, Fixture, Game, Layout};
 
     #[test]
     fn the_idle_room_fills_its_drinks_then_games_then_other_drinks_then_couches() {
@@ -149,9 +160,9 @@ mod tests {
             [Game::TableTennis, Game::Pool, Game::TableTennis, Game::Pool].map(Fixture::Game);
         let couches = [Fixture::CouchSet; 4];
 
-        assert_eq!(fixtures[0], Fixture::Drinks);
+        assert_eq!(fixtures[0], Fixture::Drinks(Drink::Water));
         assert_eq!(fixtures[1..5], games);
-        assert_eq!(fixtures[5], Fixture::Drinks);
+        assert_eq!(fixtures[5], Fixture::Drinks(Drink::Water));
         assert_eq!(fixtures[6..], couches);
         assert_eq!(layout.rugs.len(), 4);
     }

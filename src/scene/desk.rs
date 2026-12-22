@@ -20,7 +20,7 @@ const CHAIR: Rgb = (60, 64, 80);
 /// How far either side of the seat a desk's side slot's middle is, and how far
 /// to the agent's right of its seat the mouse is, in tiles.
 const SIDE_SLOT: f32 = 0.66;
-const MOUSE_ACROSS: f32 = 0.36;
+pub const MOUSE_ACROSS: f32 = 0.36;
 
 const LEDS: [Rgb; 3] = [ON, ON, (240, 80, 70)];
 const TABLET: Rgb = (90, 120, 200);

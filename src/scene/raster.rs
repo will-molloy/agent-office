@@ -36,6 +36,10 @@ pub const ON: Rgb = (90, 230, 120);
 pub const FAIL: Rgb = (230, 80, 70);
 pub const GREEN: Rgb = (90, 200, 110);
 pub const MARQUEE: Rgb = (250, 200, 70);
+
+/// A lit button or key.
+pub const LIT: Rgb = (255, 230, 90);
+
 pub const INK: [Rgb; 4] = [
     (90, 120, 200),
     (240, 110, 190),

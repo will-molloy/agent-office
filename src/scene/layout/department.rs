@@ -6,7 +6,7 @@ use crate::scene::layout::{Facing, Fixture, Furniture, Layout, Piece, Tiles};
 
 /// A desk's depth front to back, and how far its seat is from its edge, in tiles.
 pub const DESK_D: f32 = 0.6;
-const SEAT_GAP: f32 = 0.35;
+pub const SEAT_GAP: f32 = 0.35;
 
 /// Where a desk pair's desks start from its module's back edge, in tiles.
 const BACK_DESK_Y: f32 = 0.85;
