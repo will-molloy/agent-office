@@ -5,6 +5,7 @@
 
 mod carpet;
 pub(super) mod classic;
+mod wood;
 
 use crate::scene::palette::Palette;
 use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
@@ -18,17 +19,21 @@ pub enum Theme {
 
     /// A warm woven carpet, panelled walls and a rug under each desk pair.
     Carpet,
+
+    /// Walnut plank floors under panelled walls, with light desks.
+    Wood,
 }
 
 impl Theme {
     /// Every theme, in the order they are listed.
-    pub const ALL: [Theme; 2] = [Theme::Classic, Theme::Carpet];
+    pub const ALL: [Theme; 3] = [Theme::Classic, Theme::Carpet, Theme::Wood];
 
     /// The colours the scene is drawn in.
     pub fn palette(self) -> &'static Palette {
         match self {
             Theme::Classic => &classic::PALETTE,
             Theme::Carpet => &carpet::PALETTE,
+            Theme::Wood => &wood::PALETTE,
         }
     }
 
@@ -47,6 +52,12 @@ impl Theme {
                 openings: Openings::Windows,
                 rugs: true,
             },
+            Theme::Wood => Style {
+                floor: FloorPattern::Planks,
+                wall: WallFinish::Panelled,
+                openings: Openings::Windows,
+                rugs: false,
+            },
         }
     }
 
@@ -55,6 +66,7 @@ impl Theme {
         match self {
             Theme::Classic => "classic",
             Theme::Carpet => "carpet",
+            Theme::Wood => "wood",
         }
     }
 }

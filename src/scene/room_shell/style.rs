@@ -20,6 +20,9 @@ pub enum FloorPattern {
 
     /// Carpet tiles in two tones, with a woven grain when the picture is big enough to show it.
     Weave,
+
+    /// Boards in staggered rows across the room, each a slightly different tone.
+    Planks,
 }
 
 /// How the back wall is finished.

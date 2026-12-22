@@ -17,6 +17,14 @@ pub fn fine(r: &Raster) -> bool {
     r.projection.scale.px() >= 1.0
 }
 
+/// A hash of two cell coordinates, which picks the same variation for a cell every time.
+pub fn hash(a: i32, b: i32) -> u32 {
+    let mut h = (a as u32).wrapping_mul(0x9E37_79B1) ^ (b as u32).wrapping_mul(0x85EB_CA77);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^ (h >> 13)
+}
+
 /// A floor `w` by `d` tiles, which fills only what lies on it.
 #[derive(Clone, Copy)]
 pub struct Bounds {
