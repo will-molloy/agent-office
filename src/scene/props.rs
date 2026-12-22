@@ -4,11 +4,20 @@
 //! A side-on prop shows its near end and whatever stands out of its face,
 //! which a box seen from the front never shows, so it has its own drawing.
 
+pub mod big_screen;
 pub mod bookshelf;
+pub mod bug_board;
 pub mod cabinets;
+pub mod easel;
 pub mod lab_bench;
+pub mod pinboard;
 pub mod plant;
+pub mod printer;
+pub mod rack;
 pub mod reading_table;
+pub mod screens;
+pub mod test_rack;
+pub mod whiteboard;
 use crate::scene::layout::Tiles;
 use crate::scene::raster::{Raster, Rgb};
 /// How tall a prop along a wall stands, in tiles, up into the windows' band.
