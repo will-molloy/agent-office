@@ -10,7 +10,7 @@ use crate::scene::layout::{DESK_D, Facing};
 use crate::scene::raster::{DARK, METAL, PAPER, Raster, Rgb, WOOD, dark, light};
 
 /// How high a desk's top is, in tiles.
-const DESK_TOP: f32 = 0.8;
+pub const DESK_TOP: f32 = 0.8;
 
 /// How far either side of the seat a desk's side slot's middle is, and how far
 /// to the agent's right of its seat the mouse is, in tiles.
