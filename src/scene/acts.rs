@@ -6,6 +6,7 @@
 use crate::scene::camera::SUB;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Facing, Fixture, Place};
+use crate::scene::props::pool::game::{self, End, Players};
 use crate::scene::route::Point;
 use crate::scene::uses::{Action, Move, Play, uses};
 
@@ -83,11 +84,27 @@ pub fn stand(fixture: Fixture, seed: u64) -> Option<Move> {
 pub fn shown(
     fixture: Fixture,
     me: Stay,
-    _first: bool,
+    first: bool,
     partner: Option<Partner>,
     beat: u64,
 ) -> Option<(Move, Option<Act>)> {
-    let (m, act, _) = chosen(fixture, me, partner, beat)?;
+    let (m, act, company) = chosen(fixture, me, partner, beat)?;
+    let act = match act.map(|a| a.gesture) {
+        Some(Gesture::Pool(_)) => {
+            let end = if first { End::Front } else { End::Back };
+            let players = match company {
+                Company::Alone => Players::Practising(end),
+                Company::Paired => Players::Playing,
+            };
+            Some(Act {
+                gesture: Gesture::Pool(game::turn(players, end, beat)),
+                across: 0,
+                back: 0,
+                phase: Some(0),
+            })
+        }
+        _ => act,
+    };
     Some((m, act))
 }
 
@@ -236,4 +253,75 @@ pub fn acting(place: &Place, m: Move) -> Point {
         place.x + out.0 * back + along.0 * across,
         place.y + out.1 * back + along.1 * across,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::layout::Drink;
+    use crate::scene::props::{Prop, drinks};
+    use Gesture::*;
+
+    const FILL_CUP: Gesture = Drinks(drinks::Gesture::FillCup);
+
+    #[test]
+    fn window_plays_one_whole_loop_in_each_block() {
+        let beats: Vec<u64> = (0..BLOCK * 3).filter(|&b| window(5, b).is_some()).collect();
+
+        assert_eq!(
+            beats,
+            [28, 29, 30, 31, 116, 117, 118, 119, 156, 157, 158, 159]
+        );
+    }
+
+    #[test]
+    fn sipping_comes_up_a_third_as_often_as_each_other_desk_gesture() {
+        let mut sips = 0;
+        for roll in 0..1000 {
+            let m = gesture_at(
+                Fixture::DeskPair,
+                solos(Fixture::DeskPair, |_| true)[0],
+                roll,
+            );
+            sips += usize::from(m.map(|m| m.gesture) == Some(Sip));
+        }
+
+        assert_eq!(sips, 100);
+    }
+
+    #[test]
+    fn roles_pair_only_agents_already_standing_where_the_moves_do() {
+        let board = Fixture::Prop(Prop::Whiteboard);
+        let [writer, onlooker] = [0, 1].map(|i| solos(board, |_| true)[i]);
+        let gestures = |m: Option<Vec<Move>>| m.map(|v| v.iter().map(|m| m.gesture).collect());
+
+        assert_eq!(
+            gestures(roles(board, true, Some(onlooker), Some(writer))),
+            Some(vec![Watch])
+        );
+        assert_eq!(
+            gestures(roles(board, true, Some(writer), Some(writer))),
+            None
+        );
+    }
+
+    #[test]
+    fn a_drinks_guest_fills_its_cup_on_arrival_then_rests_and_now_and_then_sips() {
+        let cooler = Fixture::Drinks(Drink::Water);
+        let me = Stay {
+            seed: 7,
+            arrived: 10,
+        };
+        let at = |beat| shown(cooler, me, true, None, beat).and_then(|(_, a)| a);
+        let gestures: Vec<Option<Gesture>> = (10..10 + 10 * BLOCK)
+            .map(|b| at(b).map(|a| a.gesture))
+            .collect();
+        let count = |g| gestures.iter().filter(|&&x| x == Some(g)).count();
+
+        assert_eq!(
+            at(11).map(|a| (a.gesture, a.phase)),
+            Some((FILL_CUP, Some(2)))
+        );
+        assert_eq!((count(FILL_CUP), count(Sip)), (4, 40));
+    }
 }

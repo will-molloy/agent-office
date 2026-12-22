@@ -25,11 +25,11 @@ const FACE_W: usize = 5;
 
 const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 
-/// The agents inside one room, drawn at `beat`.
+/// The agents inside one room, drawn at `step`.
 pub struct Occupants<'a> {
     pub inside: Vec<&'a Row<'a>>,
     pub room: Room,
-    pub beat: usize,
+    pub step: usize,
 }
 
 impl Occupants<'_> {
@@ -57,7 +57,7 @@ impl Occupants<'_> {
                 continue;
             };
             let style = ui.palette.style(tone(animation, self.room));
-            for (line, y) in animation.frame(self.beat + i).iter().zip(y..) {
+            for (line, y) in animation.frame(self.step + i).iter().zip(y..) {
                 buf.set_string(x, y, line, style);
             }
             let label = text::fit(&row.agent.label, card_w - 1);
@@ -79,7 +79,7 @@ impl Occupants<'_> {
             let Some(animation) = Animation::of(&row.presence) else {
                 continue;
             };
-            let face = text::fit(&animation.face(self.beat + i), width);
+            let face = text::fit(&animation.face(self.step + i), width);
             buf.set_string(
                 area.x,
                 y,
@@ -151,9 +151,9 @@ mod tests {
         let rows = ui.rows(&agents, at("10:05:00"));
         let inside = rows.iter().collect();
         let mut buf = Buffer::empty(Rect::new(0, 0, 14, 2));
-        let (room, beat) = (Room::Idle, 0);
+        let (room, step) = (Room::Idle, 0);
 
-        Occupants { inside, room, beat }.draw(&ui, buf.area, &mut buf, &mut Hits::default());
+        Occupants { inside, room, step }.draw(&ui, buf.area, &mut buf, &mut Hits::default());
         assert_eq!(frame_text(&buf), " █--█ Amy\n +2 more\n");
     }
 

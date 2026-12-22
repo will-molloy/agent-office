@@ -29,12 +29,10 @@ pub const NO_PICTURES: &str = "Pictures need Kitty, Ghostty, WezTerm, iTerm2 or 
 
 const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 
-/// How often a frame is drawn while agents walk or a room crossfades, with
-/// Kitty and with a protocol that resends whole pictures, and how often Kitty
-/// blinks agents.
+/// How often a frame is drawn while agents walk or a room crossfades, and
+/// while agents are in the office, for their gestures' half-second beat.
 const MOVING_FRAME: Duration = Duration::from_millis(66);
-const MOVING_FRAME_COMPOSED: Duration = Duration::from_millis(200);
-const KITTY_FRAME: Duration = Duration::from_millis(500);
+const BEAT_FRAME: Duration = Duration::from_millis(500);
 
 /// The terminal's graphics, and the office it draws.
 pub struct Pictures {
@@ -78,12 +76,9 @@ impl Pictures {
 
     /// How long between frames at `clock`, or `None` while nothing animates.
     pub fn frame_interval(&self, agents: bool, clock: Duration) -> Option<Duration> {
-        let kitty = self.protocol() == Protocol::Kitty;
-        match (self.floor.moving(clock), kitty) {
-            (true, true) => Some(MOVING_FRAME),
-            (true, false) => Some(MOVING_FRAME_COMPOSED),
-            (false, true) if agents => Some(KITTY_FRAME),
-            (false, _) => None,
+        match self.floor.moving(clock) {
+            true => Some(MOVING_FRAME),
+            false => agents.then_some(BEAT_FRAME),
         }
     }
 

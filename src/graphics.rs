@@ -25,8 +25,9 @@ use crate::domain::room::Room;
 use crate::graphics::kitty::Kitty;
 use crate::scene::avatar::draw::Look;
 use crate::scene::camera::Camera;
-use crate::scene::floor::RoomFrame;
+use crate::scene::game_table::OnTable;
 use crate::scene::render::{self, Layers};
+use crate::scene::room_frame::RoomFrame;
 use crate::scene::tiers::Crossfade;
 
 /// The graphics protocol the terminal speaks.
@@ -50,8 +51,15 @@ impl Protocol {
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 
-/// A composed picture's agents and size, which with its floor decide its pixels.
-type ComposedKey = (Option<Crossfade>, usize, Vec<(u64, Look, i32, i32)>, Size);
+/// A composed picture's agents, what its game tables show and its size, which
+/// with its floor decide its pixels.
+type ComposedKey = (
+    Option<Crossfade>,
+    usize,
+    Vec<(u64, Look, i32, i32)>,
+    Vec<Option<OnTable>>,
+    Size,
+);
 
 enum Encoder {
     Kitty(Box<Kitty>),
@@ -189,7 +197,14 @@ impl Graphics {
             .iter()
             .map(|a| (a.id, a.look, a.x, a.y))
             .collect();
-        let wanted = (frame.fade, frame.layout.camera.tier, agents, area.as_size());
+        let on_tables = frame.tables.iter().map(|&(_, on)| on).collect();
+        let wanted = (
+            frame.fade,
+            frame.layout.camera.tier,
+            agents,
+            on_tables,
+            area.as_size(),
+        );
         let fresh = shown.on_screen != Some(area);
         shown.on_screen = Some(area);
         if let Some((_, encoded, erase, used)) = shown.kept.iter_mut().find(|(k, ..)| *k == wanted)
@@ -202,7 +217,8 @@ impl Graphics {
             shown.floor = Some((key, render::layers(frame.layout, frame.fade)));
         }
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
-        let image = render::compose(layers, &frame.layout.camera, &frame.agents);
+        let camera = &frame.layout.camera;
+        let image = render::compose(layers, camera, &frame.agents, &frame.tables);
         let fit = Resize::Fit(None);
         let Ok(mut encoded) =
             self.picker

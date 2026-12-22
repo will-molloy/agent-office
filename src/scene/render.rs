@@ -7,14 +7,14 @@
 use image::{Rgba, RgbaImage};
 
 use crate::domain::room::{Department, Room};
-use crate::scene::avatar::draw::{arrow, canvas, sprite};
+use crate::scene::avatar::draw::{arrow, sprite};
 use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
-use crate::scene::floor::Drawn;
+use crate::scene::game_table::{self, GameTable, OnTable};
 use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
-use crate::scene::layout::{Furniture, Game, Layout, Piece};
+use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
-use crate::scene::props::pool::{self, POOL_FRONT, RACK_HALF, RACK_UP};
 use crate::scene::raster::{FRAME, GLASS, Raster, Rgb, blend, dark, light};
+use crate::scene::room_frame::Drawn;
 use crate::scene::tiers::{CROSSFADES, Crossfade};
 
 const OUTSIDE: Rgb = (22, 20, 32);
@@ -53,9 +53,6 @@ pub struct Overlay {
 pub struct Layers {
     pub background: RgbaImage,
     pub overlays: Vec<Overlay>,
-
-    /// Each pool table's balls at rest, drawn over the overlays at their depth.
-    pub tables: Vec<Overlay>,
 }
 
 /// `layout`'s layers. Part way through a crossfade, the old background shows
@@ -127,27 +124,9 @@ fn draw(layout: &Layout) -> Layers {
             image,
         });
     }
-    let tables = layout.pieces.iter().filter_map(|piece| {
-        let Furniture::Table(Game::Pool) = piece.furniture else {
-            return None;
-        };
-        let foot = piece.foot;
-        let (x, y) = (foot.x1 - POOL_FRONT.0, foot.y1 + POOL_FRONT.1);
-        let balls = canvas(camera.scale, (RACK_HALF, RACK_UP, 0.0), pool::balls);
-        let (left, top) = balls.at(camera.pixel(x, y));
-        let front = (foot.y1 * 16.0).round() / 16.0;
-        let image = balls.image;
-        Some(Overlay {
-            left,
-            top,
-            front,
-            image,
-        })
-    });
     Layers {
         background,
         overlays,
-        tables: tables.collect(),
     }
 }
 
@@ -184,11 +163,17 @@ fn floor(r: &mut Raster, layout: &Layout) {
 }
 
 /// `agents` drawn over `layers` in order of depth, each cut off at the floor's
-/// front edge, with the selected agent's arrow over everything.
-pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage {
+/// front edge, and `tables` showing their balls, with the selected agent's
+/// arrow over everything.
+pub fn compose(
+    layers: &Layers,
+    camera: &Camera,
+    agents: &[Drawn],
+    tables: &[(GameTable, Option<OnTable>)],
+) -> RgbaImage {
     enum Item<'a> {
         Overlay(&'a Overlay),
-        Table(&'a Overlay),
+        Table(&'a GameTable, OnTable),
         Agent(&'a Drawn<'a>),
     }
 
@@ -197,7 +182,10 @@ pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage 
         .overlays
         .iter()
         .map(|o| (o.front, 0, Item::Overlay(o)));
-    let tables = layers.tables.iter().map(|t| (t.front, 1, Item::Table(t)));
+    let tables = tables.iter().filter_map(|(t, on)| {
+        let on = (*on)?;
+        Some((t.front(), 1, Item::Table(t, on)))
+    });
     let agents_drawn = agents.iter().map(|a| (a.y as f32 / SUB, 2, Item::Agent(a)));
     let mut items: Vec<(f32, u8, Item)> = overlays.chain(tables).chain(agents_drawn).collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -206,7 +194,16 @@ pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage 
     for (.., item) in items {
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
-            Item::Table(t) => blit(&mut image, &t.image, (t.left, t.top), edge),
+            Item::Table(t, on) => {
+                let sprite = game_table::sprite(camera.scale, on);
+                let (x, y) = t.anchor();
+                blit(
+                    &mut image,
+                    &sprite.image,
+                    sprite.at(camera.pixel(x, y)),
+                    edge,
+                );
+            }
             Item::Agent(agent) => {
                 let sprite = sprite(camera.scale, &agent.look);
                 blit(

@@ -1,5 +1,7 @@
 //! A table tennis table, and how its players hold themselves and their paddles.
 
+pub mod ball;
+
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};

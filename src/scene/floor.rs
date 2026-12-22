@@ -11,11 +11,12 @@ use std::time::Duration;
 
 use crate::domain::room::Room;
 use crate::scene::avatar::Avatar;
-use crate::scene::avatar::draw::{Colours, Gesture, Look, Pose};
-use crate::scene::avatar::whereabouts::{Rooms, Seen};
-use crate::scene::camera::{Camera, SUB};
+use crate::scene::avatar::visit::{key, rehash};
+use crate::scene::avatar::whereabouts::Rooms;
+use crate::scene::camera::Camera;
 use crate::scene::growth::Growth;
-use crate::scene::layout::{Fixture, Layout};
+use crate::scene::layout::Layout;
+use crate::scene::room_frame::{self, RoomFrame};
 use crate::scene::tiers::{CROSSFADE, Crossfade, Tiers};
 use crate::scene::walkway::Walkway;
 
@@ -29,38 +30,6 @@ pub struct Wanted<'a> {
     pub working: bool,
     pub robot: bool,
     pub selected: bool,
-}
-
-/// One agent drawn in a room, with its feet at `(x, y)` in `SUB`ths of a tile.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Drawn<'a> {
-    pub path: &'a Path,
-
-    /// A hash of its path, stable across frames.
-    pub id: u64,
-    pub look: Look,
-    pub x: i32,
-    pub y: i32,
-}
-
-impl Drawn<'_> {
-    /// The pixel its feet stand on.
-    pub fn feet(&self, camera: &Camera) -> (i64, i64) {
-        camera.pixel(self.x as f32 / SUB, self.y as f32 / SUB)
-    }
-}
-
-/// One room's frame.
-pub struct RoomFrame<'a> {
-    pub layout: &'a Layout,
-    pub fade: Option<Crossfade>,
-
-    /// The agents in the room, and of those the ones with no place to be drawn at.
-    pub count: usize,
-    pub more: usize,
-
-    /// The agents drawn in the room, which may be walking out of it, nearest last.
-    pub agents: Vec<Drawn<'a>>,
 }
 
 /// A room's camera for the tier and panel size it was made for, and where its agents walk.
@@ -85,7 +54,7 @@ impl Shown {
         }
     }
 
-    fn fade(&self, now: Duration) -> Option<Crossfade> {
+    pub(super) fn fade(&self, now: Duration) -> Option<Crossfade> {
         let (old, start) = self.fade?;
         Crossfade::at((old.width, old.height, old.tier), start, now)
     }
@@ -137,7 +106,7 @@ impl Floor {
         self.show(made_for, now);
         self.update(wanted, first, update.compact, now);
         let rooms = self.rooms.as_deref().expect("just shown");
-        Some(frames(rooms, &self.avatars, wanted, beat, now))
+        Some(room_frame::of(rooms, &self.avatars, wanted, beat, now))
     }
 
     /// Whether anything drawn changes with time after `now`.
@@ -209,7 +178,8 @@ impl Floor {
         for want in order {
             let Some(avatar) = avatars.get_mut(want.id) else {
                 if !want.home {
-                    avatars.insert(want.id.to_path_buf(), Avatar::new(want.room, first, now));
+                    let avatar = Avatar::new(key(want.id), want.room, first, now);
+                    avatars.insert(want.id.to_path_buf(), avatar);
                 }
                 continue;
             };
@@ -228,12 +198,12 @@ impl Floor {
         let placeless = avatars
             .iter_mut()
             .filter(|(_, b)| !b.leaving() && b.place().is_none());
-        for (id, avatar) in placeless {
+        for (_, avatar) in placeless {
             let room = avatar.room;
             let places = rooms[room.index()].layout.places.len();
-            if let Some(place) = free_place(id, room, places, &taken[room.index()]) {
+            if let Some(place) = free_place(avatar.key, room, places, &taken[room.index()]) {
                 taken[room.index()].insert(place);
-                avatar.seat(place, now, rooms);
+                avatar.take(place, now, rooms);
             }
         }
         for (room, smaller) in Room::ALL.into_iter().zip(compact) {
@@ -247,108 +217,35 @@ impl Floor {
             let movers = avatars
                 .iter_mut()
                 .filter(|(_, b)| here(b) && b.place().is_some_and(|p| p >= smaller));
-            for (id, avatar) in movers {
-                if let Some(place) = free_place(id, room, smaller, &taken) {
+            for (_, avatar) in movers {
+                if let Some(place) = free_place(avatar.key, room, smaller, &taken) {
                     taken.insert(place);
                     avatar.move_to(place, now, rooms);
                 }
             }
         }
-    }
-}
-
-/// Each room's frame of `wanted`, with each agent drawn as its avatar is seen at `now`.
-fn frames<'a>(
-    rooms: &'a Rooms,
-    avatars: &BTreeMap<PathBuf, Avatar>,
-    wanted: &[Wanted<'a>],
-    beat: u64,
-    now: Duration,
-) -> [RoomFrame<'a>; Room::ALL.len()] {
-    let mut frames = rooms.each_ref().map(|shown| RoomFrame {
-        layout: &shown.layout,
-        fade: shown.fade(now),
-        count: 0,
-        more: 0,
-        agents: Vec::new(),
-    });
-    for want in wanted {
-        if !want.home {
-            frames[want.room.index()].count += 1;
+        let mut stops: [Vec<usize>; Room::ALL.len()] = Default::default();
+        for avatar in avatars.values() {
+            stops[avatar.room.index()].extend(avatar.stop());
         }
-        let Some(avatar) = avatars.get(want.id) else {
-            continue;
-        };
-        let id = hash(want.id, &[]);
-        let look = |pose, facing, frame| Look {
-            colours: Colours::of(id, want.robot),
-            pose,
-            facing,
-            frame,
-            selected: want.selected,
-            act: (pose == Pose::Desk && want.working).then_some(Gesture::Type),
-        };
-        let (room, look, (x, y)) = match avatar.seen(now, rooms) {
-            Some(Seen::Place(place)) => {
-                let place = rooms[avatar.room.index()].layout.places[place];
-                let pose = match place.fixture {
-                    Fixture::DeskPair => Pose::Desk,
-                    Fixture::Drinks(_) | Fixture::Prop(_) => Pose::Stand,
-                    Fixture::Game(game) => Pose::Play(game),
-                    Fixture::CouchSet => Pose::Couch,
-                };
-                let frame = (beat.wrapping_add(id) % 4) as u8;
-                (
-                    avatar.room,
-                    look(pose, place.facing, frame),
-                    (place.x, place.y),
-                )
+        for avatar in avatars.values_mut() {
+            let taken = &mut stops[avatar.room.index()];
+            match (avatar.stop(), avatar.visit(now, rooms, taken)) {
+                (Some(_), Some(stop)) => taken.retain(|&s| s != stop),
+                (None, Some(stop)) => taken.push(stop),
+                _ => {}
             }
-            Some(Seen::Walking {
-                room,
-                at,
-                facing,
-                frame,
-            }) => (room, look(Pose::Walk, facing, frame), at),
-            None if want.home => continue,
-            None => {
-                frames[want.room.index()].more += 1;
-                continue;
-            }
-        };
-        let sub = |v: f32| (v * SUB).round() as i32;
-        let (x, y) = (sub(x), sub(y));
-        let path = want.id;
-        frames[room.index()].agents.push(Drawn {
-            path,
-            id,
-            look,
-            x,
-            y,
-        });
+        }
     }
-    for frame in &mut frames {
-        frame.agents.sort_by_key(|a| (a.y, a.x, a.id));
-    }
-    frames
 }
 
-/// The first free place among the first `places` in `room`: in a work room
-/// the first in the agent's own order of desks, and in the Idle room the first.
-fn free_place(id: &Path, room: Room, places: usize, taken: &HashSet<usize>) -> Option<usize> {
+/// The first free place among the first `places` in `room` for the agent
+/// keyed `key`: in a work room the first in its own order of desks, and in
+/// the Idle room the first.
+fn free_place(key: u64, room: Room, places: usize, taken: &HashSet<usize>) -> Option<usize> {
     let mut order: Vec<usize> = (0..places).collect();
     if let Room::Department(_) = room {
-        order.sort_by_key(|&i| hash(id, &[room.index() as u64, i as u64]));
+        order.sort_by_key(|&i| rehash(key, [room.index() as u64, i as u64]));
     }
     order.into_iter().find(|i| !taken.contains(i))
-}
-
-/// An FNV-1a hash of a transcript path, then of `more`.
-pub fn hash(id: &Path, more: &[u64]) -> u64 {
-    let step = |h: u64, b: u64| (h ^ b).wrapping_mul(0x0100_0000_01b3);
-    let path = id.to_string_lossy();
-    let bytes = path.bytes().map(u64::from);
-    bytes
-        .chain(more.iter().copied())
-        .fold(0xcbf2_9ce4_8422_2325, step)
 }

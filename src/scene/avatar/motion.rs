@@ -1,5 +1,5 @@
-//! How avatars answer changes: a room change, going home, a place given or
-//! moved, and a room's new picture.
+//! How avatars answer changes: a room change, going home, and a place given
+//! or moved.
 //!
 //! An agent changing rooms walks out of its room's front edge on the side
 //! facing the new room's panel, and on off the bottom of the panel, whose
@@ -15,17 +15,32 @@ use std::time::Duration;
 
 use crate::domain::room::Room;
 use crate::scene::avatar::Avatar;
-use crate::scene::avatar::whereabouts::{Entrance, Exit, Rooms, Whereabouts, spot, walk_in};
-use crate::scene::route::Point;
+use crate::scene::avatar::visit::drink_for;
+use crate::scene::avatar::whereabouts::{Entrance, Exit, Goal, Rooms, Seat, Whereabouts};
+use crate::scene::layout::Fixture;
 use crate::scene::walk::Walk;
 use crate::scene::walkway::{gap, side_toward};
 
+/// `goal` for its avatar's new `place`, taken at `now`. A visit keeps when
+/// it began, and a drink is still fetched from the same machine.
+fn moved(goal: Goal, place: usize, now: Duration) -> Goal {
+    let seat = Seat { place, since: now };
+    match goal {
+        Goal::Place(_) => Goal::Place(seat),
+        Goal::Station { drink, at, .. } => Goal::Station { drink, at, seat },
+        Goal::Prop { seat: old, visit } => Goal::Prop {
+            seat: Seat { place, ..old },
+            visit,
+        },
+    }
+}
+
 impl Avatar {
-    /// Sends it to `room`. One drawn in another room walks out of it on the
-    /// side facing `room`, keeping on if it was already walking out on that
-    /// side, then comes in on the side facing back after the gap. One drawn
-    /// in `room` turns round where it is. One not drawn comes in on the side
-    /// nearer its place.
+    /// Sends it to `room`, dropping its drink. One drawn in another room
+    /// walks out of it on the side facing `room`, keeping on if it was
+    /// already walking out on that side, then comes in on the side facing
+    /// back after the gap. One drawn in `room` turns round where it is. One
+    /// not drawn comes in on the side nearer its place.
     pub fn change_room(&mut self, room: Room, now: Duration, rooms: &Rooms) {
         let at = self.at(now, rooms);
         let exit = match std::mem::replace(&mut self.whereabouts, Whereabouts::Appeared(None)) {
@@ -34,6 +49,7 @@ impl Avatar {
             _ => None,
         };
         self.room = room;
+        self.drink = None;
         self.whereabouts = match at {
             Some((from, at)) if from == room => Whereabouts::Standing(at),
             Some((from, at)) => {
@@ -49,11 +65,11 @@ impl Avatar {
                 Whereabouts::Due {
                     entrance: Entrance::Door(back),
                     not_before: exit.walk.end() + between,
-                    place: None,
+                    goal: None,
                     exit: Some(exit),
                 }
             }
-            None => Avatar::new(room, false, now).whereabouts,
+            None => Avatar::new(self.key, room, false, now).whereabouts,
         };
     }
 
@@ -75,9 +91,25 @@ impl Avatar {
             .is_some()
     }
 
-    /// Gives it `place` in its room, and sends it there unless it appears there.
-    pub fn seat(&mut self, place: usize, now: Duration, rooms: &Rooms) {
+    /// Gives it `place` in its room at `now`, and sends it there unless it
+    /// appears there. At a drinks machine it takes the machine's drink, and
+    /// a couch guest without one that appears there has one at once.
+    pub fn take(&mut self, place: usize, now: Duration, rooms: &Rooms) {
         let shown = &rooms[self.room.index()];
+        let seat = Seat { place, since: now };
+        let fixture = shown.layout.places[place].fixture;
+        if let Fixture::Drinks(drink) = fixture {
+            self.drink = Some(drink);
+        }
+        let appears = match self.whereabouts {
+            Whereabouts::Appeared(_) => true,
+            Whereabouts::Due { entrance, .. } => entrance == Entrance::Appear,
+            _ => false,
+        };
+        if appears && fixture == Fixture::CouchSet && self.drink.is_none() {
+            self.drink = Some(drink_for(self.key));
+        }
+        let goal = self.target(shown, seat);
         self.whereabouts =
             match std::mem::replace(&mut self.whereabouts, Whereabouts::Appeared(None)) {
                 Whereabouts::Due {
@@ -85,7 +117,7 @@ impl Avatar {
                     not_before,
                     exit: None,
                     ..
-                } if now >= not_before => walk_in(shown, entrance, place, now),
+                } if now >= not_before => self.walk_in(shown, entrance, goal, now),
                 Whereabouts::Due {
                     entrance,
                     not_before,
@@ -94,110 +126,70 @@ impl Avatar {
                 } => Whereabouts::Due {
                     entrance,
                     not_before,
-                    place: Some(place),
+                    goal: Some(goal),
                     exit,
                 },
                 Whereabouts::Standing(from) => {
-                    let route = shown.walkway.route(from, spot(&shown.layout, place));
+                    let route = shown.walkway.route(from, self.spot(shown, goal));
                     let walk = Walk { route, start: now };
-                    Whereabouts::Walking { walk, place }
+                    Whereabouts::Walking { walk, goal }
                 }
-                Whereabouts::Appeared(_) => Whereabouts::Appeared(Some(place)),
+                Whereabouts::Appeared(_) => Whereabouts::Appeared(Some(seat)),
                 placed => placed,
             };
     }
 
-    /// Moves it to another `place` in its room: one that appeared at its
-    /// place appears at the new one, one due in comes in to it, and one in
-    /// the picture turns from where it is.
+    /// Moves it to another `place` in its room. One that appeared at its
+    /// place appears at the new one, one due in comes in to it, and one
+    /// walking to its place or sitting there turns from where it is. One
+    /// fetching a drink or visiting a prop goes on, and comes to the new
+    /// place after.
     pub fn move_to(&mut self, place: usize, now: Duration, rooms: &Rooms) {
         let shown = &rooms[self.room.index()];
-        let to = spot(&shown.layout, place);
-        let walk = |from| {
-            let route = shown.walkway.route(from, to);
+        let seat = Seat { place, since: now };
+        let turn = |avatar: &Avatar, from| {
+            let route = shown.walkway.route(from, avatar.at_seat(shown, seat));
             let walk = Walk { route, start: now };
-            Whereabouts::Walking { walk, place }
+            let goal = Goal::Place(seat);
+            Whereabouts::Walking { walk, goal }
         };
         self.whereabouts =
             match std::mem::replace(&mut self.whereabouts, Whereabouts::Appeared(None)) {
-                Whereabouts::Appeared(Some(_)) => Whereabouts::Appeared(Some(place)),
+                Whereabouts::Appeared(Some(_)) => Whereabouts::Appeared(Some(seat)),
                 Whereabouts::Due {
                     entrance,
                     not_before,
                     exit,
-                    place: Some(_),
+                    goal: Some(goal),
                 } => Whereabouts::Due {
                     entrance,
                     not_before,
-                    place: Some(place),
+                    goal: Some(moved(goal, place, now)),
                     exit,
                 },
-                Whereabouts::Placed(old) => walk(spot(&shown.layout, old)),
-                Whereabouts::Walking { walk: old, .. } => walk((old.at(now).0, None)),
+                Whereabouts::Placed { seat: old, .. } => turn(self, self.at_seat(shown, old)),
+                Whereabouts::Walking {
+                    walk,
+                    goal: Goal::Place(_),
+                } => turn(self, (walk.at(now).0, None)),
+                Whereabouts::Walking { walk, goal } => Whereabouts::Walking {
+                    walk,
+                    goal: moved(goal, place, now),
+                },
+                Whereabouts::Grabbing {
+                    drink, at, since, ..
+                } => Whereabouts::Grabbing {
+                    drink,
+                    at,
+                    since,
+                    seat,
+                },
+                Whereabouts::Visiting { seat: old, visit } => Whereabouts::Visiting {
+                    seat: Seat { place, ..old },
+                    visit,
+                },
                 placeless => placeless,
             };
-    }
-
-    /// Follows `room`'s change of tier in the same panel, whose grid moved
-    /// from corner `from` to `to`. One walking out of it walks out of the new
-    /// picture from where it is, and comes in to its next room no earlier
-    /// than that ends. One standing in it keeps its spot, and one walking in
-    /// it walks on from where it is to its place in the new picture.
-    pub fn retier(&mut self, room: Room, (from, to): (Point, Point), now: Duration, rooms: &Rooms) {
-        let moved = |(x, y): Point| (x + to.0 - from.0, y + to.1 - from.1);
-        if let Whereabouts::Leaving(exit)
-        | Whereabouts::Due {
-            exit: Some(exit), ..
-        } = &mut self.whereabouts
-            && exit.room == room
-        {
-            let at = (moved(exit.walk.at(now).0), None);
-            *exit = Exit::new(rooms, room, at, exit.side, now);
-            let end = exit.walk.end();
-            if let Whereabouts::Due { not_before, .. } = &mut self.whereabouts {
-                *not_before = (*not_before).max(end);
-            }
-        }
-        if self.room != room {
-            return;
-        }
-        let shown = &rooms[room.index()];
-        match &mut self.whereabouts {
-            Whereabouts::Standing((at, piece)) => (*at, *piece) = (moved(*at), None),
-            Whereabouts::Walking { walk, place } => {
-                let from = (moved(walk.at(now).0), None);
-                let route = shown.walkway.route(from, spot(&shown.layout, *place));
-                *walk = Walk { route, start: now };
-            }
-            _ => {}
-        }
-    }
-
-    /// Starts it again where the panel of each room `fresh` says was
-    /// resized: in such a room it appears at a place once it has one, and
-    /// a walk out of such a room ends. False when that leaves it gone home.
-    pub fn refresh(&mut self, fresh: [bool; Room::ALL.len()]) -> bool {
-        let fresh = |room: Room| fresh[room.index()];
-        match &mut self.whereabouts {
-            Whereabouts::Leaving(exit) => return !fresh(exit.room),
-            Whereabouts::Due { exit, .. } => drop(exit.take_if(|e| fresh(e.room))),
-            _ => {}
-        }
-        if fresh(self.room) {
-            self.whereabouts =
-                match std::mem::replace(&mut self.whereabouts, Whereabouts::Appeared(None)) {
-                    Whereabouts::Due {
-                        exit: Some(exit), ..
-                    } => Whereabouts::Due {
-                        entrance: Entrance::Appear,
-                        not_before: Duration::ZERO,
-                        place: None,
-                        exit: Some(exit),
-                    },
-                    _ => Whereabouts::Appeared(None),
-                };
-        }
-        true
     }
 }
 

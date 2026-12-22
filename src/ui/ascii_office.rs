@@ -24,11 +24,11 @@ pub fn height(at_least: u16) -> u16 {
     at_least.saturating_sub(1).div_ceil(ROOM_ROWS) * ROOM_ROWS + 1
 }
 
-/// Draws the six rooms in two rows of three, with their agents at `beat`.
+/// Draws the six rooms in two rows of three, with their agents at `step`.
 /// Each row gets an even share of the height, and the last also gets the line
 /// its bottom border takes. The next row's top border closes a box, so only
 /// the last row has a bottom border.
-pub fn draw(rows: &[Row], ui: &Ui, beat: usize, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
+pub fn draw(rows: &[Row], ui: &Ui, step: usize, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     let height = area.height.saturating_sub(1);
     let (share, spare) = (height / ROOM_ROWS, height % ROOM_ROWS);
     let heights = (0..ROOM_ROWS).map(|row| {
@@ -55,7 +55,7 @@ pub fn draw(rows: &[Row], ui: &Ui, beat: usize, area: Rect, buf: &mut Buffer, hi
             let width = usize::from(area.width.saturating_sub(2));
             let title = room_title(room, inside.len(), 0, width);
             buf.set_string(area.x + 1, area.y, title, accent.patch(BOLD));
-            Occupants { inside, room, beat }.draw(ui, inner, buf, hits);
+            Occupants { inside, room, step }.draw(ui, inner, buf, hits);
         }
     }
 }
