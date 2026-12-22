@@ -32,6 +32,7 @@ pub mod scene {
     pub mod avatar;
     pub mod camera;
     pub mod chair;
+    pub mod course;
     pub mod desk;
     pub mod floor;
     pub mod game_table;
