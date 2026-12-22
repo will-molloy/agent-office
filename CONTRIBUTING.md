@@ -4,8 +4,6 @@ Guidelines for both humans and coding agents.
 
 ## Principles
 
-PRs that break these won't be accepted.
-
 - **Read-only.**
   - It never writes to, deletes, or signals anything it watches.
   - It never starts, stops or controls agents or processes.
