@@ -32,12 +32,15 @@ const VISIT_ODDS: u64 = 6;
 const VISIT_SHORTEST: u64 = 20;
 const VISIT_LONGEST: u64 = 60;
 
-/// An FNV-1a hash of a transcript path.
+/// An FNV-1a hash of a transcript's project folder and file name, as
+/// `folder/file`. Neither the root above them nor the platform's separator
+/// matters, so an agent looks and sits the same wherever the transcripts are.
 pub fn key(id: &Path) -> u64 {
-    rehash(
-        0xcbf2_9ce4_8422_2325,
-        id.to_string_lossy().bytes().map(u64::from),
-    )
+    let mut parts = id.iter().rev().take(2).collect::<Vec<_>>();
+    parts.reverse();
+    let names = parts.iter().map(|part| part.to_string_lossy());
+    let names = names.collect::<Vec<_>>().join("/");
+    rehash(0xcbf2_9ce4_8422_2325, names.bytes().map(u64::from))
 }
 
 /// `key` hashed on with `more`, as though `more` followed what it hashes.
@@ -171,13 +174,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rehashing_a_key_hashes_on_from_the_path() {
-        let path = Path::new("/a/b.jsonl");
+    fn a_key_ignores_the_folders_above_the_project() {
+        let keys = [
+            "/home/a/.claude/projects/-work-api/s1.jsonl",
+            "/tmp/1/-work-api/s1.jsonl",
+        ]
+        .map(|path| key(Path::new(path)));
+
+        assert_eq!(keys[0], keys[1]);
+        assert_ne!(keys[0], key(Path::new("/tmp/1/-work-web/s1.jsonl")));
+        assert_ne!(keys[0], key(Path::new("/tmp/1/-work-api/s2.jsonl")));
+    }
+
+    #[test]
+    fn rehashing_a_key_hashes_on_from_the_key() {
         let whole = rehash(
             0xcbf2_9ce4_8422_2325,
-            "/a/b.jsonl".bytes().map(u64::from).chain([7]),
+            "-a/b.jsonl".bytes().map(u64::from).chain([7]),
         );
 
-        assert_eq!(rehash(key(path), [7]), whole);
+        assert_eq!(rehash(key(Path::new("/x/-a/b.jsonl")), [7]), whole);
     }
 }
