@@ -154,7 +154,9 @@ impl Kitty {
                 continue;
             };
             let balls = (SpriteKind::Table(on), camera.scale);
-            let sent = self.sprite(out, balls, || game_table::sprite(camera.scale, on));
+            let sent = self.sprite(out, balls, || {
+                game_table::sprite(camera.palette, camera.scale, on)
+            });
             let (x, y) = camera.pixel(table.anchor().0, table.anchor().1);
             let corner = (x - sent.anchor.0, y - sent.anchor.1);
             let z = depth(table.front(), 1);
@@ -173,12 +175,14 @@ impl Kitty {
                 (slot, sent.image, corner, z, Some(sent.size))
             };
             let key = (SpriteKind::Avatar(agent.look), camera.scale);
-            let avatar = self.sprite(out, key, || sprite(camera.scale, &agent.look));
+            let avatar = self.sprite(out, key, || {
+                sprite(camera.palette, camera.scale, &agent.look)
+            });
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
                 let marker = self.sprite(out, (SpriteKind::Arrow, camera.scale), || {
-                    arrow(camera.scale)
+                    arrow(camera.palette, camera.scale)
                 });
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }

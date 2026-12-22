@@ -5,10 +5,13 @@
 //! the tier's least floor fits the panel, then widens and deepens the floor
 //! to fill it, so a room's picture changes only when its tier or panel does.
 
+use image::RgbaImage;
+
 use crate::domain::room::Room;
 use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
-use crate::scene::raster::Projection;
+use crate::scene::palette::Palette;
+use crate::scene::raster::{Projection, Raster};
 use crate::scene::view::View;
 
 /// A tile's size in pixels at scale 1: across, front to back, and per tile of height.
@@ -88,6 +91,9 @@ pub struct Camera {
     /// is when not zoomed.
     fit: Scale,
     pub view: View,
+
+    /// The colours the room is drawn in.
+    pub palette: &'static Palette,
     pub width: u32,
     pub height: u32,
 
@@ -140,6 +146,7 @@ impl Camera {
             scale,
             fit: scale,
             view: View::FIT,
+            palette: &Palette::OFFICE,
             width,
             height,
             floor_w,
@@ -196,6 +203,11 @@ impl Camera {
             origin: self.origin,
             scale: self.scale,
         }
+    }
+
+    /// `image` to draw on through this camera, in its palette.
+    pub fn raster<'a>(&self, image: &'a mut RgbaImage) -> Raster<'a> {
+        Raster::new(image, self.projection(), self.palette)
     }
 
     /// Where a point on the floor lands, rounded to a pixel.

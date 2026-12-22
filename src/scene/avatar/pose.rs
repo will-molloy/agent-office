@@ -8,7 +8,7 @@ use crate::scene::gesture::shape::forward;
 use crate::scene::gesture::{draw as draw_gesture, shape};
 use crate::scene::layout::{Drink, Facing, Game};
 use crate::scene::props::{pool, table_tennis};
-use crate::scene::raster::{DARK, PAPER, Raster, Rgb, dark};
+use crate::scene::raster::{Raster, Rgb, dark};
 
 const PANTS: Rgb = (52, 60, 92);
 
@@ -194,7 +194,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         match drink {
             Drink::Coffee => {
                 let (xs, ys) = around(0.05);
-                r.cuboid(xs, ys, (z, z + 0.13), PAPER);
+                r.cuboid(xs, ys, (z, z + 0.13), r.palette.paper);
                 let (xs, ys) = around(0.04);
                 r.flat(xs, ys, z + 0.13, (110, 70, 40));
             }
@@ -229,6 +229,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
 fn kneel(r: &mut Raster, facing: Facing, hips: f32) {
     let (fx, fy) = forward(facing);
     let (ux, uy) = (fy.abs(), fx.abs());
+    let shoe = r.palette.dark;
 
     // A box from `a` to `b` along the facing, `c` to `d` across it.
     let mut leg = |(a, b): (f32, f32), (c, d): (f32, f32), z: (f32, f32), colour| {
@@ -244,6 +245,6 @@ fn kneel(r: &mut Raster, facing: Facing, hips: f32) {
     for across in [(-0.15, -0.02), (0.02, 0.15)] {
         leg((-0.07, 0.07), across, (0.08, hips), PANTS);
         leg((-SHIN, 0.0), across, (0.0, 0.08), dark(PANTS));
-        leg((-SHIN, 0.05 - SHIN), across, (0.0, 0.1), DARK);
+        leg((-SHIN, 0.05 - SHIN), across, (0.0, 0.1), shoe);
     }
 }

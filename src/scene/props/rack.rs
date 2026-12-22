@@ -4,20 +4,21 @@ use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::{Against, SHARED_Z};
-use crate::scene::raster::{DARK, METAL, ON, P3, Raster, Rgb};
+use crate::scene::raster::{P3, Raster, Rgb};
 use crate::scene::uses::{Action, Uses, act, prop};
 
 const AMBER: Rgb = (250, 180, 60);
 const UNIT: Rgb = (70, 74, 90);
 
-/// A rack unit's status light: every third amber.
-fn led(unit: usize) -> Rgb {
-    if unit.is_multiple_of(3) { AMBER } else { ON }
+/// A rack unit's status light: every third amber, the rest `on`.
+fn led(unit: usize, on: Rgb) -> Rgb {
+    if unit.is_multiple_of(3) { AMBER } else { on }
 }
 
 /// A server rack of six units, each with a status light.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
-    r.cuboid((x, x + 0.8), (y, y + 0.7), (0.0, SHARED_Z), DARK);
+    let p = r.palette;
+    r.cuboid((x, x + 0.8), (y, y + 0.7), (0.0, SHARED_Z), p.dark);
     for unit in 0..6 {
         let z = 0.2 + unit as f32 * 0.22;
         r.on_front(y + 0.7, (x + 0.08, x + 0.72), (z, z + 0.14), UNIT);
@@ -25,14 +26,15 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
             y + 0.7,
             (x + 0.56, x + 0.64),
             (z + 0.03, z + 0.1),
-            led(unit),
+            led(unit, p.on),
         );
     }
 }
 
 pub fn side(r: &mut Raster, w: Against) {
+    let p = r.palette;
     let (y0, y1) = (w.foot.y0, w.foot.y1);
-    w.block(r, (0.0, 0.7), (y0, y1), (0.0, SHARED_Z), DARK);
+    w.block(r, (0.0, 0.7), (y0, y1), (0.0, SHARED_Z), p.dark);
     let (v0, v1) = w.out(0.1, 0.6);
     for unit in 0..6 {
         let z = 0.25 + unit as f32 * 0.22;
@@ -47,7 +49,7 @@ pub fn side(r: &mut Raster, w: Against) {
             (0.7, 0.75),
             (y1 - 0.2, y1 - 0.14),
             (z, z + 0.08),
-            led(unit),
+            led(unit, p.on),
         );
     }
 }
@@ -81,11 +83,12 @@ pub fn shape(g: Gesture, m: &Moment) -> Shape {
 /// Draws what `g` holds or uses that belongs in `layer`.
 pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
     let (f, hand, back) = (a.f(), a.hand(), a.back());
+    let p = r.palette;
     match (g, layer) {
         (Gesture::CheckLights, Layer::Behind) if !a.side() => door(a, r, back),
         (Gesture::CheckLights, Layer::Front) if matches!(f, 1 | 3) => {
             let zs = (hand.2 + 0.04, hand.2 + 0.09);
-            a.card(r, (hand.0 + 0.04, hand.1), (0.05, 0.05), zs, ON);
+            a.card(r, (hand.0 + 0.04, hand.1), (0.05, 0.05), zs, p.on);
         }
         (Gesture::Cable, Layer::Body) => {
             let plug = (hand.0 + 0.05, hand.1, hand.2);
@@ -96,7 +99,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
             a.rod(r, low, (back - 0.26, 0.31, 0.02), 0.02, CABLE);
             if f >= 2 {
                 let zs = (plug.2 - 0.01, plug.2 + 0.01);
-                a.card(r, (plug.0 + 0.04, plug.1), (0.03, 0.03), zs, METAL);
+                a.card(r, (plug.0 + 0.04, plug.1), (0.03, 0.03), zs, p.metal);
             }
         }
         _ => {}
@@ -105,6 +108,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
 
 /// The rack's door, swung open on its left hinge, `back` tiles in front of `a`.
 fn door(a: &Actor, r: &mut Raster, back: f32) {
+    let metal = r.palette.metal;
     let hinge = (back, a.across() - 0.4);
     let free = (back - 0.65, hinge.1 - 0.46);
     let corner = |(f, u): (f32, f32), z: f32| a.at(f, u, z);
@@ -127,5 +131,5 @@ fn door(a: &Actor, r: &mut Raster, back: f32) {
         r.quad(slot, (70, 74, 92));
     }
     let handle = ((lerp(0.86).0, lerp(0.9).0), (lerp(0.9).1, lerp(0.86).1));
-    a.block(r, handle.0, handle.1, (0.7, 0.9), METAL);
+    a.block(r, handle.0, handle.1, (0.7, 0.9), metal);
 }

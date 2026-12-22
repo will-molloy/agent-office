@@ -6,36 +6,18 @@
 
 use image::{Rgba, RgbaImage};
 
-use crate::domain::room::{Department, Room};
 use crate::scene::avatar::draw::{arrow, sprite};
 use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
 use crate::scene::game_table::{self, GameTable, OnTable};
 use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
-use crate::scene::raster::{FRAME, GLASS, Raster, Rgb, blend, dark, light};
+use crate::scene::raster::{Raster, blend, dark, light};
 use crate::scene::room_frame::Drawn;
 use crate::scene::tiers::{CROSSFADES, Crossfade};
 
-const OUTSIDE: Rgb = (22, 20, 32);
-pub const FLOOR: Rgb = (150, 132, 112);
-const WALL: Rgb = (176, 180, 200);
-const MAT: Rgb = (150, 60, 56);
-
 /// A 4x4 ordered dither: each pixel's threshold out of 16.
 const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-
-/// The colour a room's floor leans towards.
-fn accent(room: Room) -> Rgb {
-    match room {
-        Room::Department(Department::Research) => (80, 140, 230),
-        Room::Department(Department::Design) => (240, 110, 190),
-        Room::Department(Department::Dev) => (90, 200, 110),
-        Room::Department(Department::Test) => (230, 200, 70),
-        Room::Department(Department::Review) => (80, 200, 210),
-        Room::Idle => (220, 140, 90),
-    }
-}
 
 /// Furniture drawn again over the agents behind it, cut to its pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,9 +69,9 @@ fn front_key(piece: &Piece) -> i32 {
 /// the pieces in front of it.
 fn draw(layout: &Layout) -> Layers {
     let camera = &layout.camera;
-    let (r, g, b) = OUTSIDE;
+    let (r, g, b) = camera.palette.outside;
     let mut background = RgbaImage::from_pixel(camera.width, camera.height, Rgba([r, g, b, 255]));
-    let mut r = Raster::new(&mut background, camera.projection());
+    let mut r = camera.raster(&mut background);
     floor(&mut r, layout);
     let mut order: Vec<&Piece> = layout.pieces.iter().collect();
     order.sort_by(|a, b| a.foot.y1.total_cmp(&b.foot.y1));
@@ -111,7 +93,7 @@ fn draw(layout: &Layout) -> Layers {
     let mut cover = RgbaImage::new(camera.width, camera.height);
     let mut overlays = Vec::new();
     for (key, group) in groups {
-        let mut r = Raster::new(&mut scratch, camera.projection());
+        let mut r = camera.raster(&mut scratch);
         group
             .iter()
             .for_each(|p| props::draw(&mut r, camera.room, p));
@@ -120,7 +102,7 @@ fn draw(layout: &Layout) -> Layers {
         };
 
         // The pieces in front of the group stay over it.
-        let mut r = Raster::new(&mut cover, camera.projection());
+        let mut r = camera.raster(&mut cover);
         let nearer = layout.pieces.iter().filter(|p| front_key(p) > key);
         nearer.for_each(|p| props::draw(&mut r, camera.room, p));
         let covered = r.touched;
@@ -163,8 +145,9 @@ fn draw(layout: &Layout) -> Layers {
 /// The checkered floor and its front slab, then the back wall with its windows.
 fn floor(r: &mut Raster, layout: &Layout) {
     let camera = layout.camera;
+    let p = camera.palette;
     let (w, d) = (camera.floor_w, camera.depth);
-    let base = blend(FLOOR, accent(camera.room), 3);
+    let base = blend(p.floor, p.accents.of(camera.room), 3);
     for ty in 0..d.ceil() as u32 {
         for tx in 0..w.ceil() as u32 {
             let colour = match (tx + ty) % 2 {
@@ -178,18 +161,18 @@ fn floor(r: &mut Raster, layout: &Layout) {
     for &(x, y) in &layout.rugs {
         let xs = (x + 0.15 + COUCH_D + 0.1, x + CORNER_W - 0.25 - COUCH_D);
         let ys = (y + 0.15, y + COUCH_L - 0.15);
-        r.flat(xs, ys, 0.0, blend(accent(Room::Idle), MAT, 4));
+        r.flat(xs, ys, 0.0, blend(p.accents.idle, p.mat, 4));
     }
-    r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(FLOOR));
-    r.on_front(0.0, (0.0, w), (0.0, WALL_Z), WALL);
-    r.flat((0.0, w), (-0.15, 0.0), WALL_Z, light(WALL));
+    r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(p.floor));
+    r.on_front(0.0, (0.0, w), (0.0, WALL_Z), p.wall);
+    r.flat((0.0, w), (-0.15, 0.0), WALL_Z, light(p.wall));
     for &x in &layout.windows {
-        r.on_front(0.0, (x - 0.06, x + 1.66), (1.2, 2.0), FRAME);
-        r.on_front(0.0, (x, x + 1.6), (1.26, 1.94), GLASS);
-        r.on_front(0.0, (x + 0.77, x + 0.83), (1.26, 1.94), FRAME);
-        r.on_front(0.0, (x + 0.15, x + 0.4), (1.6, 1.88), light(GLASS));
+        r.on_front(0.0, (x - 0.06, x + 1.66), (1.2, 2.0), p.frame);
+        r.on_front(0.0, (x, x + 1.6), (1.26, 1.94), p.glass);
+        r.on_front(0.0, (x + 0.77, x + 0.83), (1.26, 1.94), p.frame);
+        r.on_front(0.0, (x + 0.15, x + 0.4), (1.6, 1.88), light(p.glass));
     }
-    r.on_front(0.0, (0.0, w), (0.0, 0.1), dark(WALL));
+    r.on_front(0.0, (0.0, w), (0.0, 0.1), dark(p.wall));
 }
 
 /// `agents` drawn over `layers` in order of depth, each cut off at the floor's
@@ -225,7 +208,7 @@ pub fn compose(
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
             Item::Table(t, on) => {
-                let sprite = game_table::sprite(camera.scale, on);
+                let sprite = game_table::sprite(camera.palette, camera.scale, on);
                 let (x, y) = t.anchor();
                 blit(
                     &mut image,
@@ -235,7 +218,7 @@ pub fn compose(
                 );
             }
             Item::Agent(agent) => {
-                let sprite = sprite(camera.scale, &agent.look);
+                let sprite = sprite(camera.palette, camera.scale, &agent.look);
                 blit(
                     &mut image,
                     &sprite.image,
@@ -245,7 +228,7 @@ pub fn compose(
             }
         }
     }
-    let marker = arrow(camera.scale);
+    let marker = arrow(camera.palette, camera.scale);
     for agent in agents.iter().filter(|a| a.look.selected) {
         blit(
             &mut image,
@@ -272,12 +255,13 @@ fn blit(to: &mut RgbaImage, from: &RgbaImage, (x, y): (i64, i64), bottom: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::room::Room;
     use crate::scene::camera::Camera;
 
     /// The pixels `pieces` draw, as an image the size of `camera`'s picture.
     fn drawn(camera: &Camera, pieces: &[&Piece]) -> RgbaImage {
         let mut image = RgbaImage::new(camera.width, camera.height);
-        let mut r = Raster::new(&mut image, camera.projection());
+        let mut r = camera.raster(&mut image);
         pieces
             .iter()
             .for_each(|p| props::draw(&mut r, camera.room, p));

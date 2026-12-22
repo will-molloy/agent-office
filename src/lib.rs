@@ -40,6 +40,7 @@ pub mod scene {
     pub mod gesture;
     pub mod growth;
     pub mod layout;
+    pub mod palette;
     pub mod props;
     pub mod raster;
     pub mod render;
