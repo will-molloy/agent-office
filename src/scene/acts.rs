@@ -7,6 +7,7 @@ use crate::scene::camera::SUB;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Facing, Fixture, Place};
 use crate::scene::props::pool::game::{self, End, Players};
+use crate::scene::props::table_tennis;
 use crate::scene::route::Point;
 use crate::scene::uses::{Action, Move, Play, uses};
 
@@ -57,7 +58,11 @@ pub struct Act {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Company {
     Alone,
-    Paired,
+
+    /// With the agent at the other place, the two sharing `shared`.
+    Paired {
+        shared: u64,
+    },
 }
 
 /// `m` as it is drawn, `phase` frames into its loop on beat 0.
@@ -94,7 +99,7 @@ pub fn shown(
             let end = if first { End::Front } else { End::Back };
             let players = match company {
                 Company::Alone => Players::Practising(end),
-                Company::Paired => Players::Playing,
+                Company::Paired { .. } => Players::Playing,
             };
             Some(Act {
                 gesture: Gesture::Pool(game::turn(players, end, beat)),
@@ -103,6 +108,23 @@ pub fn shown(
                 phase: Some(0),
             })
         }
+        Some(Gesture::TableTennis(_)) => match company {
+            Company::Paired { shared } => {
+                let end = if first {
+                    table_tennis::game::End::First
+                } else {
+                    table_tennis::game::End::Second
+                };
+                let t = table_tennis::game::play(shared, end, beat);
+                Some(Act {
+                    gesture: Gesture::TableTennis(t.gesture),
+                    across: 0,
+                    back: 0,
+                    phase: Some(((u64::from(t.frame) + LOOP - beat % LOOP) % LOOP) as u8),
+                })
+            }
+            Company::Alone => act,
+        },
         _ => act,
     };
     Some((m, act))
@@ -123,15 +145,15 @@ fn chosen(
         let theirs = stand(fixture, p.stay.seed);
         Some((p.shared, roles(fixture, earlier, mine, theirs)?))
     });
-    let together = |roll: u64, eligible: &[Move]| {
+    let together = |shared: u64, roll: u64, eligible: &[Move]| {
         let m = eligible[(roll % eligible.len() as u64) as usize];
-        (m, Some(drawn(m, Some(m.phase))), Company::Paired)
+        (m, Some(drawn(m, Some(m.phase))), Company::Paired { shared })
     };
     let (rest, opener) = match u.play {
         Play::Always => {
             if let Some((shared, eligible)) = paired {
                 let turn = (beat + shared % TURN) / TURN;
-                return Some(together(mix(shared ^ turn), &eligible));
+                return Some(together(shared, mix(shared ^ turn), &eligible));
             }
             return mine.map(|m| (m, Some(drawn(m, None)), Company::Alone));
         }
@@ -141,7 +163,11 @@ fn chosen(
         && let Some(block) = window(shared, beat)
         && mix(shared ^ block).is_multiple_of(u.pair_every)
     {
-        return Some(together(mix(shared ^ block) / u.pair_every, &eligible));
+        return Some(together(
+            shared,
+            mix(shared ^ block) / u.pair_every,
+            &eligible,
+        ));
     }
     let at = mine?;
     if beat >= me.arrived && beat < me.arrived + LOOP {
@@ -232,7 +258,7 @@ fn window(key: u64, beat: u64) -> Option<u64> {
 
 /// SplitMix64's finaliser, so seeds that differ only in high bits still
 /// pick different actions.
-fn mix(seed: u64) -> u64 {
+pub fn mix(seed: u64) -> u64 {
     let z = (seed ^ (seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
