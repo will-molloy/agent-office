@@ -44,7 +44,7 @@ Guidelines for both humans and coding agents.
 
 ## Development
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) first.
+Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Checks
 
