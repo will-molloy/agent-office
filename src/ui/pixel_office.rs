@@ -290,6 +290,22 @@ mod tests {
     }
 
     #[test]
+    fn an_office_on_auto_changes_its_holiday_when_the_date_does() {
+        let mut pictures = Pictures::capture((10, 20), theme::DEFAULT, Choice::Auto, date(12, 17));
+        let name = |pictures: &Pictures| pictures.floor.holiday().map(|d| d.holiday.name);
+
+        assert_eq!(name(&pictures), None);
+        assert!(!pictures.follow(date(12, 17)));
+        assert!(pictures.follow(date(12, 18)));
+        assert_eq!(name(&pictures), Some("christmas"));
+        assert!(pictures.follow(date(12, 19)));
+        assert_eq!(name(&pictures), Some("christmas"));
+        assert!(pictures.follow(date(1, 12)));
+        assert_eq!(name(&pictures), None);
+        assert!(!pictures.follow(date(1, 13)));
+    }
+
+    #[test]
     fn least_office_rows_is_the_shortest_office_whose_panels_fit_a_desk_pair() {
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());

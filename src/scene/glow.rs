@@ -13,8 +13,8 @@ use crate::scene::raster::P3;
 use crate::scene::room_shell;
 
 /// How many beats it takes every glow's cycle to repeat. Each kind's frame
-/// count divides it.
-pub const BEATS: u8 = flame::FRAMES;
+/// count divides it, so a new kind with another count raises it.
+pub const BEATS: u8 = 8;
 
 /// What a glow shows: a cycle of pictures that its glows step through on the
 /// beat.

@@ -95,6 +95,11 @@ impl Floor {
         }
     }
 
+    /// What the rooms are dressed for.
+    pub fn holiday(&self) -> Option<Dressing> {
+        self.holiday
+    }
+
     /// Dresses the rooms for `holiday` from the next frame on. Returns whether
     /// that changes what they are dressed for.
     pub fn dress(&mut self, holiday: Option<Dressing>) -> bool {

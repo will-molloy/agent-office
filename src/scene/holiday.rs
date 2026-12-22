@@ -7,6 +7,7 @@
 //! A camera carries the `Dressing` it is drawn for, so every cached picture
 //! and sprite is keyed by it.
 
+mod christmas;
 #[cfg(test)]
 pub mod fixture;
 pub mod spots;
@@ -123,7 +124,7 @@ pub struct Dressing {
 }
 
 /// Every holiday, in the order they are listed.
-pub const HOLIDAYS: &[&Holiday] = &[];
+pub const HOLIDAYS: &[&Holiday] = &[&christmas::HOLIDAY];
 
 /// The holiday that `auto` dresses the office for on `date`, if any.
 pub fn on(date: NaiveDate) -> Option<Dressing> {

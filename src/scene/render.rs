@@ -267,9 +267,10 @@ mod tests {
         };
         let composed = |glows: &[Glow], beat| compose(&layers, camera, &[], &[], (glows, beat));
         let bare = composed(&[], 0);
-        let frames: Vec<RgbaImage> = (0..glow::BEATS).map(|b| composed(&[flame], b)).collect();
+        let cycle = flame.kind.frames;
+        let frames: Vec<RgbaImage> = (0..cycle).map(|b| composed(&[flame], b)).collect();
 
-        assert_eq!(composed(&[flame], glow::BEATS), frames[0]);
+        assert_eq!(composed(&[flame], cycle), frames[0]);
         for (i, frame) in frames.iter().enumerate() {
             assert!(frames[..i].iter().all(|earlier| earlier != frame));
         }
