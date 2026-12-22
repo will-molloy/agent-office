@@ -8,7 +8,7 @@ use clap::Parser;
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
-use agent_office::scene::theme;
+use agent_office::scene::theme::{self, Theme};
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
 use agent_office::ui::theme::{Palette, ThemeChoice};
@@ -56,6 +56,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
     theme: ThemeChoice,
 
+    /// Look of the pixel office
+    #[arg(long, value_parser = theme::value_parser(), default_value = theme::DEFAULT.name)]
+    office_theme: &'static Theme,
+
     /// Office drawing; auto draws pixel art when the terminal supports Kitty, iTerm2 or Sixel graphics, else ASCII art
     #[arg(long, value_enum, default_value_t = Art::Auto)]
     art: Art,
@@ -96,7 +100,7 @@ fn main() -> ExitCode {
         mouse: !args.no_mouse,
         bell: args.bell,
         art: args.art,
-        office_theme: theme::DEFAULT,
+        office_theme: args.office_theme,
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {
