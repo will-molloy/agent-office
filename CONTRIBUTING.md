@@ -39,38 +39,9 @@ PRs that break these won't be accepted.
   - A tool call is shown as its tool name and a short target.
   - Never show file contents, full paths or full commands.
 
-## Code
-
-[ARCHITECTURE.md](ARCHITECTURE.md) describes how the code fits together.
-
-- **Threads.**
-  - The watch thread does all file reading, and the UI thread never touches the disk.
-  - File system events drive the reads, and polling is only the fallback when events are unavailable.
-  - The main loop sleeps until one of the wakes in [Main loop](ARCHITECTURE.md#main-loop) arrives.
-    Don't add a timer that wakes it more often.
-- **Time is always an argument.**
-  - A test can ask for the exact state at a given time.
-  - For example, a test can ask exactly where a walking agent is after a given time, with no waiting.
-- **Behaviour lives in data tables.**
-  - Change behaviour by editing the tables before adding code.
-- **Art.**
-  - All art is drawn in code from shaded boxes, with one palette and the light from the upper left.
-  - Add art the same way.
-  - Keep per-frame work to the agents, since the rooms are cached.
-  - With Kitty, move sprite placements instead of sending pixels.
-  - Draw nothing while nothing changes.
-- **Text.**
-  - Text is fitted with `text::fit`, which cuts at a word boundary and ends with `…`.
-  - Never clip a label silently.
-- **Input.**
-  - Parsing tolerates unknown fields, unknown line types and malformed lines.
-  - New transcript formats degrade to "no activity", never to an error.
-  - `aidlc` is an optional adapter, and behaviour without an `aidlc-state.md` must not change.
-- **Actions.**
-  - `open_url` is the only code that acts outside the app.
-  - It hands an `http` or `https` link the person picked to the OS opener as a single argument, never through a shell.
-
 ## Development
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) first.
 
 ### Checks
 

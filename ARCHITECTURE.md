@@ -18,7 +18,7 @@ flowchart TB
     signals["Signal thread"] -- "Wake::Stop" --> wake
     wake --> main
 
-    subgraph main["Main thread"]
+    subgraph main["Main (UI) thread"]
         direction LR
         rows["Ui::rows<br>Presence::of(now)<br>Attention::of(now)"] --> draw["frame::draw"]
         draw --> pictures["pixel_office<br>scene, graphics"]
@@ -33,7 +33,7 @@ flowchart TB
 ## Overview
 
 Data flows one way, from transcripts on disk to the frame.
-The watch thread turns transcripts into agents, and the main thread turns agents into a frame.
+The watch thread turns transcripts into agents, and the main (UI) thread turns agents into a frame.
 The only message that goes the other way is a rescan request, and it carries no data.
 
 The app runs on four threads, plus the one `notify` runs to deliver file events.
@@ -45,6 +45,34 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
 - The main thread runs the main loop, which owns the terminal and the `Ui`.
 
 The other three threads each send a `Wake` down one channel, so the main loop waits on a single receiver.
+
+## Domain model
+
+An agent is a coding session or one of its subagents.
+Each agent has one transcript, and each transcript line becomes a `Line`: its time and the `Event`s it holds, such as a tool call, a tool result, a prompt or a reply.
+
+- `AgentState::apply` folds the `Event`s of each line into the agent's state.
+  The state tracks who the agent is (`Who`), its turn (`Turn`), the tool calls it waits on, and the room its work puts it in.
+  It also tracks the session's pull requests (`domain::metadata::pr`), read from its own `gh pr` and `glab mr` output and from PR link lines, and its token usage (`domain::metadata::tokens`).
+- `Agent::from` builds an `Agent` from the state.
+  `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
+- `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
+  An agent sits at its desk in its department, waits in the Idle room, or has gone home, depending on how long it has been idle.
+- At a desk or in the Idle room, the `Presence` also carries the agent's `Attention`, if it has one.
+  An agent that has gone home needs no attention.
+
+Only `Presence::of` and `Attention::of` read the clock, and they take the time as an argument.
+The same lines always give the same `Agent`.
+
+`attention` decides what an agent needs from the person.
+`Attention::of` walks its private `RULES` table, and the first rule that matches gives the agent's one `Attention`.
+Sticky attention keeps a transcript tracked past `--window` for up to `--keep-attention`.
+
+`apply` asks two modules what each tool call means.
+
+- `classify` picks a `Department` by walking its private `RULES` table, where the first match wins.
+  A call that matches no rule leaves the agent where it is.
+- `tool_summary` turns the call into a short `ToolSummary`: the tool name and a short target, never file contents, full paths or full commands.
 
 ## Watch thread
 
@@ -79,35 +107,7 @@ Between events the thread sleeps, so an idle office costs one full rescan every 
 `aidlc` is an optional adapter.
 When a session's working directory has an AI-DLC `aidlc-state.md`, its active agent's role decides the session's room, and its stage shows in the details pane.
 
-## Domain model
-
-An agent is a coding session or one of its subagents.
-Each agent has one transcript, and each transcript line becomes a `Line`: its time and the `Event`s it holds, such as a tool call, a tool result, a prompt or a reply.
-
-- `AgentState::apply` folds the `Event`s of each line into the agent's state.
-  The state tracks who the agent is (`Who`), its turn (`Turn`), the tool calls it waits on, and the room its work puts it in.
-  It also tracks the session's pull requests (`domain::metadata::pr`), read from its own `gh pr` and `glab mr` output and from PR link lines, and its token usage (`domain::metadata::tokens`).
-- `Agent::from` builds an `Agent` from the state.
-  `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
-- `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
-  An agent sits at its desk in its department, waits in the Idle room, or has gone home, depending on how long it has been idle.
-- At a desk or in the Idle room, the `Presence` also carries the agent's `Attention`, if it has one.
-  An agent that has gone home needs no attention.
-
-Only `Presence::of` and `Attention::of` read the clock, and they take the time as an argument.
-The same lines always give the same `Agent`.
-
-`attention` decides what an agent needs from the person.
-`Attention::of` walks its private `RULES` table, and the first rule that matches gives the agent's one `Attention`.
-Sticky attention keeps a transcript tracked past `--window` for up to `--keep-attention`.
-
-`apply` asks two modules what each tool call means.
-
-- `classify` picks a `Department` by walking its private `RULES` table, where the first match wins.
-  A call that matches no rule leaves the agent where it is.
-- `tool_summary` turns the call into a short `ToolSummary`: the tool name and a short target, never file contents, full paths or full commands.
-
-## Main loop
+## Main (UI) thread
 
 `run::run` sleeps on the `Wake` channel until one of these wakes it.
 
@@ -159,8 +159,8 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
   When every agent fits as a card, each gets its sprite with its name under it.
   Otherwise each gets one line with its sprite's face and its name, and the last line says how many more there are when even those don't fit.
 - `ascii_office::sprites` holds the sprites as data.
-  `Pose::of` picks a pose from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
-  Each pose has a few frames of `ROWS` rows and `WIDTH` columns.
+  `Animation::of` picks an animation from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
+  Each animation has a few frames of `ROWS` rows and `WIDTH` columns.
   `sprites::beat` turns the time into the frame to show, so the sprites step on each redraw and a snapshot at `--now` is always the same.
 
 ### Pixel office
@@ -169,3 +169,5 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 - `scene` turns the agents into each room's tier, camera and places, and `scene::render` draws the pictures from shaded boxes.
 - Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
 - With Kitty, the agents are separate placements that move, so an unchanged room sends no pixels.
+- `scene::avatar` is an agent as it appears in the scene. `whereabouts` holds where it is, such as placed or walking, `motion` moves it on when its room or place changes, and `draw` draws it.
+  `walkway` routes walks between places and through the doors, so agents walk between rooms instead of jumping.
