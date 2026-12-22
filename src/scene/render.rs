@@ -7,13 +7,12 @@
 use image::{Rgba, RgbaImage};
 
 use crate::scene::avatar::draw::{arrow, sprite};
-use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
+use crate::scene::camera::{Camera, SUB};
 use crate::scene::game_table::{self, GameTable, OnTable};
-use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
-use crate::scene::raster::{Raster, blend, dark, light};
 use crate::scene::room_frame::Drawn;
+use crate::scene::room_shell;
 use crate::scene::tiers::{CROSSFADES, Crossfade};
 
 /// A 4x4 ordered dither: each pixel's threshold out of 16.
@@ -72,7 +71,7 @@ fn draw(layout: &Layout) -> Layers {
     let (r, g, b) = camera.palette.outside;
     let mut background = RgbaImage::from_pixel(camera.width, camera.height, Rgba([r, g, b, 255]));
     let mut r = camera.raster(&mut background);
-    floor(&mut r, layout);
+    room_shell::draw(&mut r, layout);
     let mut order: Vec<&Piece> = layout.pieces.iter().collect();
     order.sort_by(|a, b| a.foot.y1.total_cmp(&b.foot.y1));
     for piece in order {
@@ -140,39 +139,6 @@ fn draw(layout: &Layout) -> Layers {
         background,
         overlays,
     }
-}
-
-/// The checkered floor and its front slab, then the back wall with its windows.
-fn floor(r: &mut Raster, layout: &Layout) {
-    let camera = layout.camera;
-    let p = camera.palette;
-    let (w, d) = (camera.floor_w, camera.depth);
-    let base = blend(p.floor, p.accents.of(camera.room), 3);
-    for ty in 0..d.ceil() as u32 {
-        for tx in 0..w.ceil() as u32 {
-            let colour = match (tx + ty) % 2 {
-                0 => base,
-                _ => blend(base, (255, 255, 255), 1),
-            };
-            let (x, y) = (tx as f32, ty as f32);
-            r.flat((x, (x + 1.0).min(w)), (y, (y + 1.0).min(d)), 0.0, colour);
-        }
-    }
-    for &(x, y) in &layout.rugs {
-        let xs = (x + 0.15 + COUCH_D + 0.1, x + CORNER_W - 0.25 - COUCH_D);
-        let ys = (y + 0.15, y + COUCH_L - 0.15);
-        r.flat(xs, ys, 0.0, blend(p.accents.idle, p.mat, 4));
-    }
-    r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(p.floor));
-    r.on_front(0.0, (0.0, w), (0.0, WALL_Z), p.wall);
-    r.flat((0.0, w), (-0.15, 0.0), WALL_Z, light(p.wall));
-    for &x in &layout.windows {
-        r.on_front(0.0, (x - 0.06, x + 1.66), (1.2, 2.0), p.frame);
-        r.on_front(0.0, (x, x + 1.6), (1.26, 1.94), p.glass);
-        r.on_front(0.0, (x + 0.77, x + 0.83), (1.26, 1.94), p.frame);
-        r.on_front(0.0, (x + 0.15, x + 0.4), (1.6, 1.88), light(p.glass));
-    }
-    r.on_front(0.0, (0.0, w), (0.0, 0.1), dark(p.wall));
 }
 
 /// `agents` drawn over `layers` in order of depth, each cut off at the floor's

@@ -169,6 +169,10 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 
 - `pixel_office` draws six room panels, and `graphics` sends their pictures after the frame.
 - `scene` turns the agents into each room's tier, camera and places, and `scene::render` draws the pictures from shaded boxes.
+  `render` composes each picture from the room's layers, which start with `room_shell`, the floor, back wall and windows.
+- `scene::palette::Palette` holds every colour the scene draws in, as plain data.
+  Each camera carries one, and every `Raster` draws in its camera's palette, so a theme is another `Palette` value.
+- `examples/render_rooms.rs` renders every room to PNGs through this drawing code, to review a visual change (see CONTRIBUTING.md).
 - Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
 - The wheel zooms every room by one `scene::view::View`, which scales each camera over the same floor, about the point under the pointer, and holds the whole picture over the panel.
   Dragging with the middle button pans every room by the same fraction of its panel, and the pan is held to the picture's edges.
