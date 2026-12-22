@@ -21,7 +21,9 @@ use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 use crate::scene::avatar::headwear::Headwear;
 use crate::scene::glow::Glow;
 use crate::scene::layout::{Layout, Piece};
+use crate::scene::palette::Palette;
 use crate::scene::raster::Raster;
+use crate::scene::theme::Theme;
 
 /// A holiday the office can be dressed for.
 ///
@@ -82,6 +84,11 @@ pub struct Dress {
 
     /// What it adds to the room's glows, which change from beat to beat.
     pub glows: fn(&Layout) -> Vec<Glow>,
+
+    /// The palette a room is drawn in, given its theme's. A holiday that
+    /// recolours the room keeps one palette for each theme, so asking for it
+    /// again costs a lookup.
+    pub palette: fn(&'static Theme) -> &'static Palette,
 }
 
 impl Dress {
@@ -93,6 +100,7 @@ impl Dress {
         pieces: |_| Vec::new(),
         headwear: None,
         glows: |_| Vec::new(),
+        palette: |theme| &theme.palette,
     };
 }
 
@@ -413,6 +421,33 @@ mod tests {
             }
         }
         assert!(standing > 0);
+    }
+
+    #[test]
+    fn a_hook_chooses_the_palette_the_room_is_drawn_in() {
+        let dressing = |holiday| Dressing {
+            holiday,
+            date: date(2026, 3, 9),
+        };
+        let bare = Camera::new(Room::Department(Department::Dev), 2, 592, 288);
+        let outside = |camera: Camera| {
+            let layout = Layout::new(camera);
+            let layers = render::layers(&layout, None);
+            // The bottom row lies below the front slab, where nothing is drawn.
+            colour_of(layers.background.get_pixel(0, camera.height - 1))
+        };
+
+        let marked = bare.dressed(Some(dressing(&fixture::DRESSED)));
+        let unchanged = bare.dressed(Some(dressing(&fixture::JANUARY)));
+        assert!(std::ptr::eq(marked.palette(), &fixture::PALETTE));
+        assert!(std::ptr::eq(unchanged.palette(), &bare.theme.palette));
+        assert_eq!(outside(marked), fixture::PALETTE.outside);
+        assert_eq!(outside(unchanged), bare.theme.palette.outside);
+        assert_eq!(outside(bare), bare.theme.palette.outside);
+    }
+
+    fn colour_of(pixel: &Rgba<u8>) -> Rgb {
+        (pixel.0[0], pixel.0[1], pixel.0[2])
     }
 
     #[test]

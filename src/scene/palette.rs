@@ -1,7 +1,8 @@
 //! The colours a room's picture is drawn in.
 //!
 //! A palette is plain data. Drawing reads every shared colour from the
-//! palette of its camera's theme.
+//! palette of its camera, which is its theme's unless its holiday recolours
+//! the room.
 
 mod map;
 

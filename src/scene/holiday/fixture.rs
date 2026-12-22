@@ -7,6 +7,7 @@ use crate::scene::glow::{Glow, flame};
 use crate::scene::holiday::spots::{End, along_back};
 use crate::scene::holiday::{Decor, Dress, Holiday};
 use crate::scene::layout::{Facing, Furniture, Layout, Piece, Tiles};
+use crate::scene::palette::Palette;
 use crate::scene::raster::{P3, Raster, Rgb};
 
 /// Every day of January, with nothing added.
@@ -37,7 +38,15 @@ pub static DRESSED: Holiday = Holiday {
         pieces,
         headwear: Some(&HAT),
         glows,
+        palette: |_| &PALETTE,
     },
+};
+
+/// The palette `DRESSED` draws every room in, which only its outside colour
+/// changes.
+pub static PALETTE: Palette = Palette {
+    outside: (250, 0, 120),
+    ..Palette::STANDARD
 };
 
 pub const FLOOR: Rgb = (250, 0, 250);

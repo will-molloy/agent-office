@@ -221,9 +221,13 @@ impl Camera {
         }
     }
 
-    /// The colours the room is drawn in.
+    /// The colours the room is drawn in: its theme's, unless its holiday
+    /// recolours them.
     pub fn palette(&self) -> &'static Palette {
-        &self.theme.palette
+        match self.holiday {
+            Some(dressing) => (dressing.holiday.dress.palette)(self.theme),
+            None => &self.theme.palette,
+        }
     }
 
     /// `image` to draw on through this camera, in its palette.
