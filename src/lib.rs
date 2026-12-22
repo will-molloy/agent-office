@@ -11,6 +11,15 @@ pub mod domain {
     pub mod transcript;
 }
 
+pub mod source {
+    pub mod background;
+    pub mod discover;
+    pub mod parse;
+    pub mod tail;
+    pub mod watch;
+}
+
+pub mod aidlc;
 pub mod model_name;
 pub mod shell;
 pub mod text;

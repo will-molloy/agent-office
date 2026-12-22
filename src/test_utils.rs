@@ -1,4 +1,4 @@
-//! Builders for synthetic transcripts.
+//! Builders for synthetic transcripts, as parsed lines or as JSON.
 
 use std::path::PathBuf;
 
@@ -67,11 +67,8 @@ pub fn result(time: &str, id: Option<&str>, is_error: bool) -> Line {
 
 /// A session in `/home/dev/api-repo` that has seen no lines.
 pub fn session() -> AgentState {
-    let who = Who::Session {
-        custom_title: None,
-        summary: None,
-    };
-    AgentState::new(PathBuf::from("s.jsonl"), "-home-dev-api-repo".into(), who)
+    let (id, dir) = (PathBuf::from("s.jsonl"), "-home-dev-api-repo".into());
+    AgentState::new(id, dir, Who::session(), None)
 }
 
 /// Edits `main.rs` as call `e1` at 10:00:00, on a ticket branch.
@@ -113,4 +110,46 @@ pub fn folded(lines: impl IntoIterator<Item = Line>) -> AgentState {
     let mut agent = session();
     lines.into_iter().for_each(|line| agent.apply(line));
     agent
+}
+/// An empty directory of its own for the test that names it `name`.
+pub fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("agent-office-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Transcript lines as sessions write them.
+pub mod json {
+    use serde_json::{Value, json};
+
+    /// A line of type `kind` written at `time` on the synthetic day, with `fields` added.
+    pub fn line(kind: &str, time: &str, fields: Value) -> String {
+        let mut line = json!({ "type": kind, "timestamp": format!("2026-01-01T{time}Z") });
+        let Value::Object(fields) = fields else {
+            panic!("fields must be an object")
+        };
+        line.as_object_mut().unwrap().extend(fields);
+        line.to_string()
+    }
+
+    /// An assistant line with `content` blocks.
+    pub fn assistant(time: &str, content: Value) -> String {
+        let message = json!({ "model": "claude-opus-5-5", "content": content });
+        line("assistant", time, json!({ "message": message }))
+    }
+
+    pub fn tool_use(time: &str, id: &str, name: &str, input: Value) -> String {
+        let block = json!({ "type": "tool_use", "id": id, "name": name, "input": input });
+        assistant(time, json!([block]))
+    }
+
+    pub fn tool_result(time: &str, id: &str) -> String {
+        let block = json!({ "type": "tool_result", "tool_use_id": id, "content": "ok" });
+        line("user", time, json!({ "message": { "content": [block] } }))
+    }
+
+    pub fn reply(time: &str, text: &str) -> String {
+        assistant(time, json!([{ "type": "text", "text": text }]))
+    }
 }

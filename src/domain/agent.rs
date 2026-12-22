@@ -27,8 +27,12 @@ pub struct Agent {
     pub last_at: Option<DateTime<Utc>>,
     pub activity: Activity,
 
-    /// The room the agent's work puts it in, before idling is considered.
+    /// The room the agent's work puts it in, before idling is considered:
+    /// its workflow role's room, else its tool calls' room.
     pub room: Option<Department>,
+
+    /// The AI-DLC workflow stage.
+    pub stage: Option<String>,
 
     /// Newest first.
     pub recent: Arc<[ToolSummary]>,
@@ -43,11 +47,33 @@ pub enum Who {
 
         /// The latest summary saved for the session.
         summary: Option<String>,
+
+        /// The AI-DLC workflow state in the session's working directory.
+        workflow: Option<Workflow>,
     },
     Subagent {
         agent_type: Option<String>,
         description: Option<String>,
     },
+}
+
+impl Who {
+    /// A session with no title or workflow yet.
+    pub fn session() -> Who {
+        Who::Session {
+            custom_title: None,
+            summary: None,
+            workflow: None,
+        }
+    }
+}
+
+/// What an AI-DLC workflow state file says: the room its active agent's role
+/// works in, if the role is known, and the current stage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Workflow {
+    pub room: Option<Department>,
+    pub stage: Option<String>,
 }
 
 /// Where the agent is in its turn.
@@ -103,15 +129,19 @@ impl From<&AgentState> for Agent {
             .map(shell::file_name)
             .filter(|f| !f.is_empty());
         let project = folder.unwrap_or_else(|| project_name(&state.project_dir));
-        let name = match &state.who {
+        let (name, workflow) = match &state.who {
             Who::Session {
                 custom_title,
                 summary,
-            } => custom_title.as_ref().or(summary.as_ref()),
+                workflow,
+            } => (
+                custom_title.as_ref().or(summary.as_ref()),
+                workflow.as_ref(),
+            ),
             Who::Subagent {
                 agent_type,
                 description,
-            } => description.as_ref().or(agent_type.as_ref()),
+            } => (description.as_ref().or(agent_type.as_ref()), None),
         };
         let place = match (folder, &state.branch) {
             (Some(folder), Some(branch)) => format!("{folder} · {branch}"),
@@ -126,7 +156,8 @@ impl From<&AgentState> for Agent {
             started: state.started,
             last_at: state.last_at,
             activity: state.outstanding.activity(&state.turn),
-            room: state.tool_room,
+            room: workflow.and_then(|w| w.room).or(state.tool_room),
+            stage: workflow.and_then(|w| w.stage.clone()),
             recent: state.recent.iter().rev().cloned().collect(),
         }
     }
@@ -177,6 +208,7 @@ mod tests {
                 last_at: Some(at("10:00:01")),
                 activity: Activity::Turn(Turn::Working { failed: None }),
                 room: Some(Department::Dev),
+                stage: None,
                 recent: Arc::new([ToolSummary {
                     tool: "Edit".into(),
                     target: Some("main.rs".into()),
@@ -224,8 +256,8 @@ mod tests {
                 agent_type,
                 description,
             };
-            let state = AgentState::new("a.jsonl".into(), "-home-dev-web".into(), who);
-            let agent = Agent::from(&state);
+            let dir = "-home-dev-web".into();
+            let agent = Agent::from(&AgentState::new("a.jsonl".into(), dir, who, None));
             (agent.label, agent.project, agent.room)
         };
         let (described, typed) = (agent("Explore", Some("Map it")), agent("Plan", None));
@@ -238,6 +270,25 @@ mod tests {
             typed,
             ("Plan".into(), "web".into(), Some(Department::Design))
         );
+    }
+
+    #[test]
+    fn agent_is_placed_by_its_workflow_role_before_its_tool_calls() {
+        let mut state = folded([edit(), edit_done()]);
+        let workflow = |room| Workflow {
+            room,
+            stage: Some("build-and-test".into()),
+        };
+
+        assert!(state.set_workflow(Some(workflow(Some(Department::Test)))));
+        assert!(!state.set_workflow(Some(workflow(Some(Department::Test)))));
+        let agent = Agent::from(&state);
+        assert_eq!(
+            (agent.room, agent.stage.as_deref()),
+            (Some(Department::Test), Some("build-and-test"))
+        );
+        state.set_workflow(Some(workflow(None)));
+        assert_eq!(Agent::from(&state).room, Some(Department::Dev));
     }
 
     #[test]
