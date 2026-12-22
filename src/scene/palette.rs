@@ -87,6 +87,7 @@ impl Palette {
             wall_alt: (168, 172, 192),
             rug: (200, 190, 170),
             rug_edge: (120, 110, 100),
+            iron: (54, 52, 60),
             fire: [(214, 78, 36), (250, 160, 52), (255, 232, 140)],
         },
         mat: (150, 60, 56),
@@ -156,7 +157,9 @@ pub struct Shell {
     pub rug: Rgb,
     pub rug_edge: Rgb,
 
-    /// A flame's outer, middle and core pixels.
+    /// Wrought iron, in sconces and banner rods, and a flame's outer, middle
+    /// and core pixels.
+    pub iron: Rgb,
     pub fire: [Rgb; 3],
 }
 
