@@ -132,6 +132,12 @@ impl Floor {
         Some(room_frame::of(rooms, &self.avatars, wanted, beat, now))
     }
 
+    /// Whether any room has glows, which change from beat to beat.
+    pub fn glowing(&self) -> bool {
+        let mut rooms = self.rooms.iter().flat_map(|rooms| rooms.iter());
+        rooms.any(|shown| !shown.layout.glows.is_empty())
+    }
+
     /// Whether anything drawn changes with time after `now`.
     pub fn moving(&self, now: Duration) -> bool {
         let mut rooms = self.rooms.iter().flat_map(|rooms| rooms.iter());

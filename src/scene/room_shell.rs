@@ -5,13 +5,14 @@
 //! small module of its own.
 
 mod floor;
-mod grain;
+pub mod grain;
 mod openings;
 mod rugs;
 pub mod style;
 mod wall;
 
 use crate::scene::camera::SLAB;
+use crate::scene::glow::Glow;
 use crate::scene::layout::Layout;
 use crate::scene::raster::{Raster, dark};
 
@@ -27,4 +28,9 @@ pub fn draw(r: &mut Raster, layout: &Layout) {
     wall::body(r, w, style.wall);
     openings::draw(r, layout, style.openings);
     wall::base(r, w, style.wall);
+}
+
+/// The glows that go with the pictures `draw` makes, which move over them.
+pub fn glows(layout: &Layout) -> Vec<Glow> {
+    openings::glows(layout, layout.camera.theme.style.openings)
 }

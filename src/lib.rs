@@ -38,6 +38,7 @@ pub mod scene {
     pub mod floor;
     pub mod game_table;
     pub mod gesture;
+    pub mod glow;
     pub mod growth;
     pub mod layout;
     pub mod palette;

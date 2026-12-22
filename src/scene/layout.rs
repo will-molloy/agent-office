@@ -11,6 +11,7 @@ mod walls;
 
 use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
+use crate::scene::glow::{self, Glow};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
 use crate::scene::props::{Prop, Side, SideProp};
 use crate::scene::route::Point;
@@ -169,6 +170,9 @@ pub struct Layout {
 
     /// The floor each desk pair stands on, with its chairs.
     pub desk_pairs: Vec<Tiles>,
+
+    /// The pictures that change from beat to beat over the room's layers.
+    pub glows: Vec<Glow>,
 }
 
 /// One column's stretch of back wall: the span its prop stands in the middle
@@ -193,6 +197,7 @@ impl Layout {
             windows: slots.iter().map(|s| s.window).collect(),
             rugs: Vec::new(),
             desk_pairs: Vec::new(),
+            glows: Vec::new(),
         };
         let cells = Growth::new(camera.room, camera.width, camera.height).cells(camera.tier);
         match camera.room {
@@ -200,6 +205,7 @@ impl Layout {
             Room::Department(_) => cells.into_iter().for_each(|cell| layout.desk_pair(cell)),
         }
         layout.props = prop_stops(&layout, &wall);
+        layout.glows = glow::of(&layout);
         layout
     }
 

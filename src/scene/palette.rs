@@ -87,6 +87,7 @@ impl Palette {
             wall_alt: (168, 172, 192),
             rug: (200, 190, 170),
             rug_edge: (120, 110, 100),
+            fire: [(214, 78, 36), (250, 160, 52), (255, 232, 140)],
         },
         mat: (150, 60, 56),
         frame: (70, 74, 96),
@@ -154,6 +155,9 @@ pub struct Shell {
     /// A rug under a desk pair, blended with its room's accent, and its border.
     pub rug: Rgb,
     pub rug_edge: Rgb,
+
+    /// A flame's outer, middle and core pixels.
+    pub fire: [Rgb; 3],
 }
 
 /// A colour for each room.

@@ -21,6 +21,7 @@ use crate::graphics::FloorKey;
 use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::game_table::{self, OnTable};
+use crate::scene::glow;
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
 use crate::scene::theme::Theme;
@@ -37,6 +38,9 @@ enum SpriteKind {
     Avatar(Look),
     Table(OnTable),
     Arrow,
+
+    /// A glow on this frame of its cycle.
+    Glow(glow::Kind, u8),
 }
 
 /// What decides a sprite's pixels: what it shows, its scale and the theme it is
@@ -48,6 +52,7 @@ type SpriteKey = (SpriteKind, Scale, &'static Theme);
 enum Part {
     Background,
     Overlay(usize),
+    Glow(usize),
     Table(usize),
     Agent(u64),
     Arrow(u64),
@@ -153,6 +158,19 @@ impl Kitty {
                 depth(front, 0),
                 None,
             ));
+        }
+        for (i, glow) in frame.layout.glows.iter().enumerate() {
+            let beat = frame.glow_beat;
+            let kind = SpriteKind::Glow(glow.kind, glow.kind.frame(beat));
+            let key = (kind, camera.scale, camera.theme);
+            let sent = self.sprite(out, key, || {
+                glow.kind.sprite(camera.palette(), camera.scale, beat)
+            });
+            let (x, y) = camera.pixel_at(glow.at);
+            let corner = (x - sent.anchor.0, y - sent.anchor.1);
+            let z = depth(glow.front, 1);
+            let slot = (room, Part::Glow(i));
+            wanted.push((slot, sent.image, corner, z, Some(sent.size)));
         }
         for (i, (table, on)) in frame.tables.iter().enumerate() {
             let Some(on) = *on else {
@@ -407,6 +425,7 @@ mod tests {
                 pool: None,
             }],
             tables: Vec::new(),
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
@@ -457,6 +476,7 @@ mod tests {
                 pool: None,
             }],
             tables: Vec::new(),
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
@@ -491,6 +511,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            glow_beat: 0,
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));

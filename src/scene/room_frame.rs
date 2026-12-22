@@ -16,6 +16,7 @@ use crate::scene::avatar::whereabouts::{Rooms, Seen};
 use crate::scene::camera::{Camera, SUB};
 use crate::scene::floor::Wanted;
 use crate::scene::game_table::{GameTable, OnTable, tables};
+use crate::scene::glow;
 use crate::scene::layout::{Facing, Fixture, Layout, Place};
 use crate::scene::props::pool::balls::Balls;
 use crate::scene::props::pool::game::Turn;
@@ -59,6 +60,9 @@ pub struct RoomFrame<'a> {
 
     /// Each of the layout's game tables, with what it shows this frame.
     pub tables: Vec<(GameTable, Option<OnTable>)>,
+
+    /// The beat the room's glows are on, which stays 0 for a room with none.
+    pub glow_beat: u8,
 }
 
 /// Where the settled avatar `me` at `place`, in `spot`, stands and what it
@@ -112,6 +116,10 @@ pub fn of<'a>(
         more: 0,
         agents: Vec::new(),
         tables: Vec::new(),
+        glow_beat: match shown.layout.glows.is_empty() {
+            true => 0,
+            false => (beat % u64::from(glow::BEATS)) as u8,
+        },
     });
     let working: HashMap<&Path, bool> = wanted.iter().map(|w| (w.id, w.working)).collect();
     let settled =
