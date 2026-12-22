@@ -135,10 +135,11 @@ pub fn interactive(config: &Config) -> io::Result<()> {
 }
 
 /// Draws when something changed, and every `REDRAW_EVERY` while there are
-/// agents, so ages stay current, and at the pictures' frame interval while
-/// they animate, plus one frame after. Otherwise it sleeps until woken. With
-/// `--bell`, a drawn frame rings once when it shows attention the last drawn
-/// frame didn't, so the first frame rings for attention already there.
+/// agents, so ages stay current, and at the pictures' frame interval at the
+/// last frame's clock, so the frame after a walk ends is drawn too.
+/// Otherwise it sleeps until woken. With `--bell`, a drawn frame rings once
+/// when it shows attention the last drawn frame didn't, so the first frame
+/// rings for attention already there.
 fn run(
     terminal: &mut DefaultTerminal,
     config: &Config,
@@ -152,7 +153,6 @@ fn run(
     let mut dirty = true;
     let start = Instant::now();
     let (mut last_tick, mut last_frame, mut clock) = (start, start, Duration::ZERO);
-    let mut animating = false;
     let mut shown_attention = HashSet::new();
     loop {
         if last_tick.elapsed() >= REDRAW_EVERY {
@@ -163,12 +163,12 @@ fn run(
             dirty |= p.poll_font();
             p.frame_interval(!agents.is_empty(), clock)
         });
-        dirty |= animating || next.is_some_and(|n| last_frame.elapsed() >= n);
+        dirty |= next.is_some_and(|n| last_frame.elapsed() >= n);
         let now = config.now.unwrap_or_else(Utc::now);
         let rows = ui.rows(&agents, now);
         ui.reconcile(&rows);
         if dirty {
-            (clock, last_frame, animating) = (start.elapsed(), Instant::now(), next.is_some());
+            (clock, last_frame) = (start.elapsed(), Instant::now());
             terminal.draw(|f| {
                 let pictures = pictures.as_mut();
                 hits = frame::draw(&rows, &ui, now, pictures, clock, f.buffer_mut());

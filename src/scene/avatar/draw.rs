@@ -1,5 +1,5 @@
-//! An agent drawn as a figure of boxes, and the ring and arrow that mark the
-//! selected one.
+//! An avatar drawn as boxes, and the ring and arrow that mark the selected
+//! one.
 
 use image::RgbaImage;
 
@@ -25,12 +25,12 @@ const PADDLE: Rgb = (210, 60, 60);
 const CUE: Rgb = (222, 164, 98);
 
 /// An agent's height to the top of its hair, in tiles.
-const AGENT_Z: f32 = 1.42;
+const AVATAR_Z: f32 = 1.42;
 
 /// Sprite margins round the feet, in tiles: across, above and below. An
 /// acting agent's sprite reaches further, for what it holds out.
 const SPRITE_HALF: f32 = 0.75;
-const SPRITE_UP: f32 = AGENT_Z + 0.75;
+pub const SPRITE_UP: f32 = AVATAR_Z + 0.75;
 const ACT_HALF: f32 = 1.05;
 const ACT_UP: f32 = 1.3 + 1.5 + 0.1;
 const SPRITE_DOWN: f32 = 0.6;
@@ -38,24 +38,24 @@ const SPRITE_DOWN: f32 = 0.6;
 /// How far a typing agent's forearms reach towards its desk, in tiles.
 const TYPING_REACH: f32 = 0.45;
 
-/// How one agent looks. Subagents are robots.
+/// An avatar's colours. Subagents are robots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Look {
+pub struct Colours {
     pub hair: Rgb,
     pub shirt: Rgb,
     pub skin: Rgb,
     pub robot: bool,
 }
 
-impl Look {
-    pub fn of(seed: u64, robot: bool) -> Look {
+impl Colours {
+    pub fn of(seed: u64, robot: bool) -> Colours {
         let pick = |n: usize, shift: u32| (seed >> shift) as usize % n;
         let shirt = SHIRTS[pick(SHIRTS.len(), 0)];
         let (hair, skin) = match robot {
             true => (ROBOT_HAIR, ROBOT_SKIN),
             false => (HAIR[pick(HAIR.len(), 8)], SKINS[pick(SKINS.len(), 16)]),
         };
-        Look {
+        Colours {
             hair,
             shirt,
             skin,
@@ -76,6 +76,9 @@ pub enum Pose {
 
     /// Standing at a game table with its paddle or cue ready.
     Play(Game),
+
+    /// Walking, stepping through the walk cycle's four frames.
+    Walk,
 }
 
 /// A short loop of four frames an agent plays where it is.
@@ -84,10 +87,10 @@ pub enum Gesture {
     Type,
 }
 
-/// How one agent is drawn, apart from where.
+/// How an avatar looks in one frame, apart from where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Figure {
-    pub look: Look,
+pub struct Look {
+    pub colours: Colours,
     pub pose: Pose,
     pub facing: Facing,
 
@@ -129,20 +132,20 @@ pub fn canvas(
 }
 
 /// An agent's picture at `scale`, its anchor at its feet.
-pub fn sprite(scale: Scale, figure: &Figure) -> Sprite {
-    let (across, up) = match figure.act {
+pub fn sprite(scale: Scale, look: &Look) -> Sprite {
+    let (across, up) = match look.act {
         Some(_) => (ACT_HALF, ACT_UP),
         None => (SPRITE_HALF, SPRITE_UP),
     };
     canvas(scale, (across, up, SPRITE_DOWN), |r| {
-        if figure.selected {
+        if look.selected {
             let (outer, inner) = (0.42, 0.33);
             r.flat((-outer, outer), (-outer, -inner), 0.0, HIGHLIGHT);
             r.flat((-outer, outer), (inner, outer), 0.0, HIGHLIGHT);
             r.flat((-outer, -inner), (-outer, outer), 0.0, HIGHLIGHT);
             r.flat((inner, outer), (-outer, outer), 0.0, HIGHLIGHT);
         }
-        body(r, figure);
+        draw_avatar(r, look);
     })
 }
 
@@ -156,7 +159,7 @@ pub fn arrow(scale: Scale) -> Sprite {
         let corner = ((5 - width) * t / 2, row as i64 * t);
         r.rect(corner, (width * t, t), HIGHLIGHT);
     }
-    let lift = ((AGENT_Z + 0.2) * TILE_Z * scale.px()) as i64;
+    let lift = ((AVATAR_Z + 0.2) * TILE_Z * scale.px()) as i64;
     let anchor = (5 * t / 2, 3 * t + lift);
     Sprite { image, anchor }
 }
@@ -165,21 +168,21 @@ pub fn arrow(scale: Scale) -> Sprite {
 pub fn bounds(camera: &Camera, (fx, fy): (i64, i64)) -> (i64, i64, i64, i64) {
     let s = camera.scale.px();
     let half = (0.3 * TILE_W * s) as i64;
-    let up = ((AGENT_Z + 0.05) * TILE_Z * s) as i64;
+    let up = ((AVATAR_Z + 0.05) * TILE_Z * s) as i64;
     let down = (0.15 * TILE_D * s) as i64;
     (fx - half, fy - up, 2 * half, up + down)
 }
 
 /// An agent standing or sitting with its feet at the origin.
-fn body(r: &mut Raster, figure: &Figure) {
-    let Figure {
-        look,
+fn draw_avatar(r: &mut Raster, look: &Look) {
+    let Look {
+        colours,
         pose,
         facing,
         frame,
         act,
         ..
-    } = *figure;
+    } = *look;
     let side = matches!(facing, Facing::Left | Facing::Right);
     let toward = if facing == Facing::Left { -1.0 } else { 1.0 };
 
@@ -190,7 +193,17 @@ fn body(r: &mut Raster, figure: &Figure) {
         0.0
     };
     let sitting = matches!(pose, Pose::Desk | Pose::Couch);
-    let hips = if sitting { 0.45 } else { 0.5 };
+
+    // A walker bobs up on the walk's passing frames, and steps and swings its arms on the others.
+    let frame = frame % 4;
+    let walking = pose == Pose::Walk;
+    let (bob, step) = match (walking, frame) {
+        (true, 0) => (0.0, 1.0),
+        (true, 2) => (0.0, -1.0),
+        (true, _) => (0.03, 0.0),
+        (false, _) => (0.0, 0.0),
+    };
+    let hips = if sitting { 0.45 } else { 0.5 } + bob;
     let thighs = (hips, hips + 0.14);
     match (pose, facing, side) {
         // Thighs along the seat towards the couch opposite, then shins down to the floor.
@@ -205,26 +218,32 @@ fn body(r: &mut Raster, figure: &Figure) {
         (Pose::Desk, Facing::Up, _) => r.cuboid((-0.16, 0.16), (-0.22, 0.1), thighs, PANTS),
         (Pose::Desk, ..) => r.cuboid((-0.16, 0.16), (-0.1, 0.22), thighs, PANTS),
         (_, _, true) => {
-            r.cuboid((-0.08, 0.05), (-0.05, 0.05), (0.0, hips), dark(PANTS));
-            r.cuboid((-0.05, 0.08), (-0.02, 0.08), (0.0, hips), PANTS);
+            let stride = 0.09 * step;
+            let far = (-0.08 - stride, 0.05 - stride);
+            r.cuboid(far, (-0.05, 0.05), (0.0, hips), dark(PANTS));
+            let near = (-0.05 + stride, 0.08 + stride);
+            r.cuboid(near, (-0.02, 0.08), (0.0, hips), PANTS);
         }
         (_, _, false) => {
-            r.cuboid((-0.15, -0.02), (-0.07, 0.07), (0.0, hips), PANTS);
-            r.cuboid((0.02, 0.15), (-0.07, 0.07), (0.0, hips), PANTS);
+            let lift = |forward: f32| if step == forward { 0.06 } else { 0.0 };
+            r.cuboid((-0.15, -0.02), (-0.07, 0.07), (lift(1.0), hips), PANTS);
+            r.cuboid((0.02, 0.15), (-0.07, 0.07), (lift(-1.0), hips), PANTS);
         }
     }
 
     let chest = hips + if sitting { 0.14 } else { 0.0 };
     let neck = chest + 0.46;
-    let sleeve = dark(look.shirt);
-    let typing = match (act, frame % 4) {
+    let sleeve = dark(colours.shirt);
+    let typing = match (act, frame) {
         (Some(Gesture::Type), 1) => 0.03,
         (Some(Gesture::Type), 3) => -0.03,
         _ => 0.0,
     };
+    let swing = 0.05 * step;
     let (lift, reach) = match (pose, facing) {
         (Pose::Desk, Facing::Up) => (typing, -TYPING_REACH),
         (Pose::Desk, _) => (typing, TYPING_REACH),
+        (Pose::Walk, _) => (swing, 0.0),
         (Pose::Couch | Pose::Stand | Pose::Play(_), _) => (0.0, 0.0),
     };
     let arms = |r: &mut Raster| {
@@ -235,8 +254,13 @@ fn body(r: &mut Raster, figure: &Figure) {
     };
     if side {
         // Only the near arm shows from the side.
-        r.cuboid((x - 0.14, x + 0.14), (-0.1, 0.1), (chest, neck), look.shirt);
-        let ax = x - 0.04 * toward;
+        r.cuboid(
+            (x - 0.14, x + 0.14),
+            (-0.1, 0.1),
+            (chest, neck),
+            colours.shirt,
+        );
+        let ax = x - 0.04 * toward + swing * toward;
         let zs = (neck - 0.3, neck - 0.04);
         r.cuboid((ax - 0.04, ax + 0.04), (0.1, 0.14), zs, sleeve);
     } else {
@@ -244,7 +268,7 @@ fn body(r: &mut Raster, figure: &Figure) {
         if facing == Facing::Down {
             arms(r);
         }
-        r.cuboid((-0.18, 0.18), (-0.1, 0.1), (chest, neck), look.shirt);
+        r.cuboid((-0.18, 0.18), (-0.1, 0.1), (chest, neck), colours.shirt);
         if facing == Facing::Up {
             arms(r);
         }
@@ -264,14 +288,14 @@ fn body(r: &mut Raster, figure: &Figure) {
             let width = (r.projection.scale.px() / 2.0).max(1.0) as i64;
             r.line(from, to, width, CUE);
         }
-        Pose::Desk | Pose::Couch | Pose::Stand => {}
+        Pose::Desk | Pose::Couch | Pose::Stand | Pose::Walk => {}
     }
 
     let (h0, h1) = (neck, neck + 0.3);
-    r.cuboid((x - 0.15, x + 0.15), (-0.13, 0.13), (h0, h1), look.skin);
+    r.cuboid((x - 0.15, x + 0.15), (-0.13, 0.13), (h0, h1), colours.skin);
     let face = 0.13;
     let e = (r.projection.scale.px() * 0.6).max(1.0) as i64;
-    let closed = frame % 4 == 3;
+    let closed = !walking && frame == 3;
     let mut eye = |ex: f32| {
         let (px, py) = r.projection.project((ex, face, h0 + 0.17));
         let (px, py) = (px as i64 - e / 2, py as i64);
@@ -285,7 +309,7 @@ fn body(r: &mut Raster, figure: &Figure) {
         Facing::Left | Facing::Right => eye(x + 0.08 * toward),
         Facing::Up => {}
     }
-    if look.robot {
+    if colours.robot {
         r.cuboid((x - 0.02, x + 0.02), (-0.02, 0.02), (h1, h1 + 0.14), METAL);
         let tip = (h1 + 0.14, h1 + 0.2);
         r.cuboid((x - 0.04, x + 0.04), (-0.04, 0.04), tip, ANTENNA_TIP);
@@ -295,14 +319,14 @@ fn body(r: &mut Raster, figure: &Figure) {
         return;
     }
     let hair = (h1 - 0.07, h1 + 0.05);
-    r.cuboid((x - 0.16, x + 0.16), (-0.15, 0.14), hair, look.hair);
+    r.cuboid((x - 0.16, x + 0.16), (-0.15, 0.14), hair, colours.hair);
     let back = match facing {
         Facing::Down => return,
         Facing::Up => ((x - 0.16, x + 0.16), h0 + 0.02),
         Facing::Left => ((x, x + 0.16), h0 + 0.05),
         Facing::Right => ((x - 0.16, x), h0 + 0.05),
     };
-    r.on_front(face + 0.01, back.0, (back.1, h1 - 0.07), look.hair);
+    r.on_front(face + 0.01, back.0, (back.1, h1 - 0.07), colours.hair);
 }
 
 #[cfg(test)]
@@ -311,9 +335,9 @@ mod tests {
 
     #[test]
     fn robots_have_robot_skin_and_hair() {
-        let robot = Look::of(7, true);
+        let robot = Colours::of(7, true);
 
         assert_eq!((robot.hair, robot.skin), (ROBOT_HAIR, ROBOT_SKIN));
-        assert_eq!(Look::of(0x0102_0304, false).hair, HAIR[3]);
+        assert_eq!(Colours::of(0x0102_0304, false).hair, HAIR[3]);
     }
 }

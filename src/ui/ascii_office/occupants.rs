@@ -7,7 +7,7 @@ use ratatui::style::{Modifier, Style};
 
 use crate::domain::room::Room;
 use crate::text;
-use crate::ui::ascii_office::sprites::{self, Pose};
+use crate::ui::ascii_office::sprites::{self, Animation};
 use crate::ui::input::Hits;
 use crate::ui::rows::Row;
 use crate::ui::state::{Target, Ui};
@@ -53,11 +53,11 @@ impl Occupants<'_> {
         for (i, row) in self.inside.iter().enumerate() {
             let x = area.x + ((i % per_row) * card_w) as u16;
             let y = area.y + (i / per_row) as u16 * CARD_ROWS;
-            let Some(pose) = Pose::of(&row.presence) else {
+            let Some(animation) = Animation::of(&row.presence) else {
                 continue;
             };
-            let style = ui.palette.style(tone(pose, self.room));
-            for (line, y) in pose.frame(self.beat + i).iter().zip(y..) {
+            let style = ui.palette.style(tone(animation, self.room));
+            for (line, y) in animation.frame(self.beat + i).iter().zip(y..) {
                 buf.set_string(x, y, line, style);
             }
             let label = text::fit(&row.agent.label, card_w - 1);
@@ -76,11 +76,16 @@ impl Occupants<'_> {
             false => self.inside.len(),
         };
         for ((i, row), y) in self.inside[..shown].iter().enumerate().zip(area.y..) {
-            let Some(pose) = Pose::of(&row.presence) else {
+            let Some(animation) = Animation::of(&row.presence) else {
                 continue;
             };
-            let face = text::fit(&pose.face(self.beat + i), width);
-            buf.set_string(area.x, y, &face, ui.palette.style(tone(pose, self.room)));
+            let face = text::fit(&animation.face(self.beat + i), width);
+            buf.set_string(
+                area.x,
+                y,
+                &face,
+                ui.palette.style(tone(animation, self.room)),
+            );
             let label = text::fit(&row.agent.label, width.saturating_sub(FACE_W));
             let label_x = area.x + FACE_W as u16;
             buf.set_string(label_x, y, &label, label_style(row, ui));
@@ -112,12 +117,14 @@ fn cards_per_row(count: usize, area: Rect) -> Option<usize> {
 }
 
 /// Working sprites take their room's colour, and idle ones are dimmed.
-fn tone(pose: Pose, room: Room) -> Tone {
-    match pose {
-        Pose::Reading | Pose::Sketching | Pose::Typing | Pose::Testing | Pose::Reviewing => {
-            Tone::Room(room)
-        }
-        Pose::Snoozing | Pose::Sipping => Tone::Secondary,
+fn tone(animation: Animation, room: Room) -> Tone {
+    match animation {
+        Animation::Reading
+        | Animation::Sketching
+        | Animation::Typing
+        | Animation::Testing
+        | Animation::Reviewing => Tone::Room(room),
+        Animation::Snoozing | Animation::Sipping => Tone::Secondary,
     }
 }
 

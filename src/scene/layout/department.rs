@@ -39,8 +39,9 @@ impl Layout {
             };
             let foot = Tiles::new((x, x + DESK_W), (y, y + DESK_D));
             let desk = Piece::new(Furniture::Desk(facing), (x, y), foot);
+            let piece = Some(self.pieces.len());
             self.pieces.extend([chair, desk]);
-            (sx, sy, facing)
+            (sx, sy, facing, piece)
         });
         self.pair(Fixture::DeskPair, seats);
     }
