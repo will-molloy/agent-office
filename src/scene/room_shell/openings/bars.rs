@@ -12,8 +12,14 @@ const BARS: u32 = 7;
 /// Each bar is an art pixel wide with a darker pixel beside it, so the glass
 /// shows between them, and a crossbar holds them across the middle.
 pub fn draw(r: &mut Raster, x: f32) {
-    let iron = r.palette.shell.iron;
     windows::draw(r, x);
+    in_front(r, x);
+}
+
+/// Draws the bars and the crossbar of the window whose left edge is `x` tiles
+/// along the wall, over whatever shows through the glass.
+pub fn in_front(r: &mut Raster, x: f32) {
+    let iron = r.palette.shell.iron;
     let (z0, z1) = (1.26, 1.94);
     for k in 0..BARS {
         let left = x + (k as f32 + 0.5) * 1.6 / BARS as f32 - PX_X;

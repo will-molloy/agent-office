@@ -1,6 +1,16 @@
 //! A window: glass in a frame with a mullion and a glint.
 
 use crate::scene::raster::{Raster, light};
+use crate::scene::room_shell::openings::Face;
+
+/// The two panes of the glass of the window whose left edge is `x` tiles
+/// along the wall, either side of the mullion.
+pub fn panes(x: f32) -> [Face; 2] {
+    [
+        ((x, x + 0.77), (1.26, 1.94)),
+        ((x + 0.83, x + 1.6), (1.26, 1.94)),
+    ]
+}
 
 /// Draws the window whose left edge is `x` tiles along the wall.
 pub fn draw(r: &mut Raster, x: f32) {

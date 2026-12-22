@@ -6,6 +6,7 @@
 use crate::scene::glow::{Glow, flame};
 use crate::scene::raster::{P3, Raster, Rgb, dark, light};
 use crate::scene::room_shell::grain::{PX_X, PX_Z};
+use crate::scene::room_shell::openings::Face;
 
 /// Where the opening's middle is across the slot, in tiles.
 const MIDDLE: f32 = 0.8;
@@ -36,6 +37,19 @@ pub fn draw(r: &mut Raster, x: f32, colour: Rgb) {
     banner(r, c, colour);
     sconce(r, c + TORCH_LEFT);
     sconce(r, c + TORCH_RIGHT);
+}
+
+/// The two lines of the banner's cloth of the opening whose left edge is `x`
+/// tiles along the wall, one over the other, inside its edges and hem.
+pub fn lines(x: f32) -> [Face; 2] {
+    let c = middle(x);
+    let (left, _, top) = point(c - HALF + 1, ROD - 1);
+    let (right, _, between) = point(c + HALF - 1, TAILS + 9);
+    let (_, _, bottom) = point(0, TAILS + 4);
+    [
+        ((left, right), (between, top)),
+        ((left, right), (bottom, between)),
+    ]
 }
 
 /// The flames of the opening whose left edge is `x` tiles along the wall.
@@ -116,5 +130,17 @@ mod tests {
         let c = middle(2.0) as f32;
         assert_eq!(at(left), (c - 13.0, 0.0, 16.0));
         assert_eq!(at(right), (c + 12.0, 0.0, 16.0));
+    }
+
+    #[test]
+    fn a_banner_has_two_lines_of_ten_by_five_and_six_pixels_inside_its_edges() {
+        let c = middle(2.0) as f32;
+        let [upper, lower] = lines(2.0);
+
+        let px = |((x0, x1), (z0, z1)): Face| {
+            [x0 / PX_X - c, x1 / PX_X - c, z0 / PX_Z, z1 / PX_Z].map(f32::round)
+        };
+        assert_eq!(px(upper), [-5.0, 5.0, 16.0, 22.0]);
+        assert_eq!(px(lower), [-5.0, 5.0, 11.0, 16.0]);
     }
 }
