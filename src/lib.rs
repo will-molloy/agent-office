@@ -53,6 +53,7 @@ pub mod ui {
 }
 
 pub mod aidlc;
+pub mod graphics;
 pub mod open_url;
 pub mod run;
 pub mod shell;
