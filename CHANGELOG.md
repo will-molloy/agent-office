@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 (2026-12-22)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### ✨ Features
+* feat: flag agents that need attention by @will-molloy in https://github.com/will-molloy/agent-office/pull/11
+* feat: track pull requests, tokens and tickets, and open links by @will-molloy in https://github.com/will-molloy/agent-office/pull/12
+### 👷 CI
+* ci: list only PRs in the changelog by @will-molloy in https://github.com/will-molloy/agent-office/pull/40
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.1.0...v0.2.0
+
 ## 0.1.0 (2026-12-22)
 
 
