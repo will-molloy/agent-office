@@ -2,8 +2,11 @@
 //! one labelled contact sheet, through the scene's own drawing code.
 //!
 //! ```sh
-//! cargo run --release --example render_rooms -- <out dir>
+//! cargo run --release --example render_rooms -- <out dir> [--theme <name>|all]
 //! ```
+//!
+//! One theme, `classic` unless named, writes into the out dir. `all` writes
+//! a folder for each theme.
 //!
 //! The agents, the clock and the views are fixed, so a run's output is
 //! byte-identical to the last run's unless drawing changed.
@@ -11,10 +14,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clap::{Parser, ValueEnum};
+
 use agent_office::domain::room::Room;
 use agent_office::scene::anchor::Anchor;
 use agent_office::scene::floor::{Floor, Wanted};
 use agent_office::scene::render;
+use agent_office::scene::theme::Theme;
 use agent_office::scene::view::View;
 use agent_office::scene::zoom::Zoom;
 use image::imageops::{self, FilterType};
@@ -60,8 +66,8 @@ fn scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// `scenario`'s picture of `room`.
-fn render_room(room: Room, scenario: &Scenario) -> RgbaImage {
+/// `scenario`'s picture of `room` in `theme`.
+fn render_room(room: Room, scenario: &Scenario, theme: Theme) -> RgbaImage {
     let ids: Vec<PathBuf> = (0..scenario.agents)
         .map(|i| PathBuf::from(format!("/render/{i:03}.jsonl")))
         .collect();
@@ -77,7 +83,7 @@ fn render_room(room: Room, scenario: &Scenario) -> RgbaImage {
             selected: i == 0,
         })
         .collect();
-    let mut floor = Floor::default();
+    let mut floor = Floor::new(theme);
     let sizes = [scenario.size; Room::ALL.len()];
     let frames = floor
         .frame(&wanted, sizes, scenario.view, 0, Duration::ZERO)
@@ -189,33 +195,67 @@ fn slug(name: &str) -> String {
     name.to_lowercase().replace(' ', "-")
 }
 
-fn main() {
-    let Some(out) = std::env::args().nth(1).map(PathBuf::from) else {
-        eprintln!("usage: render_rooms <out dir>");
-        std::process::exit(2);
-    };
-    std::fs::create_dir_all(&out).expect("create the out dir");
-    let scenarios = scenarios();
-    let mut pictures = Vec::new();
-    for room in Room::ALL {
-        let mut row = Vec::new();
-        for scenario in &scenarios {
-            let image = render_room(room, scenario);
-            let name = format!("{}-{}.png", slug(room.title()), slug(scenario.name));
-            save(&image, &out.join(name));
-            row.push(image);
+/// Which themes to render.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    One(Theme),
+    All,
+}
+
+impl std::str::FromStr for Choice {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Choice, String> {
+        match name {
+            "all" => Ok(Choice::All),
+            _ => Theme::from_str(name, true).map(Choice::One),
         }
-        pictures.push(row);
     }
-    save(
-        &contact_sheet(&scenarios, &pictures),
-        &out.join("contact-sheet.png"),
-    );
-    println!(
-        "wrote {} pictures to {}",
-        Room::ALL.len() * scenarios.len() + 1,
-        out.display()
-    );
+}
+
+#[derive(Parser)]
+struct Args {
+    /// Where to write the pictures
+    out: PathBuf,
+
+    /// A theme name, or `all`
+    #[arg(long, default_value = "classic")]
+    theme: Choice,
+}
+
+fn main() {
+    let args = Args::parse();
+    let scenarios = scenarios();
+    let runs: Vec<(Theme, PathBuf)> = match args.theme {
+        Choice::One(theme) => vec![(theme, args.out)],
+        Choice::All => Theme::ALL
+            .into_iter()
+            .map(|theme| (theme, args.out.join(theme.name())))
+            .collect(),
+    };
+    for (theme, out) in runs {
+        std::fs::create_dir_all(&out).expect("create the out dir");
+        let mut pictures = Vec::new();
+        for room in Room::ALL {
+            let mut row = Vec::new();
+            for scenario in &scenarios {
+                let image = render_room(room, scenario, theme);
+                let name = format!("{}-{}.png", slug(room.title()), slug(scenario.name));
+                save(&image, &out.join(name));
+                row.push(image);
+            }
+            pictures.push(row);
+        }
+        save(
+            &contact_sheet(&scenarios, &pictures),
+            &out.join("contact-sheet.png"),
+        );
+        println!(
+            "wrote {} pictures to {}",
+            Room::ALL.len() * scenarios.len() + 1,
+            out.display()
+        );
+    }
 }
 
 fn save(image: &RgbaImage, path: &Path) {
