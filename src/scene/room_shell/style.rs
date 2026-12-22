@@ -1,0 +1,39 @@
+//! How a theme builds a room's shell: what its floor, back wall and openings
+//! are made of. The colours come from the palette.
+
+/// Everything about a shell that colours alone don't say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Style {
+    pub floor: FloorPattern,
+    pub wall: WallFinish,
+    pub openings: Openings,
+
+    /// Whether each desk pair stands on a rug.
+    pub rugs: bool,
+}
+
+/// How a floor's tiles are laid, in floor coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloorPattern {
+    /// Tiles in two alternating tones.
+    Checker,
+
+    /// Carpet tiles in two tones, with a woven grain when the picture is big enough to show it.
+    Weave,
+}
+
+/// How the back wall is finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallFinish {
+    /// One flat colour above a dark base.
+    Plain,
+
+    /// Striped wallpaper over panelling, with a rail and skirting.
+    Panelled,
+}
+
+/// What the back wall's openings hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Openings {
+    Windows,
+}

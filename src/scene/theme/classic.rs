@@ -1,7 +1,7 @@
 //! The classic office: cool blue-grey walls, a checkered floor in each room's
 //! accent, and warm wood furniture.
 
-use crate::scene::palette::{Accents, Palette};
+use crate::scene::palette::{Accents, Palette, Shell};
 
 pub const PALETTE: Palette = Palette {
     outside: (22, 20, 32),
@@ -15,6 +15,18 @@ pub const PALETTE: Palette = Palette {
         idle: (220, 140, 90),
     },
     wall: (176, 180, 200),
+    shell: Shell {
+        tint: 3,
+        floor_alt: (150, 132, 112),
+        seam: (120, 106, 90),
+        dado: (176, 180, 200),
+        trim: (123, 126, 140),
+        wall_alt: (176, 180, 200),
+        rug: (176, 180, 200),
+        rug_edge: (123, 126, 140),
+        iron: (70, 74, 96),
+        fire: [(230, 120, 60), (250, 190, 80), (255, 240, 170)],
+    },
     mat: (150, 60, 56),
     frame: (70, 74, 96),
     glass: (126, 176, 222),

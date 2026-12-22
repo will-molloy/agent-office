@@ -280,6 +280,7 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
     use crate::scene::layout::Layout;
+    use crate::scene::theme::Theme;
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -330,6 +331,37 @@ mod tests {
         graphics.draw(&mut buf, area, room, &frame(&layouts[0]));
         assert_eq!(kept(&graphics), 1);
         graphics.draw(&mut buf, area, room, &frame(&layouts[1]));
+        assert_eq!(kept(&graphics), 2);
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_themes() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts = Theme::ALL.map(|theme| Layout::new(fit.themed(theme)));
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Iterm2);
+        let mut graphics = Graphics::new(picker).expect("iterm2");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+        let kept = |graphics: &Graphics| match &graphics.encoder {
+            Encoder::Composed(rooms, _) => rooms[room.index()].kept.len(),
+            Encoder::Kitty(_) => unreachable!(),
+        };
+
+        for layout in &layouts {
+            graphics.draw(&mut buf, area, room, &frame(layout));
+        }
+
         assert_eq!(kept(&graphics), 2);
     }
 }

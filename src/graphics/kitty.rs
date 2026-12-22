@@ -371,6 +371,7 @@ mod tests {
     use crate::scene::camera::Camera;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
+    use crate::scene::theme::Theme;
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -426,6 +427,48 @@ mod tests {
         assert_eq!(same, "");
         assert_eq!(sent(&moved), (0, 1));
         assert_eq!(sent(&again), sent(&first));
+    }
+
+    #[test]
+    fn a_new_theme_sends_the_floor_and_every_sprite_again() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts = Theme::ALL.map(|theme| Layout::new(fit.themed(theme)));
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Desk,
+            facing: Facing::Down,
+            frame: 0,
+            selected: true,
+            drink: None,
+            act: None,
+        };
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                look,
+                x: 400,
+                y: 150,
+                pool: None,
+            }],
+            tables: Vec::new(),
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+        let mut sent = |layout| {
+            kitty.draw(&mut out, area, room, &frame(layout));
+            text(&mut out).matches("a=t,").count()
+        };
+
+        let classic = sent(&layouts[0]);
+        let carpet = sent(&layouts[1]);
+
+        assert_eq!(carpet, classic);
     }
 
     #[test]

@@ -1,11 +1,13 @@
 //! The office's themes: the looks a person can pick for every room.
 //!
 //! A theme is a closed set. Each variant says which `Palette` the scene is
-//! drawn in, so drawing never branches on a name.
+//! drawn in and how its shell is built, so drawing never branches on a name.
 
-mod classic;
+mod carpet;
+pub(super) mod classic;
 
 use crate::scene::palette::Palette;
+use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
 
 /// A look for the whole office.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -13,16 +15,38 @@ pub enum Theme {
     /// Blue-grey walls over a checkered floor in each room's accent.
     #[default]
     Classic,
+
+    /// A warm woven carpet, panelled walls and a rug under each desk pair.
+    Carpet,
 }
 
 impl Theme {
     /// Every theme, in the order they are listed.
-    pub const ALL: [Theme; 1] = [Theme::Classic];
+    pub const ALL: [Theme; 2] = [Theme::Classic, Theme::Carpet];
 
     /// The colours the scene is drawn in.
     pub fn palette(self) -> &'static Palette {
         match self {
             Theme::Classic => &classic::PALETTE,
+            Theme::Carpet => &carpet::PALETTE,
+        }
+    }
+
+    /// How the room's shell is built.
+    pub fn style(self) -> Style {
+        match self {
+            Theme::Classic => Style {
+                floor: FloorPattern::Checker,
+                wall: WallFinish::Plain,
+                openings: Openings::Windows,
+                rugs: false,
+            },
+            Theme::Carpet => Style {
+                floor: FloorPattern::Weave,
+                wall: WallFinish::Panelled,
+                openings: Openings::Windows,
+                rugs: true,
+            },
         }
     }
 
@@ -30,6 +54,7 @@ impl Theme {
     pub fn name(self) -> &'static str {
         match self {
             Theme::Classic => "classic",
+            Theme::Carpet => "carpet",
         }
     }
 }
@@ -39,6 +64,7 @@ mod tests {
     use clap::ValueEnum;
 
     use super::*;
+    use crate::scene::raster::dark;
 
     #[test]
     fn every_theme_parses_from_its_name() {
@@ -50,5 +76,13 @@ mod tests {
     #[test]
     fn all_lists_every_variant_once() {
         assert_eq!(Theme::ALL.as_slice(), Theme::value_variants());
+    }
+
+    #[test]
+    fn classic_desks_are_its_wood_with_darker_legs() {
+        let p = Theme::Classic.palette();
+
+        assert_eq!(p.desk, p.wood);
+        assert_eq!(p.leg, dark(p.wood));
     }
 }

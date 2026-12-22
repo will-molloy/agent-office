@@ -18,6 +18,7 @@ pub struct Palette {
     /// What each room's floor leans towards.
     pub accents: Accents,
     pub wall: Rgb,
+    pub shell: Shell,
 
     /// The Idle room's rugs, blended with its accent.
     pub mat: Rgb,
@@ -60,6 +61,36 @@ pub struct Palette {
 
     /// The selection ring and arrow.
     pub highlight: Rgb,
+}
+
+/// The colours a room's floor, back wall and openings are built from, beyond
+/// the floor's and wall's base colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shell {
+    /// How many tenths the floor leans towards its room's accent.
+    pub tint: u16,
+
+    /// The floor's second tone, beside the base one.
+    pub floor_alt: Rgb,
+
+    /// The gaps between planks and flagstones, and a carpet's darker threads.
+    pub seam: Rgb,
+
+    /// The wall's lower panelling or paint, its rails and skirting, and its
+    /// stripes or mortar.
+    pub dado: Rgb,
+    pub trim: Rgb,
+    pub wall_alt: Rgb,
+
+    /// A rug under a desk pair, blended with its room's accent, and its border.
+    pub rug: Rgb,
+    pub rug_edge: Rgb,
+
+    /// Wrought metal: a torch's sconce and a window's bars.
+    pub iron: Rgb,
+
+    /// A flame from its outer edge to its hot core.
+    pub fire: [Rgb; 3],
 }
 
 /// A colour for each room.
