@@ -40,14 +40,16 @@ pub mod scene {
 }
 
 pub mod ui {
+    pub mod ascii_office;
     pub mod column;
     pub mod frame;
     pub mod input;
+    pub mod office;
     pub mod panes;
+    pub mod pixel_office;
     pub mod rows;
     pub mod state;
     pub mod table;
-    pub mod text_office;
     pub mod theme;
     pub mod update;
 }

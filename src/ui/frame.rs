@@ -2,21 +2,26 @@
 //! drawing never clips, and records where clickable things landed.
 //!
 //! The frame's border carries the app title, the header counts and the key
-//! hints. Inside, the office takes the top half as six room boxes that show
-//! their agents as sprites, and the table takes the rest. A pane can sit on top.
+//! hints. Inside, the office takes the top half, and the table takes the
+//! rest. The office is six pictures, or six room boxes that show their agents
+//! as sprites when there are no pictures to draw. A pane can sit on top, and
+//! since pictures sit above text, the office shows as boxes under it.
+
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Widget};
+use ratatui::widgets::{Block, Clear, Widget};
 
 use crate::domain::presence::Group;
 use crate::text;
+use crate::ui::ascii_office::{self, sprites};
 use crate::ui::input::Hits;
+use crate::ui::pixel_office::{self, Pictures};
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
-use crate::ui::text_office::{self, sprites};
 use crate::ui::theme::{Palette, Tone};
 use crate::ui::{panes, table};
 
@@ -32,8 +37,16 @@ const MIN_OFFICE_H: u16 = 20;
 /// One line of text in pieces, each with its tone.
 pub type Spans = Vec<(String, Tone)>;
 
-/// Draws `rows`, in table order, as `ui` sees them at `now`, filling `buf`.
-pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits {
+/// Draws `rows`, in table order, as `ui` sees them at `now`, filling `buf`,
+/// with the office as `pictures` at `clock` when the terminal draws them.
+pub fn draw(
+    rows: &[Row],
+    ui: &Ui,
+    now: DateTime<Utc>,
+    mut pictures: Option<&mut Pictures>,
+    clock: Duration,
+    buf: &mut Buffer,
+) -> Hits {
     let mut hits = Hits::default();
     let area = buf.area;
     if area.height < 2 {
@@ -41,6 +54,9 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
     }
     let border = usize::from(area.width.saturating_sub(2));
     Block::bordered().render(area, buf);
+    if let Some(pictures) = pictures.as_deref_mut() {
+        pictures.begin_frame(area);
+    }
     let counts = counts(rows);
     let counts = if text::width(APP_TITLE) + 1 + width(&counts) <= border {
         let bold = Style::new().add_modifier(Modifier::BOLD);
@@ -67,15 +83,32 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;
     let top = match office {
-        true => text_office::height(inner.height / 2),
+        true => ascii_office::height(inner.height / 2),
         false => 1,
     };
     let [top_area, table_area] =
         Layout::vertical([Constraint::Length(top), Constraint::Fill(1)]).areas(inner);
-    if office {
+    let protocol = pictures.as_ref().map(|p| p.protocol());
+    let drawn = match pictures {
+        Some(pictures) if office && ui.pane.is_none() => {
+            let mut floor = Hits::default();
+            let drawn = pixel_office::draw(rows, ui, pictures, clock, top_area, buf, &mut floor);
+            match drawn {
+                true => hits.targets.extend(floor.targets),
+                false => Clear.render(top_area, buf),
+            }
+            drawn
+        }
+        Some(pictures) => {
+            pictures.hide();
+            false
+        }
+        None => false,
+    };
+    if office && !drawn {
         let beat = sprites::beat(now);
-        text_office::draw(rows, ui, beat, top_area, buf, &mut hits);
-    } else {
+        ascii_office::draw(rows, ui, beat, top_area, buf, &mut hits);
+    } else if !office {
         let note = text::fit(TOO_SMALL, usize::from(top_area.width));
         let x = top_area.x + (top_area.width - text::width(&note) as u16) / 2;
         let style = ui.palette.style(Tone::Secondary);
@@ -83,7 +116,7 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
     }
     table::draw(rows, ui, table_area, buf, &mut hits);
     if let Some(pane) = ui.pane {
-        panes::draw(pane, rows, ui, buf);
+        panes::draw(pane, rows, ui, protocol, buf);
     }
     hits
 }

@@ -7,10 +7,10 @@ use ratatui::style::{Modifier, Style};
 
 use crate::domain::room::Room;
 use crate::text;
+use crate::ui::ascii_office::sprites::{self, Pose};
 use crate::ui::input::Hits;
 use crate::ui::rows::Row;
 use crate::ui::state::{Target, Ui};
-use crate::ui::text_office::sprites::{self, Pose};
 use crate::ui::theme::Tone;
 
 /// Lines of a card, which is a sprite with the agent's name under it.

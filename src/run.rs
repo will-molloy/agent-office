@@ -24,6 +24,7 @@ use crate::source::watch::Watch;
 use crate::text;
 use crate::ui::frame;
 use crate::ui::input::{Hits, message};
+use crate::ui::pixel_office::{NO_PICTURES, Pictures};
 use crate::ui::rows::Row;
 use crate::ui::state::{Effect, Hint, Ui};
 use crate::ui::update::update;
@@ -42,13 +43,34 @@ pub struct Config {
     /// Ring the terminal bell when an agent starts needing the person.
     pub bell: bool,
 
+    /// How to draw the office.
+    pub art: Art,
+
+    /// A fixed time to place agents at, instead of the clock.
+    pub now: Option<DateTime<Utc>>,
+
     /// The UI to start with, which carries the thresholds and palette.
     pub ui: Ui,
 }
 
+/// How to draw the office.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Art {
+    /// Pixel art when the terminal draws pictures, else ASCII art.
+    #[default]
+    Auto,
+
+    /// Pixel art, or an error when the terminal can't draw pictures.
+    Pixel,
+
+    /// ASCII art, whatever the terminal.
+    Ascii,
+}
+
 /// One frame `width` by `height` as text, with transcripts found at the real
-/// time and agents placed at `now`.
-pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>) -> String {
+/// time and agents placed at `config.now` or the current time.
+pub fn snapshot(config: &Config, (width, height): (u16, u16)) -> String {
+    let now = config.now.unwrap_or_else(Utc::now);
     let mut watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     watch.rescan(SystemTime::now(), Scan::Full);
     let agents = watch.agents();
@@ -56,7 +78,7 @@ pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>
     let rows = ui.rows(&agents, now);
     ui.reconcile(&rows);
     let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
-    frame::draw(&rows, &ui, now, &mut buf);
+    frame::draw(&rows, &ui, now, None, Duration::ZERO, &mut buf);
     frame_text(&buf)
 }
 
@@ -100,14 +122,21 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     let watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     let rescan = thread::spawn(watch, move |a| agents.send(Wake::Agents(a)).is_ok());
     ratatui::run(|terminal| {
+        // The terminal answers on stdin, so ask before any key is read.
+        let pictures = match config.art {
+            Art::Auto => Pictures::detect(),
+            Art::Pixel => Some(Pictures::detect().ok_or_else(|| io::Error::other(NO_PICTURES))?),
+            Art::Ascii => None,
+        };
         let _mouse = config.mouse.then(MouseCapture::start).flatten();
         read_input(wake);
-        run(terminal, config, &rescan, &woken)
+        run(terminal, config, &rescan, &woken, pictures)
     })
 }
 
 /// Draws when something changed, and every `REDRAW_EVERY` while there are
-/// agents, so ages stay current. Otherwise it sleeps until woken. With
+/// agents, so ages stay current, and at the pictures' frame interval while
+/// they animate, plus one frame after. Otherwise it sleeps until woken. With
 /// `--bell`, a drawn frame rings once when it shows attention the last drawn
 /// frame didn't, so the first frame rings for attention already there.
 fn run(
@@ -115,23 +144,38 @@ fn run(
     config: &Config,
     rescan: &Rescan,
     woken: &Receiver<Wake>,
+    mut pictures: Option<Pictures>,
 ) -> io::Result<()> {
     let mut agents: Arc<[Agent]> = Arc::new([]);
     let mut ui = config.ui.clone();
     let mut hits = Hits::default();
     let mut dirty = true;
-    let mut last_tick = Instant::now();
+    let start = Instant::now();
+    let (mut last_tick, mut last_frame, mut clock) = (start, start, Duration::ZERO);
+    let mut animating = false;
     let mut shown_attention = HashSet::new();
     loop {
         if last_tick.elapsed() >= REDRAW_EVERY {
             last_tick = Instant::now();
             dirty |= !agents.is_empty();
         }
-        let now = Utc::now();
+        let next = pictures.as_mut().and_then(|p| {
+            dirty |= p.poll_font();
+            p.frame_interval(!agents.is_empty(), clock)
+        });
+        dirty |= animating || next.is_some_and(|n| last_frame.elapsed() >= n);
+        let now = config.now.unwrap_or_else(Utc::now);
         let rows = ui.rows(&agents, now);
         ui.reconcile(&rows);
         if dirty {
-            terminal.draw(|f| hits = frame::draw(&rows, &ui, now, f.buffer_mut()))?;
+            (clock, last_frame, animating) = (start.elapsed(), Instant::now(), next.is_some());
+            terminal.draw(|f| {
+                let pictures = pictures.as_mut();
+                hits = frame::draw(&rows, &ui, now, pictures, clock, f.buffer_mut());
+            })?;
+            if let Some(pictures) = pictures.as_mut() {
+                pictures.flush(terminal.backend_mut())?;
+            }
             dirty = false;
             if config.bell {
                 let attention_of =
@@ -145,7 +189,9 @@ fn run(
                 shown_attention = attention;
             }
         }
-        let event = match woken.recv_timeout(REDRAW_EVERY.saturating_sub(last_tick.elapsed())) {
+        let tick = REDRAW_EVERY.saturating_sub(last_tick.elapsed());
+        let due = next.map_or(tick, |n| n.saturating_sub(last_frame.elapsed()));
+        let event = match woken.recv_timeout(tick.min(due)) {
             Ok(Wake::Input(event)) => event?,
             Ok(Wake::Agents(latest)) => {
                 agents = latest;
@@ -156,6 +202,7 @@ fn run(
             Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         if let Event::Resize(..) = event {
+            pictures.as_mut().map(Pictures::reset);
             dirty = true;
         } else if let Some(msg) = message(&event, &hits) {
             dirty = true;

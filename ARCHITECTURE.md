@@ -1,8 +1,5 @@
 # Architecture
 
-How the code fits together.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the rules for changing it.
-
 ```mermaid
 flowchart TB
     disk[("Transcripts<br>aidlc-state.md")] --> read
@@ -24,9 +21,11 @@ flowchart TB
     subgraph main["Main thread"]
         direction LR
         rows["Ui::rows<br>Presence::of(now)<br>Attention::of(now)"] --> draw["frame::draw"]
+        draw --> pictures["pixel_office<br>scene, graphics"]
     end
 
     draw --> terminal["Terminal"]
+    pictures -- "Kitty, iTerm2 or Sixel" --> terminal
     terminal -- "keys, clicks" --> input
     main -. "Rescan::request" .-> watch
 ```
@@ -116,6 +115,7 @@ Sticky attention keeps a transcript tracked past `--window` for up to `--keep-at
 - `Wake::Agents` brings the watch thread's latest agents.
 - `Wake::Stop` brings a stop signal.
 - The redraw timer fires every `REDRAW_EVERY` while there are agents, so ages and statuses stay current and the sprites step.
+- While the pictures animate, it also wakes at their frame interval, plus one frame after.
 
 Each pass draws the frame from scratch.
 
@@ -124,17 +124,10 @@ Each pass draws the frame from scratch.
   It groups the rows as need attention, working, idle, then home.
   It sorts the need attention group newest first, and the others by the chosen `Sort`.
 - `Ui::reconcile` repairs the selection after agents come and go.
-- `frame::draw` draws the border with the header counts and key hints, the text office when it fits, the table and any open pane.
+- `frame::draw` draws the border with the header counts and key hints, the office when it fits, the table and any open pane.
+  [Office art](#office-art) covers the office.
   It fits every text with `text::fit`, so nothing clips.
   It returns `Hits`, which records where each clickable agent landed and where the table is.
-- `text_office` draws the office as six room boxes.
-  Its `occupants` draws the agents in each box.
-  When every agent fits as a card, each gets its sprite with its name under it.
-  Otherwise each gets one line with its sprite's face and its name, and the last line says how many more there are when even those don't fit.
-- `text_office::sprites` holds the sprites as data.
-  `Pose::of` picks a pose from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
-  Each pose has a few frames of `ROWS` rows and `WIDTH` columns.
-  `sprites::beat` turns the time into the frame to show, so the sprites step on each redraw and a snapshot at `--now` is always the same.
 - With `--bell`, a drawn frame that shows attention the last drawn frame didn't rings the terminal bell once.
 
 Input goes back through the same state.
@@ -149,3 +142,30 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 
 `--snapshot` skips the threads.
 `run::snapshot` rescans once on the calling thread, places the agents at `--now` or the current time, and prints one frame as text.
+
+## Office art
+
+`frame::draw` picks the office to draw.
+
+- `pixel_office` draws it when the terminal draws pictures and no pane is open.
+  `Pictures::detect` asks the terminal for its protocol at startup, and `--art` can force pixel or ASCII art.
+- `ascii_office` draws it otherwise.
+- Both lay out their rooms with the grid and titles in `office`.
+
+### ASCII office
+
+- `ascii_office` draws the office as six room boxes.
+  Its `occupants` draws the agents in each box.
+  When every agent fits as a card, each gets its sprite with its name under it.
+  Otherwise each gets one line with its sprite's face and its name, and the last line says how many more there are when even those don't fit.
+- `ascii_office::sprites` holds the sprites as data.
+  `Pose::of` picks a pose from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
+  Each pose has a few frames of `ROWS` rows and `WIDTH` columns.
+  `sprites::beat` turns the time into the frame to show, so the sprites step on each redraw and a snapshot at `--now` is always the same.
+
+### Pixel office
+
+- `pixel_office` draws six room panels, and `graphics` sends their pictures after the frame.
+- `scene` turns the agents into each room's tier, camera and places, and `scene::render` draws the pictures from shaded boxes.
+- Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
+- With Kitty, the agents are separate placements that move, so an unchanged room sends no pixels.

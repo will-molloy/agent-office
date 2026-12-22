@@ -9,16 +9,12 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Widget};
 
 use crate::domain::room::Room;
-use crate::text;
 use crate::ui::input::Hits;
+use crate::ui::office::{ROOM_COLUMNS, ROOM_ROWS, room_title};
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
 use crate::ui::theme::Tone;
 use occupants::Occupants;
-
-/// Rooms per row of the office, and rows of rooms.
-const ROOM_COLUMNS: usize = 3;
-const ROOM_ROWS: u16 = Room::ALL.len().div_ceil(ROOM_COLUMNS) as u16;
 
 const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 
@@ -56,58 +52,20 @@ pub fn draw(rows: &[Row], ui: &Ui, beat: usize, area: Rect, buf: &mut Buffer, hi
             let accent = ui.palette.style(Tone::Room(room));
             let inner = block.inner(area);
             block.border_style(accent).render(area, buf);
-            let title = room_title(
-                room,
-                inside.len(),
-                usize::from(area.width.saturating_sub(2)),
-            );
+            let width = usize::from(area.width.saturating_sub(2));
+            let title = room_title(room, inside.len(), 0, width);
             buf.set_string(area.x + 1, area.y, title, accent.patch(BOLD));
             Occupants { inside, room, beat }.draw(ui, inner, buf, hits);
         }
     }
 }
 
-/// A room's border title, such as ` Dev · 3 working `, or ` Idle · 2 ` for the
-/// Idle room, whose name already says what its agents do. When space is short
-/// the unit goes first, then the dot, so the name and count stay whole until
-/// the room is too narrow even for `Dev 3`.
-fn room_title(room: Room, count: usize, width: usize) -> String {
-    let name = room.title();
-    let unit = match room {
-        Room::Idle => "",
-        Room::Department(_) => " working",
-    };
-    [
-        format!(" {name} · {count}{unit} "),
-        format!(" {name} · {count} "),
-        format!(" {name} {count} "),
-        format!("{name} {count}"),
-    ]
-    .into_iter()
-    .find(|title| text::width(title) <= width)
-    .unwrap_or_else(|| text::fit(&format!("{name} {count}"), width))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::room::Department;
 
     #[test]
     fn height_gives_every_room_the_same_inner_height() {
         assert_eq!([10, 11, 18, 19].map(height), [11, 11, 19, 19]);
-    }
-
-    #[test]
-    fn room_title_drops_the_unit_then_the_dot_then_cuts() {
-        let title = |width| room_title(Room::Department(Department::Dev), 40, width);
-        let titles = [20, 10, 8, 6, 4].map(title);
-
-        assert_eq!(
-            titles[..3],
-            [" Dev · 40 working ", " Dev · 40 ", " Dev 40 "]
-        );
-        assert_eq!(titles[3..], ["Dev 40", "Dev…"]);
-        assert_eq!(room_title(Room::Idle, 3, 40), " Idle · 3 ");
     }
 }
