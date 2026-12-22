@@ -2,6 +2,7 @@
 
 pub mod draw;
 pub mod motion;
+pub mod pairing;
 pub mod pose;
 pub mod retier;
 pub mod step;
@@ -11,6 +12,7 @@ pub mod whereabouts;
 use std::time::Duration;
 
 use crate::domain::room::Room;
+use crate::scene::avatar::pairing::Seated;
 use crate::scene::avatar::visit::solo;
 use crate::scene::avatar::whereabouts::{
     Entrance, Exit, Goal, Rooms, Seat, Seen, Spot, Visit, Whereabouts,
@@ -30,6 +32,9 @@ pub struct Avatar {
 
     /// The drink it holds.
     pub drink: Option<Drink>,
+
+    /// What it follows at the game table it plays at, once it has settled there.
+    pub seated: Option<Seated>,
 }
 
 fn walking(room: Room, walk: &Walk, now: Duration) -> Seen {
@@ -56,12 +61,12 @@ impl Avatar {
                 exit: None,
             },
         };
-        let drink = None;
         Avatar {
             key,
             room,
             whereabouts,
-            drink,
+            drink: None,
+            seated: None,
         }
     }
 
@@ -97,6 +102,18 @@ impl Avatar {
         solo(self.key, &shown.layout.places[seat.place], seat.since)
     }
 
+    /// Where it is drawn at its place in `shown` at `now`: at rest at the
+    /// spot it stands for, or where its game has it.
+    fn standing(&self, shown: &Shown, seat: Seat, now: Duration) -> Spot {
+        let place = &shown.layout.places[seat.place];
+        let first = place.partner.is_none_or(|p| seat.place < p);
+        let feet = self.seated.as_ref().and_then(|s| s.feet(place, first, now));
+        match feet {
+            Some(at) => (at, place.piece),
+            None => self.at_seat(shown, seat),
+        }
+    }
+
     /// Where it stands at a prop stop in `shown`.
     fn at_stop(&self, shown: &Shown, visit: Visit) -> Point {
         solo(self.key, &shown.layout.props[visit.stop], visit.since).0
@@ -111,7 +128,7 @@ impl Avatar {
         let shown = &rooms[self.room.index()];
         let at = match &self.whereabouts {
             Whereabouts::Appeared(Some(seat)) | Whereabouts::Placed { seat, .. } => {
-                self.at_seat(shown, *seat)
+                self.standing(shown, *seat, now)
             }
             Whereabouts::Visiting { visit, .. } => (self.at_stop(shown, *visit), None),
             Whereabouts::Grabbing { at, .. } => (*at, None),

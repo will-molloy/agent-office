@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use crate::domain::room::Room;
 use crate::scene::avatar::Avatar;
+use crate::scene::avatar::pairing;
 use crate::scene::avatar::visit::{key, rehash};
 use crate::scene::avatar::whereabouts::Rooms;
 use crate::scene::camera::Camera;
@@ -106,6 +107,7 @@ impl Floor {
         self.show(made_for, now);
         self.update(wanted, first, update.compact, now);
         let rooms = self.rooms.as_deref().expect("just shown");
+        pairing::track(&mut self.avatars, rooms, wanted, now);
         Some(room_frame::of(rooms, &self.avatars, wanted, beat, now))
     }
 

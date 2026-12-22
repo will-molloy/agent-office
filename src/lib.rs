@@ -32,6 +32,7 @@ pub mod scene {
     pub mod avatar;
     pub mod camera;
     pub mod chair;
+    pub mod course;
     pub mod desk;
     pub mod floor;
     pub mod game_table;
@@ -43,6 +44,7 @@ pub mod scene {
     pub mod render;
     pub mod room_frame;
     pub mod route;
+    pub mod settled;
     pub mod tiers;
     pub mod uses;
     pub mod walk;
