@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, NaiveDate, Utc};
 use image::RgbaImage;
 use ratatui::DefaultTerminal;
 use ratatui::buffer::Buffer;
@@ -19,7 +19,7 @@ use ratatui::layout::Rect;
 use crate::domain::agent::Agent;
 use crate::domain::attention::Reason;
 use crate::open_url;
-use crate::scene::holiday::Dressing;
+use crate::scene::holiday::Choice;
 use crate::scene::theme::Theme;
 use crate::source::discover::{Scan, Scope};
 use crate::source::thread::{self, Rescan};
@@ -52,8 +52,9 @@ pub struct Config {
     /// The look the pixel office is drawn in.
     pub office_theme: &'static Theme,
 
-    /// What the pixel office is dressed for, if anything.
-    pub holiday: Option<Dressing>,
+    /// What the pixel office is dressed for, which `Choice::Auto` follows the
+    /// local date for, even while the app stays open.
+    pub holiday: Choice,
 
     /// A fixed time to place agents at, instead of the clock.
     pub now: Option<DateTime<Utc>>,
@@ -88,9 +89,16 @@ pub fn snapshot(config: &Config, size: (u16, u16)) -> String {
 /// The pixel office of a frame `size` cells big, drawn as `snapshot` does at
 /// the cell size `SNAPSHOT_FONT`. `None` when the office doesn't fit.
 pub fn screenshot(config: &Config, size: (u16, u16)) -> Option<RgbaImage> {
-    let mut pictures = Pictures::capture(SNAPSHOT_FONT, config.office_theme, config.holiday);
+    let today = today(config.now.unwrap_or_else(Utc::now));
+    let (theme, holiday) = (config.office_theme, config.holiday);
+    let mut pictures = Pictures::capture(SNAPSHOT_FONT, theme, holiday, today);
     snapshot_buffer(config, size, Some(&mut pictures));
     pictures.captured()
+}
+
+/// The local date at `now`, which decides what `Choice::Auto` dresses for.
+fn today(now: DateTime<Utc>) -> NaiveDate {
+    now.with_timezone(&Local).date_naive()
 }
 
 /// The frame `snapshot` and `screenshot` draw.
@@ -152,10 +160,12 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     let rescan = thread::spawn(watch, move |a| agents.send(Wake::Agents(a)).is_ok());
     ratatui::run(|terminal| {
         // The terminal answers on stdin, so ask before any key is read.
+        let (theme, holiday) = (config.office_theme, config.holiday);
+        let today = today(config.now.unwrap_or_else(Utc::now));
         let pictures = match config.art {
-            Art::Auto => Pictures::detect(config.office_theme, config.holiday),
+            Art::Auto => Pictures::detect(theme, holiday, today),
             Art::Pixel => Some(
-                Pictures::detect(config.office_theme, config.holiday)
+                Pictures::detect(theme, holiday, today)
                     .ok_or_else(|| io::Error::other(NO_PICTURES))?,
             ),
             Art::Ascii => None,
@@ -190,6 +200,11 @@ fn run(
         if last_tick.elapsed() >= REDRAW_EVERY {
             last_tick = Instant::now();
             dirty |= !agents.is_empty();
+
+            // The loop wakes at least every `REDRAW_EVERY`, so an office
+            // with no agents changes its holiday within seconds of midnight.
+            let date = today(config.now.unwrap_or_else(Utc::now));
+            dirty |= pictures.as_mut().is_some_and(|p| p.follow(date));
         }
         let next = pictures.as_mut().and_then(|p| {
             dirty |= p.poll_font();

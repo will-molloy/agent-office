@@ -95,6 +95,14 @@ impl Floor {
         }
     }
 
+    /// Dresses the rooms for `holiday` from the next frame on. Returns whether
+    /// that changes what they are dressed for.
+    pub fn dress(&mut self, holiday: Option<Dressing>) -> bool {
+        let changed = self.holiday != holiday;
+        self.holiday = holiday;
+        changed
+    }
+
     /// Brings every room and agent up to `wanted` at `now`, with each room's
     /// picture `sizes` pixels, shown as `view`, and gives the frame. `None`
     /// when a panel is too small to show a desk pair. Agents at their places
@@ -152,8 +160,8 @@ impl Floor {
     /// Moves each room to the camera `made_for` gives. A new tier in the same
     /// panel crossfades, and its avatars follow its floor. A resized panel
     /// moves every place, so its agents appear at places again. A new `view`
-    /// only reframes the floor, so avatars stay where they are on it and a
-    /// crossfade under way carries on.
+    /// or holiday only redraws the floor, so avatars stay where they are on
+    /// it and a crossfade under way carries on.
     fn show(&mut self, made_for: [(usize, u32, u32); Room::ALL.len()], view: View, now: Duration) {
         let camera = |room: Room| {
             let (tier, w, h) = made_for[room.index()];
@@ -170,7 +178,8 @@ impl Floor {
                 let room = shown.layout.camera.room;
                 let (i, was) = (room.index(), shown.layout.camera);
                 fresh[i] = false;
-                if shown.made_for == made_for[i] && was.view == view {
+                if shown.made_for == made_for[i] && was.view == view && was.holiday == self.holiday
+                {
                     return shown;
                 }
                 let camera = camera(room);
@@ -316,6 +325,45 @@ mod tests {
         for frame in frames {
             assert_eq!(frame.layout.camera.holiday, Some(dressing));
         }
+    }
+
+    #[test]
+    fn dressing_the_floor_for_another_holiday_redraws_every_room_where_its_agents_are() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let dressing = Dressing {
+            holiday: &crate::scene::holiday::fixture::JANUARY,
+            date,
+        };
+        let id = PathBuf::from("/t/0.jsonl");
+        let wanted = [Wanted {
+            id: &id,
+            room: Room::Idle,
+            home: false,
+            working: false,
+            robot: false,
+            selected: false,
+        }];
+        let mut floor = Floor::default();
+        let shown = |floor: &mut Floor, holiday: Option<Dressing>| {
+            let changed = floor.dress(holiday);
+            let now = Duration::from_secs(20);
+            let frames = floor.frame(&wanted, [(600, 300); 6], View::FIT, 0, now);
+            let frames = frames.expect("fits");
+            let idle = &frames[Room::Idle.index()];
+            let at = idle.agents.iter().map(|a| (a.x, a.y)).collect::<Vec<_>>();
+            let all = frames
+                .iter()
+                .map(|f| f.layout.camera.holiday)
+                .collect::<Vec<_>>();
+            (changed, all, at)
+        };
+
+        let (_, _, at) = shown(&mut floor, None);
+        assert_eq!(shown(&mut floor, None), (false, vec![None; 6], at.clone()));
+        let dressed = shown(&mut floor, Some(dressing));
+        assert_eq!(dressed, (true, vec![Some(dressing); 6], at.clone()));
+        assert!(!shown(&mut floor, Some(dressing)).0);
+        assert_eq!(shown(&mut floor, None), (true, vec![None; 6], at));
     }
 
     #[test]

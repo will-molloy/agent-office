@@ -149,8 +149,8 @@ pub enum Choice {
     Named(&'static Holiday),
 }
 
-/// The value `Choice::Auto` has on the command line.
-const AUTO: &str = "auto";
+/// The value `Choice::Auto` has on the command line, which is also the default.
+pub const AUTO: &str = "auto";
 
 /// The value `Choice::None` has on the command line.
 const NONE: &str = "none";

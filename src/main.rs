@@ -2,13 +2,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use clap::Parser;
 
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
-use agent_office::scene::holiday::Choice as HolidayChoice;
+use agent_office::scene::holiday::{self, Choice as HolidayChoice};
 use agent_office::scene::theme::{self, Theme};
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
@@ -61,6 +61,10 @@ struct Args {
     #[arg(long, value_parser = theme::value_parser(), default_value = theme::DEFAULT.name)]
     office_theme: &'static Theme,
 
+    /// Holiday decorations in the pixel office; auto follows the local date, even while the office stays open, and none turns them off
+    #[arg(long, value_parser = holiday::value_parser(), default_value = holiday::AUTO)]
+    holiday: HolidayChoice,
+
     /// Office drawing; auto draws pixel art when the terminal supports Kitty, iTerm2 or Sixel graphics, else ASCII art
     #[arg(long, value_enum, default_value_t = Art::Auto)]
     art: Art,
@@ -92,11 +96,6 @@ fn main() -> ExitCode {
         eprintln!("agent-office: cannot find the home directory; pass --root");
         return ExitCode::FAILURE;
     };
-    let today = args
-        .now
-        .unwrap_or_else(Utc::now)
-        .with_timezone(&Local)
-        .date_naive();
     let config = Config {
         scope: Scope {
             root,
@@ -107,7 +106,7 @@ fn main() -> ExitCode {
         bell: args.bell,
         art: args.art,
         office_theme: args.office_theme,
-        holiday: HolidayChoice::Auto.resolve(today),
+        holiday: args.holiday,
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {
@@ -195,6 +194,18 @@ mod tests {
             error.to_string(),
             format!("agent-office {}\n", env!("CARGO_PKG_VERSION"))
         );
+    }
+
+    #[test]
+    fn the_holiday_follows_the_date_unless_the_person_picks_one_or_none() {
+        let holiday = |args: &[&str]| {
+            let args = ["agent-office"].into_iter().chain(args.iter().copied());
+            Args::try_parse_from(args).map(|args| args.holiday).ok()
+        };
+
+        assert_eq!(holiday(&[]), Some(HolidayChoice::Auto));
+        assert_eq!(holiday(&["--holiday", "none"]), Some(HolidayChoice::None));
+        assert_eq!(holiday(&["--holiday", "no-such-holiday"]), None);
     }
 
     #[test]

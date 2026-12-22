@@ -9,6 +9,7 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
+use chrono::NaiveDate;
 use image::RgbaImage;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
@@ -22,7 +23,7 @@ use crate::graphics::{Graphics, Protocol};
 use crate::scene::avatar::draw::bounds;
 use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
-use crate::scene::holiday::Dressing;
+use crate::scene::holiday::Choice;
 use crate::scene::theme::Theme;
 use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
@@ -49,24 +50,46 @@ const BEAT_FRAME: Duration = Duration::from_millis(500);
 pub struct Pictures {
     graphics: Graphics,
     floor: Floor,
+
+    /// What the person asked to dress the rooms for, which `follow` resolves
+    /// on each date.
+    holiday: Choice,
 }
 
 impl Pictures {
     /// Asks the terminal for a graphics protocol, before any key is read, and
-    /// draws the rooms in `theme`, dressed for `holiday`.
-    pub fn detect(theme: &'static Theme, holiday: Option<Dressing>) -> Option<Pictures> {
-        let floor = Floor::new(theme, holiday);
-        Graphics::detect().map(|graphics| Pictures { graphics, floor })
+    /// draws the rooms in `theme`, dressed for the holiday `holiday` gives on
+    /// `today`.
+    pub fn detect(theme: &'static Theme, holiday: Choice, today: NaiveDate) -> Option<Pictures> {
+        let floor = Floor::new(theme, holiday.resolve(today));
+        Graphics::detect().map(|graphics| Pictures {
+            graphics,
+            floor,
+            holiday,
+        })
     }
 
-    /// Pictures in `theme`, dressed for `holiday`, with cells `font` pixels
-    /// big, kept for `captured` instead of sent to a terminal.
-    pub fn capture(font: (u16, u16), theme: &'static Theme, holiday: Option<Dressing>) -> Pictures {
-        let graphics = Graphics::capture(font);
+    /// Pictures in `theme`, dressed for the holiday `holiday` gives on
+    /// `today`, with cells `font` pixels big, kept for `captured` instead of
+    /// sent to a terminal.
+    pub fn capture(
+        font: (u16, u16),
+        theme: &'static Theme,
+        holiday: Choice,
+        today: NaiveDate,
+    ) -> Pictures {
         Pictures {
-            graphics,
-            floor: Floor::new(theme, holiday),
+            graphics: Graphics::capture(font),
+            floor: Floor::new(theme, holiday.resolve(today)),
+            holiday,
         }
+    }
+
+    /// Dresses the rooms for the holiday the choice gives on `today`, which
+    /// is how an office left open follows the date. Returns whether the
+    /// rooms look different from now on.
+    pub fn follow(&mut self, today: NaiveDate) -> bool {
+        self.floor.dress(self.holiday.resolve(today))
     }
 
     /// The last frame's six rooms as one picture, or `None` when it didn't draw them.
@@ -145,7 +168,9 @@ pub fn draw(
     buf: &mut Buffer,
     hits: &mut Hits,
 ) -> bool {
-    let Pictures { graphics, floor } = pictures;
+    let Pictures {
+        graphics, floor, ..
+    } = pictures;
     let (fw, fh) = graphics.font();
     let panels = panels(area);
     let sizes = panels.map(|p| {
@@ -244,6 +269,25 @@ mod tests {
     use ratatui_image::picker::{Picker, ProtocolType};
 
     use super::*;
+    use crate::scene::holiday::fixture;
+    use crate::scene::theme;
+
+    fn date(month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, month, day).unwrap()
+    }
+
+    #[test]
+    fn an_office_left_open_follows_the_date_only_as_far_as_the_choice_does() {
+        let named = Choice::Named(&fixture::JANUARY);
+        let mut pictures = Pictures::capture((10, 20), theme::DEFAULT, named, date(3, 9));
+
+        assert!(!pictures.follow(date(3, 9)));
+        assert!(pictures.follow(date(3, 10)));
+        assert!(!pictures.follow(date(3, 10)));
+
+        let mut plain = Pictures::capture((10, 20), theme::DEFAULT, Choice::None, date(3, 9));
+        assert!(!plain.follow(date(12, 25)));
+    }
 
     #[test]
     fn least_office_rows_is_the_shortest_office_whose_panels_fit_a_desk_pair() {
@@ -254,6 +298,7 @@ mod tests {
         let pictures = Pictures {
             graphics,
             floor: Floor::default(),
+            holiday: Choice::None,
         };
 
         assert_eq!(pictures.least_office_rows(158), 14);

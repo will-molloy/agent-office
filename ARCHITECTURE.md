@@ -96,6 +96,7 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
   - `style`, the floor, walls, windows and rugs. For example, `FloorPattern::Planks` gives a wooden floor.
     - For a new kind of floor or wall, add it to `style.rs` and draw it in `src/scene/room_shell/`.
 - Then add the theme to `THEMES` in `src/scene/theme.rs`, and save a screenshot for its test.
+- The holiday can be changed with `--holiday`.
 - To create a holiday, add a file to `src/scene/holiday/` that sets:
   - `name` and `about`, which `--help` shows.
   - `on`, the dates it shows on.

@@ -155,9 +155,10 @@ pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
 /// Asserts that the office drawn in the theme called `theme` matches its saved
 /// screenshots, one with no holiday and one for each listed holiday.
 ///
-/// Each screenshot names its holiday, so none depends on the date.
+/// Each screenshot names its holiday, or none, so none depends on the date. The
+/// clock is 1 January, which a holiday may claim.
 pub fn assert_office_screenshots(theme: &str) {
-    let plain = office_screenshot(&office(), &["--office-theme", theme]);
+    let plain = office_screenshot(&office(), &["--office-theme", theme, "--holiday", "none"]);
     assert_screenshot(theme, &plain);
     for holiday in HOLIDAYS {
         let args = ["--office-theme", theme, "--holiday", holiday.name];

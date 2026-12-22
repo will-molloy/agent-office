@@ -72,6 +72,7 @@ Options (optional):
 - `--art auto|pixel|ascii` - how to draw the office
 - `--theme auto|dark|light` - the colour palette
 - `--office-theme <name>` - the look of the pixel office, such as `carpet`, and `classic` by default. `--help` lists every look
+- `--holiday auto|none|<name>` - dress the pixel office for a holiday. `auto` is the default and follows the local date, even while the office stays open. `none` turns it off, and a name forces that holiday on any date. `--help` lists every holiday
 - `--window <duration>` - how far back to show sessions, such as `7d`
 - `--ticket-url <template>` - where ticket keys link, such as `https://tracker.example.com/browse/{key}`
 - `--bell` - ring the bell when an agent needs you
