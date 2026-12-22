@@ -13,10 +13,10 @@ use ratatui::widgets::{Block, Widget};
 
 use crate::domain::presence::Group;
 use crate::text;
+use crate::ui::ascii_office::{self, sprites};
 use crate::ui::input::Hits;
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
-use crate::ui::text_office::{self, sprites};
 use crate::ui::theme::{Palette, Tone};
 use crate::ui::{panes, table};
 
@@ -67,14 +67,14 @@ pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;
     let top = match office {
-        true => text_office::height(inner.height / 2),
+        true => ascii_office::height(inner.height / 2),
         false => 1,
     };
     let [top_area, table_area] =
         Layout::vertical([Constraint::Length(top), Constraint::Fill(1)]).areas(inner);
     if office {
         let beat = sprites::beat(now);
-        text_office::draw(rows, ui, beat, top_area, buf, &mut hits);
+        ascii_office::draw(rows, ui, beat, top_area, buf, &mut hits);
     } else {
         let note = text::fit(TOO_SMALL, usize::from(top_area.width));
         let x = top_area.x + (top_area.width - text::width(&note) as u16) / 2;
