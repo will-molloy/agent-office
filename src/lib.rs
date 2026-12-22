@@ -5,6 +5,9 @@ pub mod domain {
     pub mod agent_state;
     pub mod attention;
     pub mod classify;
+    pub mod metadata {
+        pub mod model;
+    }
     pub mod presence;
     pub mod room;
     pub mod tool_summary;
@@ -33,7 +36,6 @@ pub mod ui {
 }
 
 pub mod aidlc;
-pub mod model_name;
 pub mod run;
 pub mod shell;
 pub mod text;

@@ -7,10 +7,10 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::agent::{Activity, Pending, Turn, Who, Workflow};
 use crate::domain::classify;
+use crate::domain::metadata::model;
 use crate::domain::room::Department;
 use crate::domain::tool_summary::{self, ToolSummary};
 use crate::domain::transcript::{Event, Line, Title, Waits};
-use crate::model_name;
 
 /// Recent tool summaries kept for the details pane.
 const RECENT_SUMMARIES: usize = 20;
@@ -101,7 +101,7 @@ impl AgentState {
     pub fn apply(&mut self, line: Line) {
         self.cwd = line.cwd.or(self.cwd.take());
         self.branch = line.branch.or(self.branch.take());
-        let model = line.model.as_deref().and_then(model_name::short);
+        let model = line.model.as_deref().and_then(model::short);
         self.model = model.or(self.model.take());
         match (line.title, &mut self.who) {
             (
