@@ -40,7 +40,7 @@ pub struct Config {
 /// One frame `width` by `height` as text, with transcripts found at the real
 /// time and agents placed at `now`.
 pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>) -> String {
-    let mut watch = Watch::new(config.scope.clone());
+    let mut watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     watch.rescan(SystemTime::now(), Scan::Full);
     let agents = watch.agents();
     let mut ui = config.ui.clone();
@@ -88,7 +88,7 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     let (wake, woken) = mpsc::channel();
     stop_on_signals(wake.clone())?;
     let agents = wake.clone();
-    let watch = Watch::new(config.scope.clone());
+    let watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     let rescan = thread::spawn(watch, move |a| agents.send(Wake::Agents(a)).is_ok());
     ratatui::run(|terminal| {
         let _mouse = config.mouse.then(MouseCapture::start).flatten();

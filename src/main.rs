@@ -22,6 +22,10 @@ struct Args {
     #[arg(long, default_value = "24h", value_parser = parse_duration)]
     window: Duration,
 
+    /// Keep an agent with a question or error this long past the window
+    #[arg(long, default_value = "7d", value_parser = parse_duration)]
+    keep_attention: Duration,
+
     /// Keep an agent that waits on you (a question or the end of its turn) at its desk this long, then move it to the Idle room. An agent waiting on its own tools, background tasks or subagents is working
     #[arg(long, default_value = "60s", value_parser = parse_duration)]
     idle_after: Duration,
@@ -65,6 +69,7 @@ fn main() -> ExitCode {
         scope: Scope {
             root,
             window: args.window,
+            keep_attention: args.keep_attention,
         },
         mouse: !args.no_mouse,
         ui: Ui {

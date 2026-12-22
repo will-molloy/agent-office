@@ -200,6 +200,7 @@ mod tests {
 
     use super::*;
     use crate::domain::agent::Activity;
+    use crate::domain::presence::Thresholds;
     use crate::source::discover::Scope;
     use crate::test_utils::{json, temp_dir};
 
@@ -208,9 +209,11 @@ mod tests {
         let scope = Scope {
             root: root.to_owned(),
             window: Duration::from_hours(1),
+            keep_attention: Duration::ZERO,
         };
         let (send, published) = mpsc::channel();
-        let rescan = spawn(Watch::new(scope), move |agents| send.send(agents).is_ok());
+        let watch = Watch::new(scope, Thresholds::default());
+        let rescan = spawn(watch, move |agents| send.send(agents).is_ok());
         (rescan, published)
     }
 
