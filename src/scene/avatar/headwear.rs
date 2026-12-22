@@ -92,15 +92,16 @@ fn ears(r: &mut Raster, facing: Facing, (x, y, neck): P3) {
         } else {
             WHITE
         };
-        let lean = out(side) * 0.03;
-        let lower = (cx - 0.035, cx + 0.035);
-        let upper = (cx + lean - 0.035, cx + lean + 0.035);
-        let ys = (y - 0.03, y + 0.03);
-        r.cuboid(lower, ys, (top - 0.03, top + 0.18), colour);
-        r.cuboid(upper, ys, (top + 0.18, top + 0.34), colour);
+        let lean = out(side) * 0.04;
+        let lower = (cx - 0.05, cx + 0.05);
+        let upper = (cx + lean - 0.05, cx + lean + 0.05);
+        let ys = (y - 0.04, y + 0.04);
+        r.cuboid(lower, ys, (top - 0.03, top + 0.2), colour);
+        r.cuboid(upper, ys, (top + 0.2, top + 0.4), colour);
         if facing != Facing::Up {
-            let inner = (cx + lean * 0.5 - 0.012, cx + lean * 0.5 + 0.012);
-            r.on_front(y + 0.03, inner, (top + 0.04, top + 0.3), PINK);
+            let inner = |c: f32| (c - 0.02, c + 0.02);
+            r.on_front(y + 0.04, inner(cx), (top + 0.05, top + 0.2), PINK);
+            r.on_front(y + 0.04, inner(cx + lean), (top + 0.2, top + 0.36), PINK);
         }
     }
 }

@@ -1,6 +1,6 @@
 //! The pieces holidays stand among the furniture.
 
-use crate::scene::holiday::christmas;
+use crate::scene::holiday::{christmas, easter};
 use crate::scene::layout::Piece;
 use crate::scene::raster::Raster;
 
@@ -9,11 +9,15 @@ use crate::scene::raster::Raster;
 pub enum Decor {
     /// A Christmas tree with presents under it.
     Tree,
+
+    /// An Easter basket of painted eggs.
+    Basket,
 }
 
 /// Draws `piece`, a decoration of the kind `decor`.
 pub fn draw(r: &mut Raster, decor: Decor, piece: &Piece) {
     match decor {
         Decor::Tree => christmas::draw_tree(r, piece),
+        Decor::Basket => easter::draw_basket(r, piece),
     }
 }
