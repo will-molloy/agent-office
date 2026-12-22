@@ -6,28 +6,26 @@
 
 use crate::domain::room::Room;
 use crate::scene::growth::DESK_W;
-use crate::scene::layout::{DESK_D, Facing};
-use crate::scene::raster::{DARK, METAL, PAPER, Raster, Rgb, WOOD, dark, light};
+use crate::scene::layout::Facing;
+use crate::scene::layout::department::DESK_D;
+use crate::scene::raster::{
+    BOOKS, CODE, DARK, FLASKS, METAL, ON, PAPER, PRINT, Raster, Rgb, SCREEN, WOOD, dark, light,
+};
 
-/// How high a desk's top is, in tiles.
-const DESK_TOP: f32 = 0.8;
+/// How high a desk's top is, in tiles. Every table and counter agents use is this high.
+pub const DESK_TOP: f32 = 0.8;
+
+const CHAIR: Rgb = (60, 64, 80);
 
 /// How far either side of the seat a desk's side slot's middle is, and how far
 /// to the agent's right of its seat the mouse is, in tiles.
 const SIDE_SLOT: f32 = 0.66;
 const MOUSE_ACROSS: f32 = 0.36;
 
-const BOOKS: [Rgb; 3] = [(200, 70, 70), (70, 110, 200), (230, 190, 70)];
-#[rustfmt::skip]
-const CODE: [Rgb; 4] = [(120, 200, 250), (240, 200, 90), (130, 220, 130), (230, 120, 200)];
-const FLASKS: [Rgb; 2] = [(90, 210, 220), (150, 230, 90)];
-const ON: Rgb = (90, 230, 120);
 const LEDS: [Rgb; 3] = [ON, ON, (240, 80, 70)];
-const SCREEN: Rgb = (24, 36, 56);
 const TABLET: Rgb = (90, 120, 200);
 const MUG: Rgb = (210, 80, 70);
 const COFFEE: Rgb = (90, 60, 40);
-const PRINT: Rgb = (200, 200, 196);
 
 /// Something on or under a desk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,7 +266,7 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
         }
         Books => {
             let ys = band(0.12, 0.42);
-            for (i, cover) in BOOKS.into_iter().enumerate() {
+            for (i, &cover) in BOOKS[..3].iter().enumerate() {
                 let bz = z + i as f32 * 0.07;
                 let shift = (i % 2) as f32 * 0.04;
                 let xs = (at - 0.17 + shift, at + 0.13 + shift);
@@ -276,7 +274,7 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
             }
         }
         Flasks => {
-            for (i, liquid) in FLASKS.into_iter().enumerate() {
+            for (i, &liquid) in FLASKS[..2].iter().enumerate() {
                 let (f0, f1) = band(0.15, 0.31);
                 let fx = at - 0.17 + i as f32 * 0.2;
                 r.cuboid((fx, fx + 0.14), (f0, f1), (z, z + 0.16), liquid);
@@ -302,5 +300,33 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
                 r.on_front(ys.1, (lx, lx + 0.06), (z + 0.08, z + 0.14), led);
             }
         }
+    }
+}
+
+/// An office chair whose sitter faces `facing`, so its back is behind them.
+pub fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
+    let behind = if facing == Facing::Up { -1.0 } else { 1.0 };
+    let span = |a: f32, b: f32| {
+        let (a, b) = (y - a * behind, y - b * behind);
+        (a.min(b), a.max(b))
+    };
+    r.cuboid((x - 0.2, x + 0.2), span(-0.15, 0.05), (0.0, 0.05), DARK);
+    r.cuboid(
+        (x - 0.03, x + 0.03),
+        span(-0.08, -0.02),
+        (0.05, 0.38),
+        METAL,
+    );
+    let seat = (span(-0.15, 0.25), (0.38, 0.45));
+    let back = (span(0.25, 0.35), (0.4, 1.05));
+
+    // Farther first, so the nearer part covers it.
+    let parts = if facing == Facing::Up {
+        [seat, back]
+    } else {
+        [back, seat]
+    };
+    for (ys, zs) in parts {
+        r.cuboid((x - 0.22, x + 0.22), ys, zs, CHAIR);
     }
 }

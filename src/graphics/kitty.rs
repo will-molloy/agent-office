@@ -21,7 +21,7 @@ use crate::graphics::FloorKey;
 use crate::scene::agent::{Figure, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::floor::RoomFrame;
-use crate::scene::render;
+use crate::scene::render::{self, Overlay};
 
 /// Sprites kept before everything is sent again from scratch.
 const MAX_SPRITES: usize = 2000;
@@ -41,6 +41,7 @@ enum Look {
 enum Part {
     Background,
     Overlay(usize),
+    Table(usize),
     Agent(u64),
     Arrow(u64),
 }
@@ -67,12 +68,16 @@ struct Placed {
     crop: Option<(u32, u32, u32, u32)>,
 }
 
-/// A room's floor as sent: what it was drawn for, its background, and each
-/// overlay with its top-left corner and front.
+/// An overlay or table as sent: its image id, top-left corner, front and size.
+type Layer = (u32, (i64, i64), f32, (u32, u32));
+
+/// A room's floor as sent: what it was drawn for, its background, its
+/// overlays, and its tables' balls.
 struct Floor {
     key: FloorKey,
     background: u32,
-    overlays: Vec<(u32, (i64, i64), f32)>,
+    overlays: Vec<Layer>,
+    tables: Vec<Layer>,
 }
 
 #[derive(Default)]
@@ -96,7 +101,7 @@ impl Kitty {
         let mut images: Vec<u32> = self.sprites.values().map(|s| s.image).collect();
         for floor in self.floors.iter_mut().filter_map(Option::take) {
             images.push(floor.background);
-            images.extend(floor.overlays.iter().map(|o| o.0));
+            images.extend(floor.overlays.iter().chain(&floor.tables).map(|o| o.0));
         }
         images.sort_unstable();
         images.iter().for_each(|&id| delete_image(out, id));
@@ -134,7 +139,7 @@ impl Kitty {
         // Each image with its top-left corner, its depth, and a sprite's size, so it can be cut.
         let floor = self.floors[room.index()].as_ref().expect("just sent");
         let mut wanted = vec![((room, Part::Background), floor.background, (0, 0), 0, None)];
-        for (i, &(image, corner, front)) in floor.overlays.iter().enumerate() {
+        for (i, &(image, corner, front, _)) in floor.overlays.iter().enumerate() {
             wanted.push((
                 (room, Part::Overlay(i)),
                 image,
@@ -142,6 +147,10 @@ impl Kitty {
                 depth(front, 0),
                 None,
             ));
+        }
+        for (i, &(image, corner, front, size)) in floor.tables.iter().enumerate() {
+            let z = depth(front, 1);
+            wanted.push(((room, Part::Table(i)), image, corner, z, Some(size)));
         }
         for agent in &frame.agents {
             let feet = agent.feet(&camera);
@@ -214,25 +223,32 @@ impl Kitty {
         // Placements of a deleted image go with it.
         if let Some(old) = self.floors[room.index()].take() {
             delete_image(out, old.background);
-            old.overlays.iter().for_each(|o| delete_image(out, o.0));
+            let layers = old.overlays.iter().chain(&old.tables);
+            layers.for_each(|o| delete_image(out, o.0));
         }
-        let floor =
-            |&(r, part): &Slot| r == room && matches!(part, Part::Background | Part::Overlay(_));
+        let floor = |&(r, part): &Slot| {
+            r == room && matches!(part, Part::Background | Part::Overlay(_) | Part::Table(_))
+        };
         self.placed.retain(|slot, _| !floor(slot));
         let layers = render::layers(frame.layout, frame.fade);
         let background = self.id();
         transmit(out, background, layers.background);
-        let mut overlays = Vec::new();
-        for overlay in layers.overlays {
-            let id = self.id();
-            transmit(out, id, overlay.image);
-            overlays.push((id, (overlay.left, overlay.top), overlay.front));
-        }
+        let mut send = |sent: Vec<Overlay>| -> Vec<Layer> {
+            let sent = sent.into_iter().map(|o| {
+                let (id, size) = (self.id(), o.image.dimensions());
+                transmit(out, id, o.image);
+                (id, (o.left, o.top), o.front, size)
+            });
+            sent.collect()
+        };
+        let overlays = send(layers.overlays);
+        let tables = send(layers.tables);
         let key = (frame.layout.camera, frame.fade);
         self.floors[room.index()] = Some(Floor {
             key,
             background,
             overlays,
+            tables,
         });
     }
 
@@ -385,8 +401,8 @@ mod tests {
 
         let sent = |text: &str| (text.matches("a=t,").count(), text.matches("a=p,").count());
 
-        // The background, an overlay per desk and the front chair, and the agent.
-        assert_eq!(sent(&first), (5, 5));
+        // The background, an overlay for the big screen, each desk and the front chair, and the agent.
+        assert_eq!(sent(&first), (6, 6));
         assert_eq!(same, "");
         assert_eq!(sent(&moved), (0, 1));
         assert_eq!(sent(&again), sent(&first));

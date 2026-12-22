@@ -222,10 +222,16 @@ impl Floor {
             };
             let place = layout.places[place];
             let id = hash(want.id, &[]);
-            let desk = place.fixture == Fixture::DeskPair;
+            let pose = match place.fixture {
+                Fixture::DeskPair => Pose::Desk,
+                Fixture::Drinks => Pose::Stand,
+                Fixture::Game(game) => Pose::Play(game),
+                Fixture::CouchSet => Pose::Couch,
+            };
+            let desk = pose == Pose::Desk;
             let figure = Figure {
                 look: Look::of(id, want.robot),
-                pose: if desk { Pose::Desk } else { Pose::Stand },
+                pose,
                 facing: place.facing,
                 frame: (beat.wrapping_add(id) % 4) as u8,
                 selected: want.selected,

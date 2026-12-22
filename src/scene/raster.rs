@@ -17,6 +17,31 @@ pub const METAL: Rgb = (120, 126, 140);
 pub const DARK: Rgb = (44, 46, 58);
 pub const PAPER: Rgb = (238, 238, 232);
 pub const GLASS: Rgb = (126, 176, 222);
+pub const FRAME: Rgb = (70, 74, 96);
+pub const BOOKS: [Rgb; 5] = [
+    (200, 70, 70),
+    (70, 110, 200),
+    (230, 190, 70),
+    (70, 160, 100),
+    (160, 90, 180),
+];
+pub const FLASKS: [Rgb; 3] = [(90, 210, 220), (150, 230, 90), (230, 120, 200)];
+#[rustfmt::skip]
+pub const CODE: [Rgb; 4] = [(120, 200, 250), (240, 200, 90), (130, 220, 130), (230, 120, 200)];
+pub const SCREEN: Rgb = (24, 36, 56);
+pub const PRINT: Rgb = (200, 200, 196);
+
+/// A lit status light.
+pub const ON: Rgb = (90, 230, 120);
+pub const FAIL: Rgb = (230, 80, 70);
+pub const GREEN: Rgb = (90, 200, 110);
+pub const MARQUEE: Rgb = (250, 200, 70);
+pub const INK: [Rgb; 4] = [
+    (90, 120, 200),
+    (240, 110, 190),
+    (90, 170, 110),
+    (230, 150, 60),
+];
 
 /// The selection ring and arrow.
 pub const HIGHLIGHT: Rgb = (96, 224, 72);
@@ -92,7 +117,7 @@ impl<'a> Raster<'a> {
     }
 
     /// Fills a convex polygon of pixel points: every pixel whose centre is inside.
-    fn polygon(&mut self, points: &[(f32, f32)], colour: Rgb) {
+    pub fn polygon(&mut self, points: &[(f32, f32)], colour: Rgb) {
         let bound = |f: fn(f32, f32) -> f32, start: f32, axis: fn(&(f32, f32)) -> f32| {
             points.iter().map(axis).fold(start, f)
         };
@@ -156,6 +181,16 @@ impl<'a> Raster<'a> {
             for px in x..x + w {
                 self.put(px, py, colour);
             }
+        }
+    }
+
+    /// A line of `width` pixel squares between two pixel points.
+    pub fn line(&mut self, from: (f32, f32), to: (f32, f32), width: i64, colour: Rgb) {
+        let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs()).max(1.0) as i64;
+        for i in 0..=steps {
+            let t = i as f32 / steps as f32;
+            let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+            self.rect((x as i64, y as i64), (width, width), colour);
         }
     }
 }

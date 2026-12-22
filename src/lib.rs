@@ -34,6 +34,7 @@ pub mod scene {
     pub mod floor;
     pub mod growth;
     pub mod layout;
+    pub mod props;
     pub mod raster;
     pub mod render;
     pub mod tiers;
