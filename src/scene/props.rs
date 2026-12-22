@@ -9,6 +9,7 @@ pub mod big_screen;
 pub mod bookshelf;
 pub mod bug_board;
 pub mod cabinets;
+pub mod couch_set;
 pub mod dartboard;
 pub mod drinks;
 pub mod easel;
@@ -26,8 +27,12 @@ pub mod table_tennis;
 pub mod test_rack;
 pub mod vending;
 pub mod whiteboard;
-use crate::scene::layout::Tiles;
+
+use crate::domain::room::Room;
+use crate::scene::desk::{chair, desk};
+use crate::scene::layout::{Furniture, Game, Piece, Tiles};
 use crate::scene::raster::{Raster, Rgb};
+
 /// How tall a prop along a wall stands, in tiles, up into the windows' band.
 pub const SHARED_Z: f32 = 1.6;
 
@@ -140,5 +145,63 @@ impl Against {
     /// A box `us` out from the wall, `ys` along it and `zs` up.
     pub fn block(self, r: &mut Raster, us: (f32, f32), ys: (f32, f32), zs: (f32, f32), c: Rgb) {
         r.cuboid(self.out(us.0, us.1), ys, zs, c);
+    }
+}
+
+/// Draws `piece` in `room`. A prop draws from its back-left corner, the
+/// middle of a plant, or the foot of an easel's mast.
+pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
+    let at = piece.at;
+    let foot = piece.foot;
+    match piece.furniture {
+        Furniture::Desk(facing) => desk(r, room, at, facing),
+        Furniture::Chair(facing) => chair(r, at, facing),
+        Furniture::Prop(prop) => match prop {
+            Prop::LabBench => lab_bench::front(r, at),
+            Prop::Bookshelf => bookshelf::front(r, at),
+            Prop::ReadingTable => reading_table::front(r, at),
+            Prop::Cabinets => cabinets::front(r, at),
+            Prop::Whiteboard => whiteboard::front(r, at),
+            Prop::Pinboard => pinboard::front(r, at),
+            Prop::Easel => easel::front(r, at),
+            Prop::BugBoard => bug_board::front(r, at),
+            Prop::BigScreen => big_screen::front(r, at),
+            Prop::Screens => screens::front(r, at),
+            Prop::Dartboard => dartboard::front(r, at),
+            Prop::Rack => rack::front(r, at),
+            Prop::Printer => printer::front(r, at),
+            Prop::TestRack => test_rack::front(r, at),
+            Prop::Plant => plant::draw(r, at),
+            Prop::Arcade => arcade::front(r, at),
+            Prop::FishTank => fish_tank::front(r, at),
+            Prop::Jukebox => jukebox::front(r, at),
+            Prop::Vending => vending::front(r, at),
+        },
+        Furniture::Side(prop, side) => {
+            let w = Against { side, foot };
+            match prop {
+                SideProp::LabBench => lab_bench::side(r, w),
+                SideProp::Cabinets => cabinets::side(r, w),
+                SideProp::ReadingTable => reading_table::side(r, w),
+                SideProp::Rack => rack::side(r, w),
+                SideProp::Printer => printer::side(r, w),
+                SideProp::TestRack => test_rack::side(r, w),
+                SideProp::Plant => {
+                    let centre = ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0);
+                    plant::draw(r, centre);
+                }
+                SideProp::Arcade => arcade::side(r, w),
+                SideProp::FishTank => fish_tank::side(r, w),
+                SideProp::Jukebox => jukebox::side(r, w),
+                SideProp::Vending => vending::side(r, w),
+            }
+        }
+        Furniture::Cooler => drinks::cooler(r, at),
+        Furniture::Coffee => drinks::coffee(r, at),
+        Furniture::Table(Game::TableTennis) => table_tennis::table(r, foot),
+        Furniture::Table(Game::Pool) => pool::table(r, foot),
+        Furniture::Couch(side) => couch_set::couch(r, at, side),
+        Furniture::CouchArm => couch_set::arm(r, at),
+        Furniture::CoffeeTable => couch_set::coffee_table(r, at),
     }
 }

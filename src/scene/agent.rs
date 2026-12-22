@@ -4,7 +4,7 @@
 use image::RgbaImage;
 
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
-use crate::scene::layout::Facing;
+use crate::scene::layout::{Facing, Game};
 use crate::scene::raster::{DARK, HIGHLIGHT, METAL, Projection, Raster, Rgb, dark};
 
 #[rustfmt::skip]
@@ -21,6 +21,8 @@ const ROBOT_SKIN: Rgb = (184, 192, 204);
 const ROBOT_HAIR: Rgb = (122, 128, 144);
 const ANTENNA_TIP: Rgb = (240, 90, 80);
 const PANTS: Rgb = (52, 60, 92);
+const PADDLE: Rgb = (210, 60, 60);
+const CUE: Rgb = (222, 164, 98);
 
 /// An agent's height to the top of its hair, in tiles.
 const AGENT_Z: f32 = 1.42;
@@ -67,7 +69,13 @@ impl Look {
 pub enum Pose {
     /// Sitting at a desk.
     Desk,
+
+    /// Sitting sideways on a couch, facing the couch across the coffee table.
+    Couch,
     Stand,
+
+    /// Standing at a game table with its paddle or cue ready.
+    Play(Game),
 }
 
 /// A short loop of four frames an agent plays where it is.
@@ -102,29 +110,40 @@ impl Sprite {
     }
 }
 
+/// A sprite at `scale` reaching `across` either side of its anchor, `up`
+/// above it and `down` below it, in tiles, drawn about the anchor.
+pub fn canvas(
+    scale: Scale,
+    (across, up, down): (f32, f32, f32),
+    draw: impl FnOnce(&mut Raster),
+) -> Sprite {
+    let s = scale.px();
+    let half = (across * TILE_W * s).ceil() as u32;
+    let up = (up * TILE_Z * s).ceil() as u32;
+    let down = (down * TILE_D * s).ceil() as u32;
+    let mut image = RgbaImage::new(2 * half, up + down);
+    let origin = (half as f32, up as f32);
+    draw(&mut Raster::new(&mut image, Projection { origin, scale }));
+    let anchor = (i64::from(half), i64::from(up));
+    Sprite { image, anchor }
+}
+
 /// An agent's picture at `scale`, its anchor at its feet.
 pub fn sprite(scale: Scale, figure: &Figure) -> Sprite {
-    let s = scale.px();
     let (across, up) = match figure.act {
         Some(_) => (ACT_HALF, ACT_UP),
         None => (SPRITE_HALF, SPRITE_UP),
     };
-    let half = (across * TILE_W * s).ceil() as u32;
-    let up = (up * TILE_Z * s).ceil() as u32;
-    let down = (SPRITE_DOWN * TILE_D * s).ceil() as u32;
-    let mut image = RgbaImage::new(2 * half, up + down);
-    let origin = (half as f32, up as f32);
-    let mut r = Raster::new(&mut image, Projection { origin, scale });
-    if figure.selected {
-        let (outer, inner) = (0.42, 0.33);
-        r.flat((-outer, outer), (-outer, -inner), 0.0, HIGHLIGHT);
-        r.flat((-outer, outer), (inner, outer), 0.0, HIGHLIGHT);
-        r.flat((-outer, -inner), (-outer, outer), 0.0, HIGHLIGHT);
-        r.flat((inner, outer), (-outer, outer), 0.0, HIGHLIGHT);
-    }
-    body(&mut r, figure);
-    let anchor = (i64::from(half), i64::from(up));
-    Sprite { image, anchor }
+    canvas(scale, (across, up, SPRITE_DOWN), |r| {
+        if figure.selected {
+            let (outer, inner) = (0.42, 0.33);
+            r.flat((-outer, outer), (-outer, -inner), 0.0, HIGHLIGHT);
+            r.flat((-outer, outer), (inner, outer), 0.0, HIGHLIGHT);
+            r.flat((-outer, -inner), (-outer, outer), 0.0, HIGHLIGHT);
+            r.flat((inner, outer), (-outer, outer), 0.0, HIGHLIGHT);
+        }
+        body(r, figure);
+    })
 }
 
 /// The arrow over the selected agent, its anchor at the agent's feet.
@@ -163,18 +182,33 @@ fn body(r: &mut Raster, figure: &Figure) {
     } = *figure;
     let side = matches!(facing, Facing::Left | Facing::Right);
     let toward = if facing == Facing::Left { -1.0 } else { 1.0 };
-    let sitting = pose == Pose::Desk;
+
+    // A couch sitter's feet are at the seat's front edge, and it sits further back.
+    let x = if pose == Pose::Couch {
+        -0.35 * toward
+    } else {
+        0.0
+    };
+    let sitting = matches!(pose, Pose::Desk | Pose::Couch);
     let hips = if sitting { 0.45 } else { 0.5 };
     let thighs = (hips, hips + 0.14);
-    match (sitting, facing, side) {
+    match (pose, facing, side) {
+        // Thighs along the seat towards the couch opposite, then shins down to the floor.
+        (Pose::Couch, ..) => {
+            let span = |a: f32, b: f32| (x + a * toward).min(x + b * toward);
+            let (t0, s0) = (span(-0.1, 0.36), span(0.24, 0.38));
+            r.cuboid((t0, t0 + 0.46), (-0.16, 0.16), thighs, PANTS);
+            r.cuboid((s0, s0 + 0.14), (-0.15, 0.15), (0.0, hips), PANTS);
+        }
+
         // Thighs towards the desk.
-        (true, Facing::Up, _) => r.cuboid((-0.16, 0.16), (-0.22, 0.1), thighs, PANTS),
-        (true, ..) => r.cuboid((-0.16, 0.16), (-0.1, 0.22), thighs, PANTS),
-        (false, _, true) => {
+        (Pose::Desk, Facing::Up, _) => r.cuboid((-0.16, 0.16), (-0.22, 0.1), thighs, PANTS),
+        (Pose::Desk, ..) => r.cuboid((-0.16, 0.16), (-0.1, 0.22), thighs, PANTS),
+        (_, _, true) => {
             r.cuboid((-0.08, 0.05), (-0.05, 0.05), (0.0, hips), dark(PANTS));
             r.cuboid((-0.05, 0.08), (-0.02, 0.08), (0.0, hips), PANTS);
         }
-        (false, _, false) => {
+        (_, _, false) => {
             r.cuboid((-0.15, -0.02), (-0.07, 0.07), (0.0, hips), PANTS);
             r.cuboid((0.02, 0.15), (-0.07, 0.07), (0.0, hips), PANTS);
         }
@@ -191,7 +225,7 @@ fn body(r: &mut Raster, figure: &Figure) {
     let (lift, reach) = match (pose, facing) {
         (Pose::Desk, Facing::Up) => (typing, -TYPING_REACH),
         (Pose::Desk, _) => (typing, TYPING_REACH),
-        (Pose::Stand, _) => (0.0, 0.0),
+        (Pose::Couch | Pose::Stand | Pose::Play(_), _) => (0.0, 0.0),
     };
     let arms = |r: &mut Raster| {
         for (xs, lift) in [((-0.25, -0.18), lift), ((0.18, 0.25), -lift)] {
@@ -201,8 +235,8 @@ fn body(r: &mut Raster, figure: &Figure) {
     };
     if side {
         // Only the near arm shows from the side.
-        r.cuboid((-0.14, 0.14), (-0.1, 0.1), (chest, neck), look.shirt);
-        let ax = -0.04 * toward;
+        r.cuboid((x - 0.14, x + 0.14), (-0.1, 0.1), (chest, neck), look.shirt);
+        let ax = x - 0.04 * toward;
         let zs = (neck - 0.3, neck - 0.04);
         r.cuboid((ax - 0.04, ax + 0.04), (0.1, 0.14), zs, sleeve);
     } else {
@@ -216,8 +250,25 @@ fn body(r: &mut Raster, figure: &Figure) {
         }
     }
 
+    // A player waiting for a partner holds its paddle or cue ready.
+    match pose {
+        Pose::Play(Game::TableTennis) => {
+            let (px, py) = (x + 0.24 * toward, 0.12);
+            let zs = (neck - 0.15, neck + 0.05);
+            r.cuboid((px - 0.07, px + 0.07), (py, py + 0.04), zs, PADDLE);
+        }
+        Pose::Play(Game::Pool) => {
+            let ahead = if facing == Facing::Down { 1.0 } else { -1.0 };
+            let from = r.projection.project((x + 0.15, 0.05 * ahead, neck - 0.3));
+            let to = r.projection.project((x - 0.2, 0.5 * ahead, 0.76));
+            let width = (r.projection.scale.px() / 2.0).max(1.0) as i64;
+            r.line(from, to, width, CUE);
+        }
+        Pose::Desk | Pose::Couch | Pose::Stand => {}
+    }
+
     let (h0, h1) = (neck, neck + 0.3);
-    r.cuboid((-0.15, 0.15), (-0.13, 0.13), (h0, h1), look.skin);
+    r.cuboid((x - 0.15, x + 0.15), (-0.13, 0.13), (h0, h1), look.skin);
     let face = 0.13;
     let e = (r.projection.scale.px() * 0.6).max(1.0) as i64;
     let closed = frame % 4 == 3;
@@ -230,34 +281,26 @@ fn body(r: &mut Raster, figure: &Figure) {
         }
     };
     match facing {
-        Facing::Down => [-0.06, 0.07].into_iter().for_each(&mut eye),
-        Facing::Left | Facing::Right => eye(0.08 * toward),
+        Facing::Down => [x - 0.06, x + 0.07].into_iter().for_each(&mut eye),
+        Facing::Left | Facing::Right => eye(x + 0.08 * toward),
         Facing::Up => {}
     }
     if look.robot {
-        r.cuboid((-0.02, 0.02), (-0.02, 0.02), (h1, h1 + 0.14), METAL);
-        r.cuboid(
-            (-0.04, 0.04),
-            (-0.04, 0.04),
-            (h1 + 0.14, h1 + 0.2),
-            ANTENNA_TIP,
-        );
+        r.cuboid((x - 0.02, x + 0.02), (-0.02, 0.02), (h1, h1 + 0.14), METAL);
+        let tip = (h1 + 0.14, h1 + 0.2);
+        r.cuboid((x - 0.04, x + 0.04), (-0.04, 0.04), tip, ANTENNA_TIP);
         if facing == Facing::Up {
-            r.on_front(face, (-0.1, 0.1), (h0 + 0.08, h0 + 0.22), METAL);
+            r.on_front(face, (x - 0.1, x + 0.1), (h0 + 0.08, h0 + 0.22), METAL);
         }
         return;
     }
-    r.cuboid(
-        (-0.16, 0.16),
-        (-0.15, 0.14),
-        (h1 - 0.07, h1 + 0.05),
-        look.hair,
-    );
+    let hair = (h1 - 0.07, h1 + 0.05);
+    r.cuboid((x - 0.16, x + 0.16), (-0.15, 0.14), hair, look.hair);
     let back = match facing {
         Facing::Down => return,
-        Facing::Up => ((-0.16, 0.16), h0 + 0.02),
-        Facing::Left => ((0.0, 0.16), h0 + 0.05),
-        Facing::Right => ((-0.16, 0.0), h0 + 0.05),
+        Facing::Up => ((x - 0.16, x + 0.16), h0 + 0.02),
+        Facing::Left => ((x, x + 0.16), h0 + 0.05),
+        Facing::Right => ((x - 0.16, x), h0 + 0.05),
     };
     r.on_front(face + 0.01, back.0, (back.1, h1 - 0.07), look.hair);
 }

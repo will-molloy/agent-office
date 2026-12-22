@@ -7,19 +7,20 @@
 use image::{Rgba, RgbaImage};
 
 use crate::domain::room::{Department, Room};
-use crate::scene::agent::{arrow, sprite};
+use crate::scene::agent::{arrow, canvas, sprite};
 use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
-use crate::scene::desk::desk;
 use crate::scene::floor::Drawn;
-use crate::scene::layout::{Facing, Furniture, Layout, Piece};
-use crate::scene::raster::{DARK, GLASS, METAL, Raster, Rgb, blend, dark, light};
+use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
+use crate::scene::layout::{Furniture, Game, Layout, Piece};
+use crate::scene::props;
+use crate::scene::props::pool::{self, POOL_FRONT, RACK_HALF, RACK_UP};
+use crate::scene::raster::{FRAME, GLASS, Raster, Rgb, blend, dark, light};
 use crate::scene::tiers::{CROSSFADES, Crossfade};
 
 const OUTSIDE: Rgb = (22, 20, 32);
 pub const FLOOR: Rgb = (150, 132, 112);
 const WALL: Rgb = (176, 180, 200);
-const FRAME: Rgb = (70, 74, 96);
-const CHAIR: Rgb = (60, 64, 80);
+const MAT: Rgb = (150, 60, 56);
 
 /// A 4x4 ordered dither: each pixel's threshold out of 16.
 const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
@@ -52,6 +53,9 @@ pub struct Overlay {
 pub struct Layers {
     pub background: RgbaImage,
     pub overlays: Vec<Overlay>,
+
+    /// Each pool table's balls at rest, drawn over the overlays at their depth.
+    pub tables: Vec<Overlay>,
 }
 
 /// `layout`'s layers. Part way through a crossfade, the old background shows
@@ -84,7 +88,7 @@ fn draw(layout: &Layout) -> Layers {
     let mut order: Vec<&Piece> = layout.pieces.iter().collect();
     order.sort_by(|a, b| a.foot.y1.total_cmp(&b.foot.y1));
     for piece in order {
-        draw_piece(&mut r, camera.room, piece);
+        props::draw(&mut r, camera.room, piece);
     }
 
     // One overlay per front: every occluding piece with that front.
@@ -103,7 +107,7 @@ fn draw(layout: &Layout) -> Layers {
         let mut r = Raster::new(&mut scratch, camera.projection());
         group
             .iter()
-            .for_each(|p| draw_piece(&mut r, camera.room, p));
+            .for_each(|p| props::draw(&mut r, camera.room, p));
         let Some((left, top, right, bottom)) = r.touched else {
             continue;
         };
@@ -123,16 +127,27 @@ fn draw(layout: &Layout) -> Layers {
             image,
         });
     }
+    let tables = layout.pieces.iter().filter_map(|piece| {
+        let Furniture::Table(Game::Pool) = piece.furniture else {
+            return None;
+        };
+        let foot = piece.foot;
+        let (x, y) = (foot.x1 - POOL_FRONT.0, foot.y1 + POOL_FRONT.1);
+        let balls = canvas(camera.scale, (RACK_HALF, RACK_UP, 0.0), pool::balls);
+        let (left, top) = balls.at(camera.pixel(x, y));
+        let front = (foot.y1 * 16.0).round() / 16.0;
+        let image = balls.image;
+        Some(Overlay {
+            left,
+            top,
+            front,
+            image,
+        })
+    });
     Layers {
         background,
         overlays,
-    }
-}
-
-fn draw_piece(r: &mut Raster, room: Room, piece: &Piece) {
-    match piece.furniture {
-        Furniture::Desk(facing) => desk(r, room, piece.at, facing),
-        Furniture::Chair(facing) => chair(r, piece.at, facing),
+        tables: tables.collect(),
     }
 }
 
@@ -151,6 +166,11 @@ fn floor(r: &mut Raster, layout: &Layout) {
             r.flat((x, (x + 1.0).min(w)), (y, (y + 1.0).min(d)), 0.0, colour);
         }
     }
+    for &(x, y) in &layout.rugs {
+        let xs = (x + 0.15 + COUCH_D + 0.1, x + CORNER_W - 0.25 - COUCH_D);
+        let ys = (y + 0.15, y + COUCH_L - 0.15);
+        r.flat(xs, ys, 0.0, blend(accent(Room::Idle), MAT, 4));
+    }
     r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(FLOOR));
     r.on_front(0.0, (0.0, w), (0.0, WALL_Z), WALL);
     r.flat((0.0, w), (-0.15, 0.0), WALL_Z, light(WALL));
@@ -163,59 +183,30 @@ fn floor(r: &mut Raster, layout: &Layout) {
     r.on_front(0.0, (0.0, w), (0.0, 0.1), dark(WALL));
 }
 
-/// An office chair whose sitter faces `facing`, so its back is behind them.
-fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
-    let behind = if facing == Facing::Up { -1.0 } else { 1.0 };
-    let span = |a: f32, b: f32| {
-        let (a, b) = (y - a * behind, y - b * behind);
-        (a.min(b), a.max(b))
-    };
-    r.cuboid((x - 0.2, x + 0.2), span(-0.15, 0.05), (0.0, 0.05), DARK);
-    r.cuboid(
-        (x - 0.03, x + 0.03),
-        span(-0.08, -0.02),
-        (0.05, 0.38),
-        METAL,
-    );
-    let seat = (span(-0.15, 0.25), (0.38, 0.45));
-    let back = (span(0.25, 0.35), (0.4, 1.05));
-
-    // Farther first, so the nearer part covers it.
-    let parts = if facing == Facing::Up {
-        [seat, back]
-    } else {
-        [back, seat]
-    };
-    for (ys, zs) in parts {
-        r.cuboid((x - 0.22, x + 0.22), ys, zs, CHAIR);
-    }
-}
-
 /// `agents` drawn over `layers` in order of depth, each cut off at the floor's
 /// front edge, with the selected agent's arrow over everything.
 pub fn compose(layers: &Layers, camera: &Camera, agents: &[Drawn]) -> RgbaImage {
     enum Item<'a> {
         Overlay(&'a Overlay),
+        Table(&'a Overlay),
         Agent(&'a Drawn<'a>),
     }
-    let mut items: Vec<(f32, Item)> = layers
+
+    // At the same depth, furniture goes behind the balls on it, and both behind an agent.
+    let overlays = layers
         .overlays
         .iter()
-        .map(|o| (o.front, Item::Overlay(o)))
-        .collect();
-    items.extend(agents.iter().map(|a| (a.y as f32 / SUB, Item::Agent(a))));
-
-    // At the same depth, furniture goes behind the agent.
-    let agent_last = |item: &Item| matches!(item, Item::Agent(_));
-    items.sort_by(|a, b| {
-        a.0.total_cmp(&b.0)
-            .then(agent_last(&a.1).cmp(&agent_last(&b.1)))
-    });
+        .map(|o| (o.front, 0, Item::Overlay(o)));
+    let tables = layers.tables.iter().map(|t| (t.front, 1, Item::Table(t)));
+    let agents_drawn = agents.iter().map(|a| (a.y as f32 / SUB, 2, Item::Agent(a)));
+    let mut items: Vec<(f32, u8, Item)> = overlays.chain(tables).chain(agents_drawn).collect();
+    items.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut image = layers.background.clone();
     let edge = camera.front_edge();
-    for (_, item) in items {
+    for (.., item) in items {
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
+            Item::Table(t) => blit(&mut image, &t.image, (t.left, t.top), edge),
             Item::Agent(agent) => {
                 let sprite = sprite(camera.scale, &agent.figure);
                 blit(
