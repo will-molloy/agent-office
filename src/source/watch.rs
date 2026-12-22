@@ -11,45 +11,10 @@ use std::time::SystemTime;
 
 use crate::aidlc;
 use crate::domain::agent::Agent;
-use crate::domain::agent_state::AgentState;
 use crate::domain::attention::Attention;
 use crate::domain::presence::Thresholds;
-use crate::source::discover::{Discovery, Scan, Scope, TranscriptRef};
-use crate::source::parse;
-use crate::source::tail::{self, BACKLOG_BYTES, Tail};
-
-/// One transcript and the state folded from it.
-struct Tracked {
-    tail: Tail,
-    state: AgentState,
-}
-
-impl Tracked {
-    /// Starts at the transcript's last `BACKLOG_BYTES`. Its start time comes
-    /// from its first lines, which may come before them.
-    fn new(transcript: &TranscriptRef) -> Tracked {
-        let path = &transcript.path;
-        let started = tail::head(path)
-            .iter()
-            .filter_map(|l| parse::line(l))
-            .find_map(|l| l.at);
-        let (dir, who) = (transcript.project_dir.clone(), transcript.who.clone());
-        Tracked {
-            tail: Tail::new(path, BACKLOG_BYTES),
-            state: AgentState::new(path.clone(), dir, who, started),
-        }
-    }
-
-    /// Folds in the transcript's new lines. Returns whether any were read.
-    /// A file that can't be read has none.
-    fn read_new(&mut self, path: &Path) -> bool {
-        let lines = self.tail.read_new(path).unwrap_or_default();
-        for line in lines.iter().filter_map(|l| parse::line(l)) {
-            self.state.apply(line);
-        }
-        !lines.is_empty()
-    }
-}
+use crate::source::discover::{Discovery, Scan, Scope};
+use crate::source::track::Tracked;
 
 /// Every agent whose transcript is in the scope.
 pub struct Watch {

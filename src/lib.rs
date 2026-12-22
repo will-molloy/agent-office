@@ -23,6 +23,7 @@ pub mod source {
     pub mod parse;
     pub mod tail;
     pub mod thread;
+    pub mod track;
     pub mod watch;
 }
 

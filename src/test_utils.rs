@@ -61,8 +61,18 @@ pub fn tool_use(time: &str, call: ToolCall) -> Line {
 }
 
 pub fn result(time: &str, id: Option<&str>, is_error: bool) -> Line {
-    let id = id.map(str::to_owned);
-    line(time, vec![Event::ToolResult(ToolResult { id, is_error })])
+    output(time, id, is_error, &[])
+}
+
+/// A result whose content holds the strings `output`.
+pub fn output(time: &str, id: Option<&str>, is_error: bool, output: &[&str]) -> Line {
+    let (id, output) = (id.map(str::to_owned), output.iter().map(|s| s.to_string()));
+    let result = ToolResult {
+        id,
+        is_error,
+        output: output.collect(),
+    };
+    line(time, vec![Event::ToolResult(result)])
 }
 
 /// A session in `/home/dev/api-repo` that has seen no lines.

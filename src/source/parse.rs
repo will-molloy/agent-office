@@ -1,15 +1,17 @@
 //! Parses transcript lines.
 //!
 //! A transcript is JSON Lines, and each line has a `type`. The parser reads
-//! `assistant` and `user` lines, saved titles, the `cwd` and `gitBranch` of any
-//! line, and the ids of background tasks that start or end. Unknown line types,
-//! unknown fields and malformed lines give no events, so a new transcript
-//! format degrades to "no activity" instead of an error.
+//! `assistant` and `user` lines, saved titles, linked pull requests, the `cwd`
+//! and `gitBranch` of any line, and the ids of background tasks that start or
+//! end. Unknown line types, unknown fields and malformed lines give no events,
+//! so a new transcript format degrades to "no activity" instead of an error.
 
 use chrono::DateTime;
 use serde_json::Value;
 
-use crate::domain::transcript::{Ask, Event, Line, Title, Tool, ToolCall, ToolInput, ToolResult};
+use crate::domain::metadata::pr::PullRequest;
+use crate::domain::metadata::tokens::Usage;
+use crate::domain::transcript::{Ask, Event, Line, Note, Tool, ToolCall, ToolInput, ToolResult};
 use crate::source::background;
 use crate::text;
 
@@ -21,12 +23,12 @@ const PREVIEW_WORDS: usize = 8;
 
 /// Parses one transcript line. Returns `None` for malformed JSON.
 pub fn line(text: &str) -> Option<Line> {
-    let raw: Value = serde_json::from_str(text.trim()).ok()?;
+    let mut raw: Value = serde_json::from_str(text.trim()).ok()?;
+    let content = raw.pointer_mut("/message/content").map(Value::take);
     let kind = raw["type"].as_str().unwrap_or_default();
-    let content = &raw["message"]["content"];
-    let mut events = match kind {
-        "assistant" => assistant_events(content),
-        "user" if raw["isMeta"] != true => user_events(content),
+    let mut events = match (kind, content) {
+        ("assistant", Some(content)) => assistant_events(&content),
+        ("user", Some(content)) if raw["isMeta"] != true => user_events(content),
         _ => Vec::new(),
     };
     if kind == "user"
@@ -37,22 +39,26 @@ pub fn line(text: &str) -> Option<Line> {
     if kind != "assistant" {
         events.extend(background::finished(text).map(Event::BackgroundFinished));
     }
-    let title = match kind {
-        "custom-title" => owned(&raw, "customTitle").map(Title::Custom),
-        "ai-title" => owned(&raw, "aiTitle").map(Title::Summary),
-        "summary" => owned(&raw, "summary").map(Title::Summary),
+    let title = |key| owned(&raw, key).filter(|t| !t.trim().is_empty());
+    let note = match kind {
+        "custom-title" => title("customTitle").map(Note::CustomTitle),
+        "ai-title" => title("aiTitle").map(Note::Summary),
+        "summary" => title("summary").map(Note::Summary),
+        "pr-link" => pr_link(&raw).map(Note::PrLink),
         _ => None,
     };
-    let (time, assistant) = (
+    let (time, message) = (
         raw["timestamp"].as_str().unwrap_or_default(),
-        kind == "assistant",
+        &raw["message"],
     );
+    let assistant = kind == "assistant";
     Some(Line {
         at: DateTime::parse_from_rfc3339(time).ok().map(|t| t.to_utc()),
         cwd: owned(&raw, "cwd"),
         branch: owned(&raw, "gitBranch").filter(|b| !b.is_empty()),
-        model: owned(&raw["message"], "model").filter(|_| assistant),
-        title: title.filter(|(Title::Custom(t) | Title::Summary(t))| !t.trim().is_empty()),
+        model: owned(message, "model").filter(|_| assistant),
+        usage: usage(message).filter(|_| assistant),
+        note,
         events,
     })
 }
@@ -77,21 +83,38 @@ fn assistant_events(content: &Value) -> Vec<Event> {
 }
 
 /// Each tool result, or else a prompt when the person wrote text.
-fn user_events(content: &Value) -> Vec<Event> {
+fn user_events(content: Value) -> Vec<Event> {
     let blocks = match content {
         Value::Array(blocks) => blocks,
         Value::String(_) => return vec![Event::Prompt],
         _ => return Vec::new(),
     };
-    let result = |b: &Value| {
-        let (id, is_error) = (owned(b, "tool_use_id"), b["is_error"] == true);
-        Event::ToolResult(ToolResult { id, is_error })
+    let prompt = blocks_of(&blocks, "text").next().is_some();
+    let result = |mut b: Value| {
+        let (id, is_error) = (owned(&b, "tool_use_id"), b["is_error"] == true);
+        let output = strings(b["content"].take());
+        Event::ToolResult(ToolResult {
+            id,
+            is_error,
+            output,
+        })
     };
-    let results: Vec<Event> = blocks_of(blocks, "tool_result").map(result).collect();
-    if results.is_empty() && blocks_of(blocks, "text").next().is_some() {
+    let results = blocks.into_iter().filter(|b| b["type"] == "tool_result");
+    let results: Vec<Event> = results.map(result).collect();
+    if results.is_empty() && prompt {
         return vec![Event::Prompt];
     }
     results
+}
+
+/// Every string in `value`, in order, with object values in key order.
+fn strings(value: Value) -> Vec<String> {
+    match value {
+        Value::String(text) => vec![text],
+        Value::Array(items) => items.into_iter().flat_map(strings).collect(),
+        Value::Object(map) => map.into_values().flat_map(strings).collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
+    }
 }
 
 fn blocks_of<'a>(blocks: &'a [Value], kind: &str) -> impl Iterator<Item = &'a Value> {
@@ -140,12 +163,47 @@ fn reply(text: &str) -> Event {
     Event::Reply { preview }
 }
 
+/// The pull request a `pr-link` line names.
+fn pr_link(raw: &Value) -> Option<PullRequest> {
+    let url = raw["prUrl"].as_str()?.to_owned();
+    let number = raw["prNumber"].as_u64()?;
+    Some(PullRequest { number, url })
+}
+
+/// The usage in an assistant line's `message`. A response that reports no
+/// tokens, such as a synthetic error message, has none.
+fn usage(message: &Value) -> Option<Usage> {
+    let count = |key: &str| message["usage"][key].as_u64().unwrap_or(0);
+    let context = [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    ]
+    .into_iter()
+    .fold(0, |sum: u64, key| sum.saturating_add(count(key)));
+    let output = count("output_tokens");
+    let message_id = message["id"].as_str()?.to_owned();
+    (context > 0 || output > 0).then_some(Usage {
+        message_id,
+        context,
+        output,
+    })
+}
+
+/// The usage of a transcript line, read without its other fields.
+pub fn usage_line(text: &str) -> Option<Usage> {
+    let raw: Value = serde_json::from_str(text.trim()).ok()?;
+    usage(&raw["message"]).filter(|_| raw["type"] == "assistant")
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::test_utils::{ask, at, call, json, result as finished};
+    use crate::domain::metadata::pr::PullRequest;
+    use crate::domain::metadata::tokens::Usage;
+    use crate::test_utils::{ask, at, call, json};
 
     const T: &str = "10:00:00";
 
@@ -162,9 +220,12 @@ mod tests {
         let input = json!({ "command": "make", "path": "/api", "size": 3 });
         let block = json!({ "type": "tool_use", "id": "b1", "name": "Bash", "input": input });
         let content = json!([{ "type": "text", "text": "Building" }, block]);
-        let message = json!({ "model": "claude-opus-5-5", "content": content });
+        let usage = json!({ "input_tokens": 5, "output_tokens": 2 });
+        let message =
+            json!({ "id": "m1", "model": "claude-opus-5-5", "content": content, "usage": usage });
         let text = json!({ "cwd": "/api", "gitBranch": "", "message": message });
         let fields = [("id", "b1"), ("command", "make"), ("file_path", "/api")];
+        let (message_id, context, output) = ("m1".into(), 5, 2);
 
         assert_eq!(
             line(&json::line("assistant", T, text)),
@@ -173,7 +234,12 @@ mod tests {
                 cwd: Some("/api".into()),
                 branch: None,
                 model: Some("claude-opus-5-5".into()),
-                title: None,
+                usage: Some(Usage {
+                    message_id,
+                    context,
+                    output
+                }),
+                note: None,
                 events: vec![Event::ToolUse(Box::new(call("Bash", &fields)))],
             })
         );
@@ -199,8 +265,13 @@ mod tests {
 
     #[test]
     fn line_reads_results_prompts_and_replies() {
-        let failed = finished(T, Some("b1"), true).events;
-        let result = json!([{ "type": "tool_result", "tool_use_id": "b1", "is_error": true }]);
+        let output = json!([{ "type": "text", "text": "gh" }, "done", 7]);
+        let result = json!([{ "type": "tool_result", "tool_use_id": "b1", "is_error": true, "content": output }]);
+        let failed = [Event::ToolResult(ToolResult {
+            id: Some("b1".into()),
+            is_error: true,
+            output: ["gh", "text", "done"].map(Into::into).into(),
+        })];
         let text = json!([{ "type": "text", "text": "Go" }]);
         let meta = json!({ "isMeta": true, "message": { "content": "x" } });
         let thinking = json!([{ "type": "thinking", "thinking": "hmm" }]);
@@ -229,15 +300,55 @@ mod tests {
     }
 
     #[test]
-    fn line_reads_titles_and_skips_blank_ones_and_malformed_lines() {
-        let title = |kind, key: &str, text| line(&json::line(kind, T, json!({ key: text })))?.title;
-        let custom = Some(Title::Custom("Health".into()));
+    fn line_reads_titles_and_pull_request_links_and_skips_blank_titles_and_malformed_lines() {
+        let note = |kind, fields| line(&json::line(kind, T, fields))?.note;
+        let (number, url) = (7, "https://github.com/acme/app/pull/7".to_owned());
+        let link = json!({ "prNumber": 7, "prUrl": url });
 
-        assert_eq!(title("custom-title", "customTitle", "Health"), custom);
-        let summary = Some(Title::Summary("Check".into()));
-        assert_eq!(title("ai-title", "aiTitle", "Check"), summary);
-        assert_eq!(title("summary", "summary", "  "), None);
+        assert_eq!(
+            note("custom-title", json!({ "customTitle": "Health" })),
+            Some(Note::CustomTitle("Health".into()))
+        );
+        assert_eq!(
+            note("ai-title", json!({ "aiTitle": "Check" })),
+            Some(Note::Summary("Check".into()))
+        );
+        assert_eq!(note("summary", json!({ "summary": "  " })), None);
+        assert_eq!(
+            note("pr-link", link),
+            Some(Note::PrLink(PullRequest { number, url }))
+        );
+        assert_eq!(note("pr-link", json!({ "prNumber": 7 })), None);
         assert_eq!(line("{\"type\": \"user\""), None);
         assert_eq!(line("[1, 2]"), Some(Line::default()));
+    }
+
+    #[test]
+    fn usage_line_adds_up_the_context_and_skips_empty_usage() {
+        let assistant = |id: &str, usage: &Value| {
+            let message = json!({ "id": id, "usage": usage });
+            json!({ "type": "assistant", "message": message }).to_string()
+        };
+        let usage = json!({
+            "input_tokens": 3,
+            "cache_creation_input_tokens": 10,
+            "cache_read_input_tokens": 200,
+            "output_tokens": 40
+        });
+        let user = json!({ "type": "user", "message": { "id": "m1", "usage": usage } });
+
+        assert_eq!(
+            usage_line(&assistant("m1", &usage)),
+            Some(Usage {
+                message_id: "m1".into(),
+                context: 213,
+                output: 40
+            })
+        );
+        assert_eq!(
+            usage_line(&assistant("m2", &json!({ "output_tokens": 0 }))),
+            None
+        );
+        assert_eq!(usage_line(&user.to_string()), None);
     }
 }
