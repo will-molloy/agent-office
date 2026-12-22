@@ -12,6 +12,8 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, RgbaImage};
 use serde_json::{Value, json};
 
+use agent_office::scene::holiday::HOLIDAYS;
+
 /// The time every frame is drawn at.
 pub const NOW: &str = "2026-01-01T10:12:00Z";
 
@@ -151,11 +153,17 @@ pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
 }
 
 /// Asserts that the office drawn in the theme called `theme` matches its saved
-/// screenshot.
+/// screenshots, one with no holiday and one for each listed holiday.
+///
+/// Each screenshot names its holiday, so none depends on the date.
 pub fn assert_office_screenshots(theme: &str) {
-    let screenshot = office_screenshot(&office(), &["--office-theme", theme]);
-
-    assert_screenshot(theme, &screenshot);
+    let plain = office_screenshot(&office(), &["--office-theme", theme]);
+    assert_screenshot(theme, &plain);
+    for holiday in HOLIDAYS {
+        let args = ["--office-theme", theme, "--holiday", holiday.name];
+        let screenshot = office_screenshot(&office(), &args);
+        assert_screenshot(&format!("{theme}-{}", holiday.name), &screenshot);
+    }
 }
 
 /// Asserts that `actual` has the pixels of `tests/screenshots/<name>.png`.
