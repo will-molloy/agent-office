@@ -3,6 +3,7 @@
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::desk::DESK_TOP;
+use crate::scene::palette::Palette;
 use crate::scene::props::pool::positions::{Along, Edge, Position, TABLE};
 use crate::scene::raster::{Raster, Rgb};
 
@@ -66,8 +67,8 @@ const COLOURS: [Rgb; 4] = [
 ];
 
 /// A pool table's balls as a sprite anchored at the table's middle.
-pub fn sprite(scale: Scale, balls: Balls) -> Sprite {
-    canvas(scale, RACK, |r| rack(r, balls))
+pub fn sprite(palette: &Palette, scale: Scale, balls: Balls) -> Sprite {
+    canvas(palette, scale, RACK, |r| rack(r, balls))
 }
 
 /// A pool table's balls. The cue ball meets the object ball nearest it

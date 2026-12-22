@@ -6,49 +6,12 @@
 use image::{Rgba, RgbaImage};
 
 use crate::scene::camera::{Scale, TILE_D, TILE_W, TILE_Z};
+use crate::scene::palette::Palette;
 
 pub type Rgb = (u8, u8, u8);
 
 /// A point on the floor, in tiles, with height above it.
 pub type P3 = (f32, f32, f32);
-
-pub const WOOD: Rgb = (176, 124, 76);
-pub const METAL: Rgb = (120, 126, 140);
-pub const DARK: Rgb = (44, 46, 58);
-pub const PAPER: Rgb = (238, 238, 232);
-pub const GLASS: Rgb = (126, 176, 222);
-pub const FRAME: Rgb = (70, 74, 96);
-pub const BOOKS: [Rgb; 5] = [
-    (200, 70, 70),
-    (70, 110, 200),
-    (230, 190, 70),
-    (70, 160, 100),
-    (160, 90, 180),
-];
-pub const FLASKS: [Rgb; 3] = [(90, 210, 220), (150, 230, 90), (230, 120, 200)];
-#[rustfmt::skip]
-pub const CODE: [Rgb; 4] = [(120, 200, 250), (240, 200, 90), (130, 220, 130), (230, 120, 200)];
-pub const SCREEN: Rgb = (24, 36, 56);
-pub const PRINT: Rgb = (200, 200, 196);
-
-/// A lit status light.
-pub const ON: Rgb = (90, 230, 120);
-pub const FAIL: Rgb = (230, 80, 70);
-pub const GREEN: Rgb = (90, 200, 110);
-pub const MARQUEE: Rgb = (250, 200, 70);
-
-/// A lit button or key.
-pub const LIT: Rgb = (255, 230, 90);
-
-pub const INK: [Rgb; 4] = [
-    (90, 120, 200),
-    (240, 110, 190),
-    (90, 170, 110),
-    (230, 150, 60),
-];
-
-/// The selection ring and arrow.
-pub const HIGHLIGHT: Rgb = (96, 224, 72);
 
 /// A box's top face.
 pub fn light((r, g, b): Rgb) -> Rgb {
@@ -86,20 +49,26 @@ impl Projection {
     }
 }
 
-/// A picture being drawn, which remembers the pixels it wrote.
+/// A picture being drawn in a palette, which remembers the pixels it wrote.
 pub struct Raster<'a> {
     pub image: &'a mut RgbaImage,
     pub projection: Projection,
+    pub palette: &'a Palette,
 
     /// The pixels written so far: left, top, right and bottom, exclusive.
     pub touched: Option<(i64, i64, i64, i64)>,
 }
 
 impl<'a> Raster<'a> {
-    pub fn new(image: &'a mut RgbaImage, projection: Projection) -> Raster<'a> {
+    pub fn new(
+        image: &'a mut RgbaImage,
+        projection: Projection,
+        palette: &'a Palette,
+    ) -> Raster<'a> {
         Raster {
             image,
             projection,
+            palette,
             touched: None,
         }
     }
@@ -219,7 +188,7 @@ mod tests {
             origin: (0.0, 12.0),
             scale: Scale::ONE,
         };
-        let mut r = Raster::new(&mut image, projection);
+        let mut r = Raster::new(&mut image, projection, &Palette::OFFICE);
         r.cuboid((0.0, 0.25), (0.0, 0.25), (0.0, 0.25), (100, 120, 140));
 
         assert_eq!(r.touched, Some((0, 9, 4, 15)));

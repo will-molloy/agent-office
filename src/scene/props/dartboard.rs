@@ -6,8 +6,7 @@ use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::props::SHARED_Z;
-use crate::scene::raster::{DARK, METAL, Raster, Rgb, WOOD, dark, light};
-use crate::scene::render::FLOOR;
+use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
 /// How many segments a dartboard's face shows.
@@ -20,21 +19,22 @@ const BULL_Z: f32 = 1.3;
 
 /// A dartboard on a backing board on the wall, with the throw line on the floor in front.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
+    let p = r.palette;
     let face = y + 0.15;
     let bull = (x + 0.45, BULL_Z);
     r.cuboid(
         (x + 0.1, x + 0.8),
         (y, face - 0.04),
         (0.95, SHARED_Z),
-        dark(WOOD),
+        dark(p.wood),
     );
-    disc(r, face, bull, 0.27, DARK);
+    disc(r, face, bull, 0.27, p.dark);
 
     // Segments alternate black and cream inside a red and green double ring.
     let (red, green) = ((200, 50, 50), (40, 140, 70));
     for i in 0..SEGMENTS {
         let (ring, segment) = match i % 2 {
-            0 => (red, DARK),
+            0 => (red, p.dark),
             _ => (green, (236, 226, 196)),
         };
         wedge(r, face, bull, (0.23, i), ring);
@@ -45,7 +45,7 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
 
     // The throw line, at the thrower's toes.
     let line = face + THROW_BACK - 0.14;
-    r.flat((x + 0.2, x + 0.7), (line, line + 0.04), 0.0, light(FLOOR));
+    r.flat((x + 0.2, x + 0.7), (line, line + 0.04), 0.0, light(p.floor));
 }
 
 /// Segment `i` of `SEGMENTS`, `radius` tiles long, on the plane `y` about `(x, z)`.
@@ -130,13 +130,14 @@ pub fn shape(g: Gesture, m: &Moment) -> Shape {
 /// Draws the darts `g` throws or pulls out that belong in `layer`.
 pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
     let (f, hand, back) = (a.f(), a.hand(), a.back());
+    let p = r.palette;
     match (g, layer) {
         (Gesture::Throw, Layer::Behind) if !THROWS[f].1 => {
             dart_in_board(a, r, back, (0.03, BULL_Z + 0.02))
         }
         (Gesture::Throw, Layer::Body) if THROWS[f].1 => {
             let tip = (hand.0 + 0.12, hand.1, hand.2 + 0.02);
-            a.rod(r, hand, tip, 0.015, METAL);
+            a.rod(r, hand, tip, 0.015, p.metal);
             let zs = (hand.2, hand.2 + 0.05);
             a.card(r, (hand.0, hand.1), (0.05, 0.03), zs, FLIGHT);
         }
@@ -152,7 +153,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
                     (hand.0, hand.1 + du, z),
                     (hand.0 + 0.1, hand.1 + du, z + 0.04),
                 );
-                a.rod(r, from, to, 0.012, METAL);
+                a.rod(r, from, to, 0.012, p.metal);
                 a.card(
                     r,
                     (hand.0, hand.1 + du),
@@ -169,7 +170,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
 /// A dart stuck in the board `back` tiles in front of `a`, at `(u, z)`.
 fn dart_in_board(a: &Actor, r: &mut Raster, back: f32, (u, z): (f32, f32)) {
     let shaft = ((u - 0.012, u + 0.012), (z - 0.012, z + 0.012));
-    a.block(r, (back - 0.08, back), shaft.0, shaft.1, METAL);
+    a.block(r, (back - 0.08, back), shaft.0, shaft.1, r.palette.metal);
     let flight = ((u - 0.025, u + 0.025), (z - 0.01, z + 0.03));
     a.block(r, (back - 0.1, back - 0.07), flight.0, flight.1, FLIGHT);
 }
