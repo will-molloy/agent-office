@@ -37,7 +37,9 @@ pub mod scene {
     pub mod props;
     pub mod raster;
     pub mod render;
+    pub mod route;
     pub mod tiers;
+    pub mod walk;
 }
 
 pub mod ui {
