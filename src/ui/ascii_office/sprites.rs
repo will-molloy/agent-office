@@ -15,7 +15,7 @@ pub const WIDTH: usize = 9;
 pub const ROWS: usize = 3;
 
 /// Seconds each frame shows, matching the main loop's redraw.
-const BEAT_SECS: i64 = 2;
+const STEP_SECS: i64 = 2;
 
 /// The row and columns that hold the face, drawn alone when a room is too
 /// small for whole sprites.
@@ -60,15 +60,15 @@ impl Animation {
         }
     }
 
-    /// The frame shown at `beat`, wrapping around.
-    pub fn frame(self, beat: usize) -> &'static Frame {
+    /// The frame shown at `step`, wrapping around.
+    pub fn frame(self, step: usize) -> &'static Frame {
         let frames = self.frames();
-        &frames[beat % frames.len()]
+        &frames[step % frames.len()]
     }
 
-    /// The face of the frame shown at `beat`, `FACE_COLS.len()` columns wide.
-    pub fn face(self, beat: usize) -> String {
-        let row = self.frame(beat)[FACE_ROW];
+    /// The face of the frame shown at `step`, `FACE_COLS.len()` columns wide.
+    pub fn face(self, step: usize) -> String {
+        let row = self.frame(step)[FACE_ROW];
         row.chars()
             .skip(FACE_COLS.start)
             .take(FACE_COLS.len())
@@ -180,9 +180,9 @@ impl Animation {
     }
 }
 
-/// The beat at `now`, which steps once every `BEAT_SECS`.
-pub fn beat(now: DateTime<Utc>) -> usize {
-    now.timestamp().div_euclid(BEAT_SECS) as usize
+/// The step at `now`, which advances once every `STEP_SECS`.
+pub fn step(now: DateTime<Utc>) -> usize {
+    now.timestamp().div_euclid(STEP_SECS) as usize
 }
 
 #[cfg(test)]
@@ -206,11 +206,11 @@ mod tests {
     #[test]
     fn frames_are_all_the_same_size_with_a_face() {
         for animation in ALL {
-            for (beat, frame) in animation.frames().iter().enumerate() {
+            for (step, frame) in animation.frames().iter().enumerate() {
                 for row in frame {
                     assert_eq!(text::width(row), WIDTH, "{animation:?} {row:?}");
                 }
-                assert_eq!(text::width(&animation.face(beat)), FACE_COLS.len());
+                assert_eq!(text::width(&animation.face(step)), FACE_COLS.len());
             }
         }
     }
@@ -243,8 +243,8 @@ mod tests {
     }
 
     #[test]
-    fn beat_steps_every_two_seconds_and_frames_wrap() {
-        assert_eq!(beat(at("10:00:01")) + 1, beat(at("10:00:02")));
+    fn step_advances_every_two_seconds_and_frames_wrap() {
+        assert_eq!(step(at("10:00:01")) + 1, step(at("10:00:02")));
         assert_eq!(Animation::Typing.frame(4), Animation::Typing.frame(0));
         assert_eq!(Animation::Typing.face(2), "█--█");
     }

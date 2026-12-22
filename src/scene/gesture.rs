@@ -13,7 +13,7 @@ use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::layout::{Drink, Facing};
 use crate::scene::props::{
     arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank, jukebox,
-    lab_bench, rack, table_tennis, test_rack, vending, whiteboard,
+    lab_bench, pool, rack, table_tennis, test_rack, vending, whiteboard,
 };
 use crate::scene::raster::Raster;
 
@@ -38,6 +38,7 @@ pub enum Gesture {
     Cabinets(cabinets::Gesture),
     CouchSet(couch_set::Gesture),
     TableTennis(table_tennis::Gesture),
+    Pool(pool::Gesture),
     Arcade(arcade::Gesture),
     Dartboard(dartboard::Gesture),
     Vending(vending::Gesture),
@@ -75,6 +76,7 @@ pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
         Gesture::Cabinets(g) => cabinets::shape(g, &m),
         Gesture::CouchSet(g) => couch_set::shape(g, &m),
         Gesture::TableTennis(g) => table_tennis::shape(g, &m),
+        Gesture::Pool(g) => pool::shape(g, &m),
         Gesture::Arcade(g) => arcade::shape(g, &m),
         Gesture::Dartboard(g) => dartboard::shape(g, &m),
         Gesture::Vending(g) => vending::shape(g, &m),
@@ -114,6 +116,7 @@ pub fn draw(a: &Actor, r: &mut Raster, layer: Layer) {
         Gesture::Cabinets(g) => cabinets::draw(g, a, r, layer),
         Gesture::CouchSet(g) => couch_set::draw(g, a, r, layer),
         Gesture::TableTennis(g) => table_tennis::draw(g, a, r, layer),
+        Gesture::Pool(g) => pool::draw(g, a, r, layer),
         Gesture::Arcade(_) => {}
         Gesture::Dartboard(g) => dartboard::draw(g, a, r, layer),
         Gesture::Vending(g) => vending::draw(g, a, r, layer),

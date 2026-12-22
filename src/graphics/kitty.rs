@@ -20,8 +20,9 @@ use crate::domain::room::Room;
 use crate::graphics::FloorKey;
 use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
-use crate::scene::floor::RoomFrame;
+use crate::scene::game_table::{self, OnTable};
 use crate::scene::render::{self, Overlay};
+use crate::scene::room_frame::RoomFrame;
 
 /// Sprites kept before everything is sent again from scratch.
 const MAX_SPRITES: usize = 2000;
@@ -33,6 +34,7 @@ const FIRST_ID: u32 = 0x00A0_0000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum SpriteKind {
     Avatar(Look),
+    Table(OnTable),
     Arrow,
 }
 
@@ -68,16 +70,15 @@ struct Placed {
     crop: Option<(u32, u32, u32, u32)>,
 }
 
-/// An overlay or table as sent: its image id, top-left corner, front and size.
+/// An overlay as sent: its image id, top-left corner, front and size.
 type Layer = (u32, (i64, i64), f32, (u32, u32));
 
 /// A room's floor as sent: what it was drawn for, its background, its
-/// overlays, and its tables' balls.
+/// overlays.
 struct Floor {
     key: FloorKey,
     background: u32,
     overlays: Vec<Layer>,
-    tables: Vec<Layer>,
 }
 
 #[derive(Default)]
@@ -101,7 +102,7 @@ impl Kitty {
         let mut images: Vec<u32> = self.sprites.values().map(|s| s.image).collect();
         for floor in self.floors.iter_mut().filter_map(Option::take) {
             images.push(floor.background);
-            images.extend(floor.overlays.iter().chain(&floor.tables).map(|o| o.0));
+            images.extend(floor.overlays.iter().map(|o| o.0));
         }
         images.sort_unstable();
         images.iter().for_each(|&id| delete_image(out, id));
@@ -148,9 +149,22 @@ impl Kitty {
                 None,
             ));
         }
-        for (i, &(image, corner, front, size)) in floor.tables.iter().enumerate() {
-            let z = depth(front, 1);
-            wanted.push(((room, Part::Table(i)), image, corner, z, Some(size)));
+        for (i, (table, on)) in frame.tables.iter().enumerate() {
+            let Some(on) = *on else {
+                continue;
+            };
+            let balls = (SpriteKind::Table(on), camera.scale);
+            let sent = self.sprite(out, balls, || game_table::sprite(camera.scale, on));
+            let (x, y) = camera.pixel(table.anchor().0, table.anchor().1);
+            let corner = (x - sent.anchor.0, y - sent.anchor.1);
+            let z = depth(table.front(), 1);
+            wanted.push((
+                (room, Part::Table(i)),
+                sent.image,
+                corner,
+                z,
+                Some(sent.size),
+            ));
         }
         for agent in &frame.agents {
             let feet = agent.feet(&camera);
@@ -225,12 +239,10 @@ impl Kitty {
         // Placements of a deleted image go with it.
         if let Some(old) = self.floors[room.index()].take() {
             delete_image(out, old.background);
-            let layers = old.overlays.iter().chain(&old.tables);
-            layers.for_each(|o| delete_image(out, o.0));
+            old.overlays.iter().for_each(|o| delete_image(out, o.0));
         }
-        let floor = |&(r, part): &Slot| {
-            r == room && matches!(part, Part::Background | Part::Overlay(_) | Part::Table(_))
-        };
+        let floor =
+            |&(r, part): &Slot| r == room && matches!(part, Part::Background | Part::Overlay(_));
         self.placed.retain(|slot, _| !floor(slot));
         let layers = render::layers(frame.layout, frame.fade);
         let background = self.id();
@@ -244,13 +256,11 @@ impl Kitty {
             sent.collect()
         };
         let overlays = send(layers.overlays);
-        let tables = send(layers.tables);
         let key = (frame.layout.camera, frame.fade);
         self.floors[room.index()] = Some(Floor {
             key,
             background,
             overlays,
-            tables,
         });
     }
 
@@ -356,8 +366,8 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::avatar::draw::{Colours, Pose};
     use crate::scene::camera::Camera;
-    use crate::scene::floor::Drawn;
     use crate::scene::layout::{Facing, Layout};
+    use crate::scene::room_frame::Drawn;
 
     fn text(out: &mut Vec<u8>) -> String {
         String::from_utf8_lossy(&std::mem::take(out)).into_owned()
@@ -373,6 +383,7 @@ mod tests {
             facing: Facing::Down,
             frame: 0,
             selected: false,
+            drink: None,
             act: None,
         };
         let frame = |x| RoomFrame {
@@ -387,6 +398,7 @@ mod tests {
                 x,
                 y: 150,
             }],
+            tables: Vec::new(),
         };
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));

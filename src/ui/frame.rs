@@ -106,8 +106,8 @@ pub fn draw(
         None => false,
     };
     if office && !drawn {
-        let beat = sprites::beat(now);
-        ascii_office::draw(rows, ui, beat, top_area, buf, &mut hits);
+        let step = sprites::step(now);
+        ascii_office::draw(rows, ui, step, top_area, buf, &mut hits);
     } else if !office {
         let note = text::fit(TOO_SMALL, usize::from(top_area.width));
         let x = top_area.x + (top_area.width - text::width(&note) as u16) / 2;

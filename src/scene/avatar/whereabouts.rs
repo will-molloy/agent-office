@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::domain::room::Room;
 use crate::scene::floor::Shown;
-use crate::scene::layout::{Facing, Layout};
-use crate::scene::props::Side;
+use crate::scene::layout::{Drink, Facing};
+use crate::scene::props::{Prop, Side};
 use crate::scene::route::Point;
 use crate::scene::walk::Walk;
 
@@ -21,7 +21,7 @@ pub type Spot = (Point, Option<usize>);
 pub enum Entrance {
     Door(Side),
 
-    /// The door nearer its place.
+    /// The door nearer where it is going.
     Nearer,
 
     /// None: it appears at its place.
@@ -43,20 +43,68 @@ impl Exit {
     }
 }
 
-/// Where an avatar is, and whether it is moving there. Places index its room's layout's places.
+/// An avatar's place in its room's layout, and when it took it, which seeds
+/// where it stands there and what it does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seat {
+    pub place: usize,
+    pub since: Duration,
+}
+
+/// A trip from a place to one of the room's prop stops, whose place stays its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Visit {
+    /// Its stop, in the room's layout's props, and the prop that stood there.
+    pub stop: usize,
+    pub prop: Prop,
+
+    /// When it set off, which seeds where it stands; when it gets there;
+    /// and when it sets off back.
+    pub since: Duration,
+    pub arrived: Duration,
+    pub until: Duration,
+}
+
+/// Where a walk inside a room ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Goal {
+    Place(Seat),
+
+    /// The drinks machine at `at` pouring `drink`, on the way to its place.
+    Station {
+        drink: Drink,
+        at: Point,
+        seat: Seat,
+    },
+    Prop {
+        seat: Seat,
+        visit: Visit,
+    },
+}
+
+impl Goal {
+    pub fn seat(self) -> Seat {
+        match self {
+            Goal::Place(seat) | Goal::Station { seat, .. } | Goal::Prop { seat, .. } => seat,
+        }
+    }
+}
+
+/// Where an avatar is, and whether it is moving there. Places index its
+/// room's layout's places.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Whereabouts {
     /// At its place, once it has one, without having walked there: from the
     /// office's first frame, or from its room's panel being resized.
-    Appeared(Option<usize>),
+    Appeared(Option<Seat>),
 
     /// Off its room's picture, due in through `entrance` from `not_before`
-    /// once it has a place, and walking out of the room it left while
-    /// `exit` lasts.
+    /// once it has somewhere to go, and walking out of the room it left
+    /// while `exit` lasts.
     Due {
         entrance: Entrance,
         not_before: Duration,
-        place: Option<usize>,
+        goal: Option<Goal>,
         exit: Option<Exit>,
     },
 
@@ -64,9 +112,24 @@ pub enum Whereabouts {
     Standing(Spot),
     Walking {
         walk: Walk,
-        place: usize,
+        goal: Goal,
     },
-    Placed(usize),
+
+    /// Taking `drink` at a drinks machine from `since`, then walking to its place.
+    Grabbing {
+        drink: Drink,
+        at: Point,
+        since: Duration,
+        seat: Seat,
+    },
+    Placed {
+        seat: Seat,
+        arrived: Duration,
+    },
+    Visiting {
+        seat: Seat,
+        visit: Visit,
+    },
 
     /// Gone home, and walking out of the office.
     Leaving(Exit),
@@ -75,8 +138,16 @@ pub enum Whereabouts {
 /// How an avatar is drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seen {
-    /// At this place in its room.
-    Place(usize),
+    /// At its place since `arrived`.
+    At {
+        seat: Seat,
+        arrived: Duration,
+    },
+    Visiting(Visit),
+    Grabbing {
+        at: Point,
+        since: Duration,
+    },
 
     /// Walking in `room`, at this frame of the walk cycle.
     Walking {
@@ -85,24 +156,4 @@ pub enum Seen {
         facing: Facing,
         frame: u8,
     },
-}
-
-pub fn spot(layout: &Layout, place: usize) -> Spot {
-    let p = layout.places[place];
-    ((p.x, p.y), p.piece)
-}
-
-/// The walk in through `entrance` to `place`, setting off at `start`.
-pub fn walk_in(shown: &Shown, entrance: Entrance, place: usize, start: Duration) -> Whereabouts {
-    let to = spot(&shown.layout, place);
-    let side = match entrance {
-        Entrance::Door(side) => side,
-        Entrance::Nearer => shown.walkway.nearer(to.0.0),
-        Entrance::Appear => return Whereabouts::Appeared(Some(place)),
-    };
-    let route = shown.walkway.walk_in(side, to);
-    Whereabouts::Walking {
-        walk: Walk { route, start },
-        place,
-    }
 }

@@ -33,12 +33,14 @@ pub mod scene {
     pub mod camera;
     pub mod desk;
     pub mod floor;
+    pub mod game_table;
     pub mod gesture;
     pub mod growth;
     pub mod layout;
     pub mod props;
     pub mod raster;
     pub mod render;
+    pub mod room_frame;
     pub mod route;
     pub mod tiers;
     pub mod uses;
