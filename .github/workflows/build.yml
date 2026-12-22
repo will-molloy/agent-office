@@ -15,6 +15,8 @@ env:
 
 jobs:
   build:
+    # In a stack, only the bottom PR targets main. The others build once the PRs below them merge.
+    if: github.event_name == 'push' || github.event.pull_request.base.ref == 'main'
     strategy:
       fail-fast: false
       matrix:
