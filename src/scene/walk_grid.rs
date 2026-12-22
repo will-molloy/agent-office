@@ -1,10 +1,12 @@
 //! Where agents can walk in a room, and the routes they take.
 //!
-//! The floor inside the walls is cut into square cells a quarter of a tile
+//! The floor inside the walls is cut into square cells an eighth of a tile
 //! wide. Each cell belongs to the first piece of furniture covering any of
 //! it, and is open when none does. Routes are found with A* over open cells,
 //! moving along rows and columns and turning as little as possible. A walker
-//! may enter the pieces it starts and ends in, such as its chair.
+//! may enter the pieces it starts and ends in, such as its chair. A start or
+//! end point in a cell that another piece covers, such as a spot on a piece's
+//! edge, is joined to the open cells beside it by a straight step.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -14,7 +16,7 @@ use crate::scene::props::Side;
 use crate::scene::route::{Point, Route};
 
 /// A cell's width, in tiles.
-const CELL: f32 = 0.25;
+const CELL: f32 = 0.125;
 
 /// Which piece covers each cell of one layout's floor.
 #[derive(Clone, Debug, PartialEq)]
@@ -102,14 +104,17 @@ impl WalkGrid {
         (to, to_piece): (Point, Option<usize>),
     ) -> Route {
         let own = [from_piece, to_piece];
-        let cells = self.search(self.cell(from), self.cell(to), &own);
+        let mut cells = self
+            .search(self.cell(from), self.cell(to), &own)
+            .unwrap_or_default();
+        if cells.first().is_some_and(|&c| !self.open(c, &own)) {
+            cells.remove(0);
+        }
+        if cells.last().is_some_and(|&c| !self.open(c, &own)) {
+            cells.pop();
+        }
         let mut all = vec![from];
-        all.extend(
-            cells
-                .unwrap_or_default()
-                .into_iter()
-                .map(|c| self.centre(c)),
-        );
+        all.extend(cells.into_iter().map(|c| self.centre(c)));
         all.push(to);
         all.dedup();
         let mut points = vec![all[0]];
@@ -129,8 +134,8 @@ impl WalkGrid {
     /// A* over open cells four ways, with a turn costing half a step. The
     /// goal is always open. Ties pop in order of cell, then direction.
     fn search(&self, start: Cell, goal: Cell, own: &[Option<usize>]) -> Option<Vec<Cell>> {
-        const STEP: u32 = 2;
-        const TURN: u32 = 1;
+        const STEP: u32 = 4;
+        const TURN: u32 = 2;
         const STEPS: [(isize, isize); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
         let index = |(c, r): Cell, dir: usize| (r * self.columns + c) * 4 + dir;
         let cell_of = |at: usize| (at / 4 % self.columns, at / 4 / self.columns);
@@ -181,9 +186,85 @@ impl WalkGrid {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::domain::room::{Department, Room};
     use crate::scene::camera::Camera;
+    use crate::scene::layout::Furniture;
+    use crate::scene::walkway::Walkway;
+
+    /// Every `(tier, room, place, piece)` where a route between a door and
+    /// a place passes through a piece, other than the chair it ends in.
+    fn crossings() -> Vec<(usize, Room, usize, usize)> {
+        let mut found = vec![];
+        for room in Room::ALL {
+            for tier in [2, 4, 8, 12, 20] {
+                let layout = Layout::new(Camera::new(room, tier, 2000, 600));
+                let way = Walkway::new(&layout);
+                for (i, place) in layout.places.iter().enumerate() {
+                    let to = ((place.x, place.y), place.piece);
+                    let routes = [Side::Left, Side::Right].map(|side| {
+                        let ends = way.walk_in(side, to);
+                        let back = way.walk_out(to, side, Duration::ZERO).route;
+                        [ends, back]
+                    });
+                    for route in routes.iter().flatten() {
+                        for (k, piece) in layout.pieces.iter().enumerate() {
+                            let chair = matches!(piece.furniture, Furniture::Chair(_));
+                            if (chair && place.piece == Some(k))
+                                || found.contains(&(tier, room, i, k))
+                            {
+                                continue;
+                            }
+                            if passes_through(route, &piece.foot) {
+                                found.push((tier, room, i, k));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether `route` goes through the inside of `foot`.
+    fn passes_through(route: &Route, foot: &Tiles) -> bool {
+        const EDGE: f32 = 0.01;
+        route.points().windows(2).any(|w| {
+            let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+            (0..=200).any(|s| {
+                let t = s as f32 / 200.0;
+                let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                x > foot.x0 + EDGE && x < foot.x1 - EDGE && y > foot.y0 + EDGE && y < foot.y1 - EDGE
+            })
+        })
+    }
+
+    #[test]
+    fn no_route_to_or_from_a_place_passes_through_furniture() {
+        assert_eq!(crossings(), []);
+    }
+
+    #[test]
+    fn a_route_to_a_couch_seat_comes_in_from_the_front() {
+        let layout = Layout::new(Camera::new(Room::Idle, 8, 2000, 600));
+        let grid = WalkGrid::new(&layout);
+        let seat = layout.places[6];
+        let route = grid.route(((0.825, 8.125), None), ((seat.x, seat.y), seat.piece));
+
+        assert_eq!(
+            route.points(),
+            [
+                (0.825, 8.125),
+                (0.8875, 8.1875),
+                (0.8875, 3.8125),
+                (15.7625, 3.8125),
+                (15.7625, 2.8125),
+                (seat.x, seat.y)
+            ]
+        );
+    }
 
     #[test]
     fn a_route_goes_round_furniture_and_into_the_chair_it_ends_in() {
@@ -196,9 +277,9 @@ mod tests {
             route.points(),
             [
                 (1.0, 4.5),
-                (1.075, 4.625),
-                (1.075, 2.375),
-                (6.075, 2.375),
+                (1.0125, 4.5625),
+                (1.0125, 2.3125),
+                (6.1375, 2.3125),
                 (seat.x, seat.y)
             ]
         );
