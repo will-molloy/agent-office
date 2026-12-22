@@ -8,7 +8,7 @@ use crate::scene::props::{
     couch_set, dartboard, drinks, easel, fish_tank, jukebox, lab_bench, pinboard, plant, pool,
     printer, rack, reading_table, screens, table_tennis, test_rack, vending, whiteboard,
 };
-use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
+use crate::scene::room_shell::style::{FloorPattern, Openings, Rugs, Style, WallFinish};
 use crate::scene::theme::Theme;
 
 pub static THEME: Theme = Theme {
@@ -19,6 +19,7 @@ pub static THEME: Theme = Theme {
         floor: FloorPattern::Checker,
         wall: WallFinish::Plain,
         openings: Openings::Windows,
+        rugs: Rugs::None,
     },
     glows: |_| Vec::new(),
     outfit: Outfit {

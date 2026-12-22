@@ -14,7 +14,7 @@ use crate::scene::palette::Palette;
 use crate::scene::props::{Furnishings, Origin, Prop, Rooms, Sided, Walls};
 use crate::scene::raster::Raster;
 use crate::scene::room_frame::Drawn;
-use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
+use crate::scene::room_shell::style::{FloorPattern, Openings, Rugs, Style, WallFinish};
 use crate::scene::route::Point;
 use crate::scene::theme::Theme;
 use crate::scene::uses::{Action, Play, Uses, here, prop};
@@ -164,6 +164,7 @@ pub static THEME: Theme = Theme {
         floor: FloorPattern::Checker,
         wall: WallFinish::Plain,
         openings: Openings::Windows,
+        rugs: Rugs::None,
     },
     rooms: Rooms {
         research: WALLS,

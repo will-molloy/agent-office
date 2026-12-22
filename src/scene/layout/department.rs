@@ -22,6 +22,7 @@ impl Layout {
         let front_seat = by + FRONT_DESK_Y + DESK_D + SEAT_GAP;
         let front = (by + FRONT_DESK_Y, front_seat, Facing::Up);
         let (grid_x, grid_y) = (self.camera.left, self.camera.top);
+        let first_piece = self.pieces.len();
         let seats = [back, front].map(|(y, seat_y, facing)| {
             let (x, y) = (grid_x + x, grid_y + y);
             let (sx, sy) = (grid_x + middle, grid_y + seat_y);
@@ -43,6 +44,8 @@ impl Layout {
             self.pieces.extend([chair, desk]);
             (sx, sy, facing, piece)
         });
+        let feet = self.pieces[first_piece..].iter().map(|piece| piece.foot);
+        self.desk_pairs.extend(feet.reduce(Tiles::spanning));
         self.pair(Fixture::DeskPair, seats);
     }
 }
