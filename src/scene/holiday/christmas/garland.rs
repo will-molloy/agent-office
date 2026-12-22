@@ -12,6 +12,7 @@
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::{Scale, WALL_Z};
 use crate::scene::glow::{Glow, Kind};
+use crate::scene::holiday::swag::{HANG, SAG, SPAN, bows, drop, swags as scallops};
 use crate::scene::layout::Layout;
 use crate::scene::palette::Palette;
 use crate::scene::raster::{Raster, Rgb, dark, light};
@@ -19,25 +20,6 @@ use crate::scene::room_shell::grain::{PX_X, PX_Z, fine};
 
 const GREEN: Rgb = (44, 122, 66);
 const BOW: Rgb = (208, 40, 48);
-
-/// How wide a scallop is between two bows, in art pixels.
-pub const SPAN: i32 = 16;
-
-/// How far a scallop's lower edge hangs below its bows, at the deepest.
-const SAG: f32 = 2.0;
-
-/// The height of the garland's lower edge at a bow and over an opening, in
-/// art pixels above the floor. An opening's frame or banner rod reaches at
-/// most one pixel below it.
-const HANG: i32 = 25;
-
-/// How far the garland keeps beyond an opening, and from the wall's ends,
-/// so a bow is whole, in art pixels.
-const OPENING_GAP: i32 = 5;
-const END_GAP: i32 = 3;
-
-/// How wide an opening is, in art pixels.
-const OPENING: f32 = 25.6;
 
 /// Where each bulb hangs along a scallop, in art pixels from its bow.
 const BULBS: [i32; 3] = [4, 8, 12];
@@ -62,63 +44,7 @@ pub static BULBS_KIND: Kind = Kind {
 };
 
 /// The lowest art pixel row a bulb hangs in, which is where its glow is anchored.
-const LOW: i32 = HANG - SAG as i32 - 1;
-
-/// The bows' art pixels across the wall, in order, for each run of wall
-/// between openings.
-fn runs(layout: &Layout) -> Vec<(i32, i32)> {
-    let wall = (layout.camera.floor_w / PX_X).floor() as i32;
-    let mut edges: Vec<(i32, i32)> = layout
-        .windows
-        .iter()
-        .map(|&x| {
-            let left = (x / PX_X).floor() as i32 - OPENING_GAP;
-            (left, (x / PX_X + OPENING).ceil() as i32 + OPENING_GAP)
-        })
-        .collect();
-    edges.sort_unstable();
-    let mut runs = Vec::new();
-    let mut from = 0;
-    for (left, right) in edges {
-        runs.push((from, left));
-        from = right;
-    }
-    runs.push((from, wall));
-    runs
-}
-
-/// The art pixel each scallop starts at, for the wall of `layout`: as many as
-/// fit in each run of wall between openings, centred in it.
-fn bows(layout: &Layout) -> Vec<i32> {
-    let mut bows = Vec::new();
-    for (from, to) in runs(layout) {
-        let room = to - from - 2 * END_GAP;
-        let count = room.div_euclid(SPAN);
-        if count < 1 {
-            continue;
-        }
-        let first = from + (to - from - count * SPAN) / 2;
-        bows.extend((0..=count).map(|k| first + k * SPAN));
-    }
-    bows
-}
-
-/// How many art pixels the lower edge hangs below its bows at pixel `px`,
-/// when a scallop starts at `start`.
-fn drop(px: i32, start: i32) -> i32 {
-    let t = ((px - start) as f32 + 0.5) / SPAN as f32;
-    (SAG * 4.0 * t * (1.0 - t)).round() as i32
-}
-
-/// The scallops' starting pixels, in pairs of a start and the next start, in
-/// each run, without the bow that ends one run and the bow that starts the next.
-fn scallops(layout: &Layout) -> Vec<i32> {
-    let bows = bows(layout);
-    bows.windows(2)
-        .filter(|w| w[1] - w[0] == SPAN)
-        .map(|w| w[0])
-        .collect()
-}
+const LOW: i32 = HANG - SAG - 1;
 
 /// Draws the valance across the wall `layout`'s room has, with a bow at each
 /// end of every scallop.
@@ -191,42 +117,4 @@ fn bulbs(palette: &Palette, scale: Scale, frame: u8) -> Sprite {
             r.on_front(0.0, (x, x + PX_X), (z, z + PX_Z), colour);
         }
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::room::Room;
-    use crate::scene::camera::Camera;
-
-    #[test]
-    fn every_scallop_hangs_clear_of_the_openings_and_the_walls_ends() {
-        for room in Room::ALL {
-            for (tier, (w, h)) in [(2, (900, 600)), (4, (900, 600)), (12, (1600, 900))] {
-                let layout = Layout::new(Camera::new(room, tier, w, h));
-                let width = (layout.camera.floor_w / PX_X).floor() as i32;
-                let starts = scallops(&layout);
-                assert!(!starts.is_empty(), "{room:?} tier {tier}");
-                for start in starts {
-                    assert!(start >= END_GAP && start + SPAN <= width - END_GAP);
-                    for &x in &layout.windows {
-                        let (left, right) = (x / PX_X, x / PX_X + OPENING);
-                        let apart = (start + SPAN) as f32 + OPENING_GAP as f32 <= left
-                            || right + OPENING_GAP as f32 <= start as f32;
-                        assert!(apart, "{room:?} tier {tier}: scallop {start} at window {x}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_scallop_is_flat_at_its_bows_and_hangs_two_pixels_in_the_middle() {
-        let drops: Vec<i32> = (0..SPAN).map(|px| drop(px, 0)).collect();
-
-        assert_eq!(drops[0], 0);
-        assert_eq!(drops[SPAN as usize - 1], 0);
-        assert_eq!(drops[SPAN as usize / 2], 2);
-        assert!(drops.windows(2).all(|w| (w[0] - w[1]).abs() <= 1));
-    }
 }

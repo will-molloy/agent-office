@@ -11,6 +11,7 @@ mod christmas;
 #[cfg(test)]
 pub mod fixture;
 pub mod spots;
+pub mod swag;
 
 use chrono::NaiveDate;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
