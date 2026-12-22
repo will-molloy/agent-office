@@ -1,0 +1,98 @@
+//! Builders for synthetic transcripts.
+
+
+use chrono::{DateTime, Utc};
+
+use crate::domain::transcript::{Ask, Event, Line, Tool, ToolCall, ToolInput, ToolResult};
+
+/// The UTC time of day `time`, such as `10:00:00`, on the day every synthetic line is written.
+pub fn at(time: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(&format!("2026-01-01T{time}Z"))
+        .unwrap()
+        .to_utc()
+}
+
+/// A call to `name` with `id` and input fields given as JSON keys and values.
+pub fn call(name: &str, fields: &[(&str, &str)]) -> ToolCall {
+    let mut call = ToolCall {
+        id: None,
+        tool: Tool::named(name),
+        input: ToolInput::default(),
+    };
+    for &(key, value) in fields {
+        let input = &mut call.input;
+        let field = match key {
+            "id" => &mut call.id,
+            "file_path" => &mut input.file_path,
+            "command" => &mut input.command,
+            "pattern" => &mut input.pattern,
+            "url" => &mut input.url,
+            "subagent_type" => &mut input.subagent_type,
+            "description" => &mut input.description,
+            "skill" => &mut input.skill,
+            _ => panic!("unknown tool call field {key}"),
+        };
+        *field = Some(value.to_owned());
+    }
+    call
+}
+
+pub fn line(time: &str, events: Vec<Event>) -> Line {
+    Line {
+        at: Some(at(time)),
+        events,
+        ..Line::default()
+    }
+}
+
+/// Asks the person as call `id`.
+pub fn ask(id: &str, ask: Ask) -> ToolCall {
+    ToolCall {
+        tool: Tool::Ask(ask),
+        ..call("?", &[("id", id)])
+    }
+}
+
+pub fn tool_use(time: &str, call: ToolCall) -> Line {
+    line(time, vec![Event::ToolUse(Box::new(call))])
+}
+
+pub fn result(time: &str, id: Option<&str>, is_error: bool) -> Line {
+    let id = id.map(str::to_owned);
+    line(time, vec![Event::ToolResult(ToolResult { id, is_error })])
+}
+
+/// Edits `main.rs` as call `e1` at 10:00:00, on a ticket branch.
+pub fn edit() -> Line {
+    let call = call(
+        "Edit",
+        &[
+            ("id", "e1"),
+            ("file_path", "/home/dev/api-repo/src/main.rs"),
+        ],
+    );
+    Line {
+        cwd: Some("/home/dev/api-repo".into()),
+        branch: Some("feat/abc-123-health".into()),
+        model: Some("claude-opus-5-5".into()),
+        ..tool_use("10:00:00", call)
+    }
+}
+
+/// The edit's result at 10:00:01.
+pub fn edit_done() -> Line {
+    result("10:00:01", Some("e1"), false)
+}
+
+/// Runs `cargo build` as call `b1` at 10:00:00.
+pub fn build() -> Line {
+    let call = call("Bash", &[("id", "b1"), ("command", "cargo build")]);
+    tool_use("10:00:00", call)
+}
+
+/// Replies at 10:01:00.
+pub fn reply() -> Line {
+    let preview = "Done".to_owned();
+    line("10:01:00", vec![Event::Reply { preview }])
+}
+
