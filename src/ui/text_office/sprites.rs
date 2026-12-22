@@ -38,8 +38,8 @@ pub enum Pose {
 
 impl Pose {
     /// What an agent at `presence` is doing, or `None` once it has gone home.
-    pub fn of(presence: Presence) -> Option<Pose> {
-        match presence {
+    pub fn of(presence: &Presence) -> Option<Pose> {
+        match *presence {
             Presence::Desk {
                 status: Status::Idle(_),
                 ..
@@ -47,6 +47,7 @@ impl Pose {
             Presence::Desk {
                 room,
                 status: Status::Active,
+                ..
             } => Some(match room {
                 Department::Research => Pose::Reading,
                 Department::Design => Pose::Sketching,
@@ -219,16 +220,20 @@ mod tests {
         let desk = |status| Presence::Desk {
             room: Department::Test,
             status,
+            attention: None,
         };
         let idle = Duration::from_secs(5);
         let presences = [
             desk(Status::Active),
             desk(Status::Idle(idle)),
-            Presence::IdleRoom { idle },
+            Presence::IdleRoom {
+                idle,
+                attention: None,
+            },
         ];
 
         assert_eq!(
-            presences.map(Pose::of),
+            presences.each_ref().map(Pose::of),
             [
                 Some(Pose::Testing),
                 Some(Pose::Snoozing),

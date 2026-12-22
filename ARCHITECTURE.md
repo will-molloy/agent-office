@@ -23,7 +23,7 @@ flowchart TB
 
     subgraph main["Main thread"]
         direction LR
-        rows["Ui::rows<br>Presence::of(now)"] --> draw["frame::draw"]
+        rows["Ui::rows<br>Presence::of(now)<br>Attention::of(now)"] --> draw["frame::draw"]
     end
 
     draw --> terminal["Terminal"]
@@ -53,19 +53,21 @@ The other three threads each send a `Wake` down one channel, so the main loop wa
 `thread::spawn` runs it on a thread of its own, which reads on file events.
 
 - A `notify` watcher on the root sends each change to the thread as a `Message`.
-  The thread gathers each burst for `DEBOUNCE` (100 ms).
+  The thread gathers each burst for `DEBOUNCE`.
   Then `Watch::poll_paths` reads the lines appended to the tracked transcripts that changed.
 - `Watch::rescan` asks `Discovery::find` for the transcripts in the window.
   It drops transcripts that left the window, starts tracking new ones, polls, and rereads each working directory's `aidlc-state.md` once.
   - A `Scan::Partial` skips project and `subagents` folders modified before the window, unless they hold a transcript the last scan found.
   - A `Scan::Full` looks in every folder, which catches an old transcript that starts changing again.
 - The thread picks the scan.
-  - An untracked transcript or a new folder asks for a partial rescan, at most once per `RESCAN_RATE_LIMIT` (3 s).
-  - A full rescan runs every `FULL_SCAN_EVERY` (30 s), which also catches missed events.
+  - An untracked transcript or a new folder asks for a partial rescan, at most once per `RESCAN_RATE_LIMIT`.
+  - A full rescan runs every `FULL_SCAN_EVERY`, which also catches missed events.
   - `Rescan::request` from the main loop runs a full rescan at once.
+- `Discovery::find` also finds transcripts past the window but within `--keep-attention`.
+  `Watch::rescan` reads each one, keeps it while its agent has sticky attention, and otherwise settles it until its modified time changes.
 - When the watcher can't start or fails, such as on some network drives, the thread polls instead.
   A partial rescan runs every `RESCAN_RATE_LIMIT`, which also reads every tracked transcript.
-- A new transcript is read from its last `BACKLOG_BYTES` (1 MiB).
+- A new transcript is read from its last `BACKLOG_BYTES`.
   Its start time comes from its first lines.
 - `parse` turns each JSON line into a `Line`, and `AgentState::apply` folds it in.
 - After a pass that changed anything, or after a requested rescan, it builds an `Agent` from each state and publishes them all as one `Arc<[Agent]>`, ordered by transcript path.
@@ -88,14 +90,19 @@ Each agent has one transcript, and each transcript line becomes a `Line`: its ti
   `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
 - `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
   An agent sits at its desk in its department, waits in the Idle room, or has gone home, depending on how long it has been idle.
+- At a desk or in the Idle room, the `Presence` also carries the agent's `Attention`, if it has one.
+  An agent that has gone home needs no attention.
 
-Only `Presence::of` reads the clock, and it takes the time as an argument.
+Only `Presence::of` and `Attention::of` read the clock, and they take the time as an argument.
 The same lines always give the same `Agent`.
 
-`apply` asks three modules what each tool call means.
+`attention` decides what an agent needs from the person.
+`Attention::of` walks its private `RULES` table, and the first rule that matches gives the agent's one `Attention`.
+Sticky attention keeps a transcript tracked past `--window` for up to `--keep-attention`.
 
-- `rules` holds `RULES`, an ordered table of conditions and departments where the first match wins.
-- `classify` picks a `Department` by walking `RULES`.
+`apply` asks two modules what each tool call means.
+
+- `classify` picks a `Department` by walking its private `RULES` table, where the first match wins.
   A call that matches no rule leaves the agent where it is.
 - `tool_summary` turns the call into a short `ToolSummary`: the tool name and a short target, never file contents, full paths or full commands.
 
@@ -106,12 +113,13 @@ The same lines always give the same `Agent`.
 - `Wake::Input` brings a key, click or resize.
 - `Wake::Agents` brings the watch thread's latest agents.
 - `Wake::Stop` brings a stop signal.
-- The redraw timer fires every `REDRAW_EVERY` (2 s) while there are agents, so ages and statuses stay current and the sprites step.
+- The redraw timer fires every `REDRAW_EVERY` while there are agents, so ages and statuses stay current and the sprites step.
 
 Each pass draws the frame from scratch.
 
 - `Ui::rows` pairs each `Agent` with its `Presence` and age in a `Row`.
-  It groups the rows as working, idle, then home, and sorts each group by the chosen `Sort`.
+  It groups the rows as need attention, working, idle, then home.
+  It sorts the need attention group newest first, and the others by the chosen `Sort`.
 - `Ui::reconcile` repairs the selection after agents come and go.
 - `frame::draw` draws the border with the header counts and key hints, the text office when it fits, the table and any open pane.
   It fits every text with `text::fit`, so nothing clips.
@@ -124,6 +132,7 @@ Each pass draws the frame from scratch.
   `Pose::of` picks a pose from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
   Each pose has a few frames of `ROWS` rows and `WIDTH` columns.
   `sprites::beat` turns the time into the frame to show, so the sprites step on each redraw and a snapshot at `--now` is always the same.
+- With `--bell`, a drawn frame that shows attention the last drawn frame didn't rings the terminal bell once.
 
 Input goes back through the same state.
 
@@ -132,7 +141,7 @@ Input goes back through the same state.
   It may return an `Effect`, which is `Quit` or `Rescan`.
 
 A stop signal ends the loop, so the terminal is restored on the way out.
-If the process is still running `STOP_GRACE` (1 s) later, the signal thread exits it.
+If the process is still running `STOP_GRACE` later, the signal thread exits it.
 
 `--snapshot` skips the threads.
 `run::snapshot` rescans once on the calling thread, places the agents at `--now` or the current time, and prints one frame as text.

@@ -43,8 +43,9 @@ pub struct Row<'a> {
 
 impl Ui {
     /// `agents`, given in path order, placed at `now` and put in
-    /// table order: grouped as working, idle, then home, and sorted by the
-    /// chosen sort within each group.
+    /// table order: grouped as need attention, working, idle, then home. Agents
+    /// that need attention come newest first, and the other groups follow
+    /// the chosen sort.
     pub fn rows<'a>(&self, agents: &'a [Agent], now: DateTime<Utc>) -> Vec<Row<'a>> {
         let row = |agent: &'a Agent| {
             let presence = Presence::of(agent, now, &self.thresholds);
@@ -72,7 +73,12 @@ impl Ui {
                 Sort::Recent => b.agent.last_at.cmp(&a.agent.last_at),
             };
             let group = a.presence.group().cmp(&b.presence.group());
-            group.then(by_sort).then(a.agent.id.cmp(&b.agent.id))
+            let since = |r: &Row| r.presence.attention().map(|n| n.since);
+            let newest = since(b).cmp(&since(a));
+            group
+                .then(newest)
+                .then(by_sort)
+                .then(a.agent.id.cmp(&b.agent.id))
         });
         rows
     }
@@ -84,12 +90,13 @@ mod tests {
     use crate::test_utils::{at, call, edit, edit_done, line, named, reply, tool_use};
 
     #[test]
-    fn rows_group_working_before_idle_then_sort_within_groups() {
+    fn rows_put_the_newest_attention_first_then_sort_within_groups() {
         let early = vec![line("09:00:00", vec![]), edit(), edit_done()];
         let agents = [
             named("a", "Zed", vec![tool_use("10:00:30", call("Read", &[]))]),
             named("b", "Amy", vec![edit(), edit_done(), reply()]),
             named("c", "Bob", early),
+            named("d", "Cal", vec![tool_use("10:01:55", call("Read", &[]))]),
         ];
         let order = |sort| {
             let ui = Ui {
@@ -100,9 +107,9 @@ mod tests {
             rows.map(|r| r.agent.label.as_str()).collect::<Vec<_>>()
         };
 
-        assert_eq!(order(Sort::Room), ["Zed", "Bob", "Amy"]);
-        assert_eq!(order(Sort::Agent), ["Bob", "Zed", "Amy"]);
-        assert_eq!(order(Sort::Age), ["Bob", "Zed", "Amy"]);
-        assert_eq!(order(Sort::Recent), ["Zed", "Bob", "Amy"]);
+        assert_eq!(order(Sort::Room), ["Amy", "Zed", "Cal", "Bob"]);
+        assert_eq!(order(Sort::Agent), ["Amy", "Zed", "Bob", "Cal"]);
+        assert_eq!(order(Sort::Age), ["Amy", "Zed", "Bob", "Cal"]);
+        assert_eq!(order(Sort::Recent), ["Amy", "Zed", "Cal", "Bob"]);
     }
 }

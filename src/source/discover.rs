@@ -11,7 +11,7 @@
 //! `<project>` encodes the session's working directory. Discovery reads only
 //! directory listings, file metadata and the small subagent `.meta.json` files.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,6 +42,9 @@ pub struct Scope {
 
     /// Transcripts modified within this long are tracked.
     pub window: Duration,
+
+    /// An older transcript is tracked while its agent needs the person, up to this old.
+    pub keep_attention: Duration,
 }
 
 /// How far a scan looks.
@@ -72,6 +75,10 @@ pub struct Discovery {
 
     /// The transcripts the last scan found, sorted.
     found: Vec<PathBuf>,
+
+    /// Transcripts past the window whose agents needed nothing, by the
+    /// modified time they had then.
+    settled: HashMap<PathBuf, SystemTime>,
 }
 
 impl Discovery {
@@ -79,6 +86,7 @@ impl Discovery {
         Discovery {
             scope,
             found: Vec::new(),
+            settled: HashMap::new(),
         }
     }
 
@@ -86,10 +94,11 @@ impl Discovery {
         &self.scope.root
     }
 
-    /// The transcripts in the window at `now` that `scan` reaches, sorted by
-    /// path. Finished subagents are left out.
+    /// The transcripts `scan` reaches at `now`, sorted by path: those in the
+    /// window, and older ones within `keep_attention` that changed since they
+    /// settled. Finished subagents are left out.
     pub fn find(&mut self, now: SystemTime, scan: Scan) -> Vec<TranscriptRef> {
-        let window = self.scope.window;
+        let window = self.scope.window.max(self.scope.keep_attention);
         let found = {
             let folders: HashSet<&Path> = self
                 .found
@@ -104,7 +113,25 @@ impl Discovery {
             walk(&self.scope.root, window, now, enter)
         };
         self.found = found.iter().map(|t| t.path.clone()).collect();
+        self.settled
+            .retain(|path, _| self.found.binary_search(path).is_ok());
+        let settled = |t: &TranscriptRef| self.settled.get(&t.path) == Some(&t.modified);
         found
+            .into_iter()
+            .filter(|t| !self.past_window(t, now) || !settled(t))
+            .collect()
+    }
+
+    /// Whether `transcript` last changed before the window.
+    pub fn past_window(&self, transcript: &TranscriptRef, now: SystemTime) -> bool {
+        let age = now.duration_since(transcript.modified).unwrap_or_default();
+        age > self.scope.window
+    }
+
+    /// Stops finding `transcript` until it changes.
+    pub fn settle(&mut self, transcript: &TranscriptRef) {
+        let path = transcript.path.clone();
+        self.settled.insert(path, transcript.modified);
     }
 }
 
@@ -276,27 +303,42 @@ mod tests {
 
     /// Finds three hours ahead of the clock, so every folder looks out of scope.
     #[test]
-    fn find_skips_old_folders_until_a_full_scan() {
+    fn find_skips_old_folders_until_a_full_scan_and_settled_transcripts_until_they_change() {
         let root = temp_dir("find");
         let (recent, old) = (root.join("-recent"), root.join("-old"));
         fs::create_dir_all(&recent).unwrap();
         fs::create_dir_all(&old).unwrap();
         let now = SystemTime::now() + 3 * HOUR;
-        let (r1, o1) = (recent.join("r1.jsonl"), old.join("o1.jsonl"));
+        let (r1, o1, o2) = (
+            recent.join("r1.jsonl"),
+            old.join("o1.jsonl"),
+            old.join("o2.jsonl"),
+        );
         touch(&r1, now);
         touch(&o1, now - 3 * HOUR);
         let scope = Scope {
             root: root.clone(),
             window: HOUR,
+            keep_attention: 2 * HOUR,
         };
         let mut discovery = Discovery::new(scope);
 
         assert_eq!(names(discovery.find(now, Scan::Full)), ["r1.jsonl"]);
-        touch(&o1, now);
+        touch(&o1, now - Duration::from_mins(90));
+        touch(&o2, now);
         assert_eq!(names(discovery.find(now, Scan::Partial)), ["r1.jsonl"]);
+        let found = discovery.find(now, Scan::Full);
+        assert_eq!(names(found.clone()), ["o1.jsonl", "o2.jsonl", "r1.jsonl"]);
+        let past = found.iter().map(|t| discovery.past_window(t, now));
+        assert_eq!(past.collect::<Vec<_>>(), [true, false, false]);
+
+        discovery.settle(&found[0]);
+        let found = discovery.find(now, Scan::Full);
+        assert_eq!(names(found), ["o2.jsonl", "r1.jsonl"]);
+        touch(&o1, now - Duration::from_mins(80));
         assert_eq!(
             names(discovery.find(now, Scan::Full)),
-            ["o1.jsonl", "r1.jsonl"]
+            ["o1.jsonl", "o2.jsonl", "r1.jsonl"]
         );
     }
 }

@@ -1,7 +1,8 @@
 //! Keeps every agent up to date from its transcript.
 //!
 //! A `Watch` tracks each transcript modified within the window: it tails the
-//! file and folds new lines into the agent.
+//! file and folds new lines into the agent. It also tracks an older one while
+//! its agent has a sticky attention, such as a question, for up to `keep_attention`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,8 @@ use std::time::SystemTime;
 use crate::aidlc;
 use crate::domain::agent::Agent;
 use crate::domain::agent_state::AgentState;
+use crate::domain::attention::Attention;
+use crate::domain::presence::Thresholds;
 use crate::source::discover::{Discovery, Scan, Scope, TranscriptRef};
 use crate::source::parse;
 use crate::source::tail::{self, BACKLOG_BYTES, Tail};
@@ -51,13 +54,17 @@ impl Tracked {
 /// Every agent whose transcript is in the scope.
 pub struct Watch {
     discovery: Discovery,
+
+    /// Decide which attention reasons keep an old transcript tracked.
+    thresholds: Thresholds,
     tracked: BTreeMap<PathBuf, Tracked>,
 }
 
 impl Watch {
-    pub fn new(scope: Scope) -> Watch {
+    pub fn new(scope: Scope, thresholds: Thresholds) -> Watch {
         Watch {
             discovery: Discovery::new(scope),
+            thresholds,
             tracked: BTreeMap::new(),
         }
     }
@@ -67,8 +74,9 @@ impl Watch {
     }
 
     /// Tracks exactly the transcripts `scan` finds at `now`, reads every new
-    /// line and rereads each session's workflow state. Returns whether
-    /// anything changed.
+    /// line and rereads each session's workflow state. Then it settles each
+    /// transcript past the window whose agent has no sticky attention at `now`.
+    /// Returns whether anything changed.
     pub fn rescan(&mut self, now: SystemTime, scan: Scan) -> bool {
         let wanted = self.discovery.find(now, scan);
         let before = self.tracked.len();
@@ -83,7 +91,20 @@ impl Watch {
             }
         }
         changed |= self.poll();
-        changed | self.refresh_workflows()
+        changed |= self.refresh_workflows();
+        for transcript in &wanted {
+            if !self.discovery.past_window(transcript, now) {
+                continue;
+            }
+            let agent = Agent::from(&self.tracked[&transcript.path].state);
+            let attention = Attention::of(&agent, now.into(), &self.thresholds);
+            if !attention.is_some_and(|n| n.reason.sticky()) {
+                self.tracked.remove(&transcript.path);
+                self.discovery.settle(transcript);
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Reads every tracked transcript's new lines. Returns whether any were read.
@@ -155,9 +176,16 @@ mod tests {
     use crate::domain::room::Department;
     use crate::test_utils::{at, json, temp_dir};
 
+    const HOUR: Duration = Duration::from_hours(1);
+
     fn watch(root: &Path) -> Watch {
-        let (root, window) = (root.to_owned(), Duration::from_hours(1));
-        Watch::new(Scope { root, window })
+        let (root, window, keep_attention) = (root.to_owned(), HOUR, 7 * 24 * HOUR);
+        let scope = Scope {
+            root,
+            window,
+            keep_attention,
+        };
+        Watch::new(scope, Thresholds::default())
     }
 
     #[test]
@@ -210,9 +238,7 @@ mod tests {
 
         const DAY: Duration = Duration::from_hours(24);
         let (root, now) = (temp_dir("bench"), SystemTime::now() + 30 * DAY);
-        let lines = json::reply("10:00:00", "Done")
-            + "
-";
+        let lines = json::reply("10:00:00", "Done") + "\n";
         let ages = (0..100u32).map(|i| DAY * i / 100);
         let ages = ages.chain((0..5000u32).map(|i| 2 * DAY + 28 * DAY * i / 5000));
         let mut recent = Vec::new();
@@ -225,7 +251,13 @@ mod tests {
             file.set_modified(now - age).unwrap();
             recent.extend((i < 100).then_some(path));
         }
-        let mut watch = Watch::new(Scope { root, window: DAY });
+        let (window, keep_attention) = (DAY, 7 * DAY);
+        let scope = Scope {
+            root,
+            window,
+            keep_attention,
+        };
+        let mut watch = Watch::new(scope, Thresholds::default());
         let time = |f: &mut dyn FnMut()| {
             let started = Instant::now();
             f();
@@ -248,5 +280,32 @@ mod tests {
             polls / 100,
             rescans / 10
         );
+    }
+
+    #[test]
+    fn rescan_keeps_older_agents_only_while_they_have_a_sticky_attention() {
+        let root = temp_dir("keep-attention");
+        let now = SystemTime::now();
+        let tool = |name| json::tool_use("10:00:00", "t1", name, json!({}));
+        let transcripts = [
+            ("asking", tool("AskUserQuestion"), 2 * HOUR),
+            ("replied", json::reply("10:00:00", "Done"), 2 * HOUR),
+            ("waiting", tool("Agent"), 2 * HOUR),
+            ("ancient", tool("AskUserQuestion"), 240 * HOUR),
+        ];
+        for (name, line, age) in transcripts {
+            let dir = root.join(format!("-work-{name}"));
+            fs::create_dir_all(&dir).unwrap();
+            let file = fs::File::create(dir.join("s.jsonl")).unwrap();
+            writeln!(&file, "{line}").unwrap();
+            file.set_modified(now - age).unwrap();
+        }
+        let mut watch = watch(&root);
+
+        watch.rescan(now, Scan::Full);
+        let projects: Vec<String> = watch.agents().iter().map(|a| a.project.clone()).collect();
+        assert_eq!(projects, ["asking"]);
+        watch.rescan(now, Scan::Full);
+        assert_eq!(watch.agents().len(), 1);
     }
 }

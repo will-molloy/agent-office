@@ -35,33 +35,48 @@ fn title(text: &str) -> Value {
     json!({ "type": "custom-title", "timestamp": "09:00:00", "customTitle": text })
 }
 
-/// Nine agents: four working in four rooms, one idle at its desk, four in
-/// the Idle room, and one gone home. Each transcript sits under a project
-/// folder like `-home-dev-api`, works in `/home/dev/api`, and is on `branch`.
+/// Ten agents: three that need attention in the Idle room, four working in four
+/// rooms, one idle at its desk, a subagent in the Idle room, and one gone
+/// home. Each transcript sits under a project folder like `-home-dev-api`,
+/// works in `/home/dev/api`, and is on `branch`.
 fn office() -> PathBuf {
     let root = std::env::temp_dir().join(format!("agent-office-snapshot-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let bash = |time, command| tool(time, "Bash", json!({ "command": command }));
-    let edit = tool("10:11:30", "Edit", json!({ "file_path": "/src/main.rs" }));
+    let edit = tool("10:11:55", "Edit", json!({ "file_path": "/src/main.rs" }));
     let glob = tool("10:11:58", "Glob", json!({ "pattern": "**/nav*.md" }));
-    let ask = tool("10:08:00", "AskUserQuestion", json!({ "questions": [] }));
+    let questions = json!([{ "header": "Which cache store?" }]);
+    let ask = tool(
+        "10:08:00",
+        "AskUserQuestion",
+        json!({ "questions": questions }),
+    );
     let tested = result("10:11:50", "10:11:00");
     let test = vec![bash("10:11:00", "npm test"), tested, reply("10:11:54")];
-    let docs = vec![title("Sidebar docs"), bash("10:05:00", "gh pr view 7")];
+    let viewed = result("10:11:40", "10:05:00");
+    let docs = vec![
+        title("Sidebar docs"),
+        bash("10:05:00", "gh pr view 7"),
+        viewed,
+    ];
     let sessions = [
         (
             "api/s1",
             "feat/abc-123",
             vec![title("Health endpoint"), edit],
         ),
-        ("web/s2", "main", vec![bash("10:11:50", "npm run build")]),
+        ("web/s2", "main", vec![bash("10:11:52", "npm run build")]),
         ("billing/s3", "main", test),
         ("docs/s4", "main", docs),
         ("docs/s4/subagents/agent-a1", "main", vec![glob]),
         ("infra/s5", "ops-7", vec![ask]),
         ("notes/s6", "main", vec![reply("10:02:00")]),
         ("lint/s7", "main", vec![reply("10:09:00")]),
-        ("scratch/s8", "main", vec![reply("10:05:00")]),
+        (
+            "scratch/s8/subagents/agent-b1",
+            "main",
+            vec![reply("10:05:00")],
+        ),
         ("old/s9", "main", vec![reply("08:00:00")]),
     ];
     for (path, branch, lines) in sessions {
@@ -108,62 +123,62 @@ fn snapshot_fits_the_office_and_table_to_the_terminal() {
 
 /// Rooms with more agents than fit as sprites list each agent's face and name.
 const FRAME_80X24: &str = "\
-┌ Agent Office ─────────────────────────────────── 5 working · 4 idle · 1 home ┐
+┌ Agent Office ──────────────── 3 need attention · 5 working · 1 idle · 1 home ┐
 │┌ Research · 1 working ──┐┌ Design · 0 working ────┐┌ Dev · 2 working ───────┐│
 ││ ▄▀▀▄                   ││                        ││ █oo█ Health endpoint   ││
 ││ █o █ ┌┬┐               ││                        ││ █oo█ web · main        ││
 ││ ▐██▌▄│││               ││                        ││                        ││
 ││ Map the sidebar layout ││                        ││                        ││
 │┌ Test · 1 working ──────┐┌ Review · 1 working ────┐┌ Idle · 4 ──────────────┐│
-││ ▄▀▀▄                   ││ ▄▀▀▄                   ││ █--█ infra · ops-7     ││
-││ █--█                   ││ █o █ ▐=▌               ││ █--█ lint · main       ││
+││ ▄▀▀▄                   ││ ▄▀▀▄                   ││ █--█ lint · main       ││
+││ █--█                   ││ █o █ ▐=▌               ││ █--█ infra · ops-7     ││
 ││ ▐██▌ z                 ││ ▐██▌▄▐=▌               ││ █--█ notes · main      ││
 ││ billing · main         ││ Sidebar docs           ││ █^^█ scratch · main    ││
 │└────────────────────────┘└────────────────────────┘└────────────────────────┘│
-│  Agent                   Room ▼    Model     Last action        Age  Status  │
-│  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md    2s   active  │
-│  Health endpoint         Dev       opus-5.5  Edit main.rs       1h   active  │
-│  web · main              Dev       opus-5.5  Bash npm run       10s  active  │
-│  billing · main          Test      opus-5.5  Bash npm test      1m   idle 6s │
-│  Sidebar docs            Review    opus-5.5  Bash gh pr         1h   active  │
-│  infra · ops-7           Idle      opus-5.5  AskUserQuestion    4m   idle 4m │
-│  lint · main             Idle      opus-5.5                     3m   idle 3m │
-│  notes · main            Idle      opus-5.5                     10m  idle 10m│
-│  scratch · main          Idle      opus-5.5                     7m   idle 7m │
-│  old · main                        opus-5.5                     2h   home 2h │
+│  Agent                  Room ▼    Model     Last action         Age  Status  │
+│! lint · main            Idle      opus-5.5  Done.               3m   reply   │
+│! infra · ops-7          Idle      opus-5.5  Which cache store?  4m   question│
+│! notes · main           Idle      opus-5.5  Done.               10m  reply   │
+│  Map the sidebar…       Research  opus-5.5  Glob **/nav*.md     2s   active  │
+│  Health endpoint        Dev       opus-5.5  Edit main.rs        1h   active  │
+│  web · main             Dev       opus-5.5  Bash npm run        8s   active  │
+│  billing · main         Test      opus-5.5  Bash npm test       1m   idle 6s │
+│  Sidebar docs           Review    opus-5.5  Bash gh pr          1h   active  │
+│  scratch · main         Idle      opus-5.5                      7m   idle 7m │
+│  old · main                       opus-5.5                      2h   home 2h │
 └ q quit · ? help ─────────────────────────────────────────────────────────────┘
 ";
 
 /// Wide enough for every key hint, so Last action takes the spare width, and
 /// for two narrow sprites side by side in Dev.
 const FRAME_100X22: &str = "\
-┌ Agent Office ─────────────────────────────────────────────────────── 5 working · 4 idle · 1 home ┐
+┌ Agent Office ──────────────────────────────────── 3 need attention · 5 working · 1 idle · 1 home ┐
 │┌ Research · 1 working ─────────┐┌ Design · 0 working ──────────┐┌ Dev · 2 working ──────────────┐│
 ││ ▄▀▀▄                          ││                              ││ ▄▀▀▄ ┌──┐      ▄▀▀▄ ┌──┐      ││
 ││ █o █ ┌┬┐                      ││                              ││ █oo█ │▄ │      █oo█ │▄▄│      ││
 ││ ▐██▌▄│││                      ││                              ││ ▐██▙▄└──┘      ▐██▛▀└──┘      ││
 ││ Map the sidebar layout        ││                              ││ Health endpoi… web · main     ││
 │┌ Test · 1 working ─────────────┐┌ Review · 1 working ──────────┐┌ Idle · 4 ─────────────────────┐│
-││ ▄▀▀▄                          ││ ▄▀▀▄                         ││ █--█ infra · ops-7            ││
-││ █--█                          ││ █o █ ▐=▌                     ││ █--█ lint · main              ││
+││ ▄▀▀▄                          ││ ▄▀▀▄                         ││ █--█ lint · main              ││
+││ █--█                          ││ █o █ ▐=▌                     ││ █--█ infra · ops-7            ││
 ││ ▐██▌ z                        ││ ▐██▌▄▐=▌                     ││ █--█ notes · main             ││
 ││ billing · main                ││ Sidebar docs                 ││ █^^█ scratch · main           ││
 │└───────────────────────────────┘└──────────────────────────────┘└───────────────────────────────┘│
 │  Agent                   Room ▼    Model     Last action                            Age  Status  │
+│! lint · main             Idle      opus-5.5  Done.                                  3m   reply   │
+│! infra · ops-7           Idle      opus-5.5  Which cache store?                     4m   question│
+│! notes · main            Idle      opus-5.5  Done.                                  10m  reply   │
 │  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md                        2s   active  │
 │  Health endpoint         Dev       opus-5.5  Edit main.rs                           1h   active  │
-│  web · main              Dev       opus-5.5  Bash npm run                           10s  active  │
+│  web · main              Dev       opus-5.5  Bash npm run                           8s   active  │
 │  billing · main          Test      opus-5.5  Bash npm test                          1m   idle 6s │
 │  Sidebar docs            Review    opus-5.5  Bash gh pr                             1h   active  │
-│  infra · ops-7           Idle      opus-5.5  AskUserQuestion                        4m   idle 4m │
-│  lint · main             Idle      opus-5.5                                         3m   idle 3m │
-│  notes · main            Idle      opus-5.5                                         10m  idle 10m│
 └ q quit · ↑↓ select · enter details · s sort: room · r rescan · ? help ───────────────────────────┘
 ";
 
 /// Tall enough for two rows of sprites, so the Idle room wraps its four.
 const FRAME_160X40: &str = "\
-┌ Agent Office ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 5 working · 4 idle · 1 home ┐
+┌ Agent Office ──────────────────────────────────────────────────────────────────────────────────────────────── 3 need attention · 5 working · 1 idle · 1 home ┐
 │┌ Research · 1 working ─────────────────────────────┐┌ Design · 0 working ──────────────────────────────┐┌ Dev · 2 working ──────────────────────────────────┐│
 ││ ▄▀▀▄                                              ││                                                  ││ ▄▀▀▄ ┌──┐               ▄▀▀▄ ┌──┐                 ││
 ││ █o █ ┌┬┐                                          ││                                                  ││ █oo█ │▄ │               █oo█ │▄▄│                 ││
@@ -177,21 +192,21 @@ const FRAME_160X40: &str = "\
 ││ ▄▀▀▄                                              ││ ▄▀▀▄                                             ││ ▄▀▀▄  ~                 ▄▀▀▄   ~                  ││
 ││ █--█                                              ││ █o █ ▐=▌                                         ││ █--█   ~                █--█  ~                   ││
 ││ ▐██▌ z                                            ││ ▐██▌▄▐=▌                                         ││ ▐██▌ ▀█▀                ▐██▌ ▀█▀                  ││
-││ billing · main                                    ││ Sidebar docs                                     ││ infra · ops-7           lint · main               ││
+││ billing · main                                    ││ Sidebar docs                                     ││ lint · main             infra · ops-7             ││
 ││                                                   ││                                                  ││ ▄▀▀▄                    ▄▀▀▄  ~                   ││
 ││                                                   ││                                                  ││ █--█▀█▀                 █^^█  ~                   ││
 ││                                                   ││                                                  ││ ▐██▙                    ▐██▌ ▀█▀                  ││
 ││                                                   ││                                                  ││ notes · main            scratch · main            ││
 │└───────────────────────────────────────────────────┘└──────────────────────────────────────────────────┘└───────────────────────────────────────────────────┘│
 │  Agent                   Room ▼    Model     Last action                                                                                        Age  Status  │
+│! lint · main             Idle      opus-5.5  Done.                                                                                              3m   reply   │
+│! infra · ops-7           Idle      opus-5.5  Which cache store?                                                                                 4m   question│
+│! notes · main            Idle      opus-5.5  Done.                                                                                              10m  reply   │
 │  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md                                                                                    2s   active  │
 │  Health endpoint         Dev       opus-5.5  Edit main.rs                                                                                       1h   active  │
-│  web · main              Dev       opus-5.5  Bash npm run                                                                                       10s  active  │
+│  web · main              Dev       opus-5.5  Bash npm run                                                                                       8s   active  │
 │  billing · main          Test      opus-5.5  Bash npm test                                                                                      1m   idle 6s │
 │  Sidebar docs            Review    opus-5.5  Bash gh pr                                                                                         1h   active  │
-│  infra · ops-7           Idle      opus-5.5  AskUserQuestion                                                                                    4m   idle 4m │
-│  lint · main             Idle      opus-5.5                                                                                                     3m   idle 3m │
-│  notes · main            Idle      opus-5.5                                                                                                     10m  idle 10m│
 │  scratch · main          Idle      opus-5.5                                                                                                     7m   idle 7m │
 │  old · main                        opus-5.5                                                                                                     2h   home 2h │
 │                                                                                                                                                              │
@@ -207,12 +222,12 @@ const FRAME_160X40: &str = "\
 
 /// Too small for the office, and too narrow for both titles, so the counts win.
 const FRAME_36X8: &str = "\
-┌───── 5 working · 4 idle · 1 home ┐
+┌ 3 need attention · 5 working · 1…┐
 │Terminal too small for the office │
 │  Agent            Last action    │
+│! lint · main      Done.          │
+│! infra · ops-7    Which cache…   │
+│! notes · main     Done.          │
 │  Map the…         Glob **/nav*.md│
-│  Health endpoint  Edit main.rs   │
-│  web · main       Bash npm run   │
-│  billing · main   Bash npm test  │
 └ q quit · ? help ─────────────────┘
 ";

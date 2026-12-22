@@ -23,10 +23,10 @@ const MIN_FLEXIBLE: usize = 12;
 /// Narrowest the Agent and Last action columns shrink to once nothing can drop.
 const MIN_SHRUNK: usize = 4;
 
-/// Draws the table of `rows` that fits `area`, with a marker column and a gap
-/// on the left, scrolled to keep the selection in view. The header is
-/// underlined, and a selected row is reversed and bold, without its cells' own
-/// styles.
+/// Draws the table of `rows` that fits `area`, with a marker column that
+/// flags agents needing attention with `!` and a gap on the left, scrolled to
+/// keep the selection in view. The header is underlined, and a selected row
+/// is reversed and bold, without its cells' own styles except the attention reason.
 pub fn draw(rows: &[Row], ui: &Ui, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     hits.table = area;
     if area.height == 0 {
@@ -83,11 +83,15 @@ pub fn draw(rows: &[Row], ui: &Ui, area: Rect, buf: &mut Buffer, hits: &mut Hits
         if Some(i) == selected {
             buf.set_style(line(y), reversed);
         }
+        if row.presence.attention().is_some() && area.width > 0 {
+            buf.set_string(area.x, y, "!", ui.palette.style(Tone::Attention));
+        }
         for &(column, x, w) in &placed {
             let (text, tone) = &cells[column];
-            let style = match Some(i) == selected {
-                true => reversed.add_modifier(Modifier::BOLD),
-                false => ui.palette.style(*tone),
+            let style = match (Some(i) == selected, tone) {
+                (true, Tone::Attention) => ui.palette.style(*tone).add_modifier(Modifier::REVERSED),
+                (true, _) => reversed.add_modifier(Modifier::BOLD),
+                (false, _) => ui.palette.style(*tone),
             };
             buf.set_style(Rect::new(x, y, w as u16, 1), style);
             buf.set_string(x, y, text::fit(text, w), style);

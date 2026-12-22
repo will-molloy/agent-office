@@ -53,7 +53,7 @@ impl Occupants<'_> {
         for (i, row) in self.inside.iter().enumerate() {
             let x = area.x + ((i % per_row) * card_w) as u16;
             let y = area.y + (i / per_row) as u16 * CARD_ROWS;
-            let Some(pose) = Pose::of(row.presence) else {
+            let Some(pose) = Pose::of(&row.presence) else {
                 continue;
             };
             let style = ui.palette.style(tone(pose, self.room));
@@ -75,7 +75,7 @@ impl Occupants<'_> {
             false => self.inside.len(),
         };
         for ((i, row), y) in self.inside[..shown].iter().enumerate().zip(area.y..) {
-            let Some(pose) = Pose::of(row.presence) else {
+            let Some(pose) = Pose::of(&row.presence) else {
                 continue;
             };
             let face = text::fit(&pose.face(self.beat + i), width);

@@ -3,10 +3,10 @@
 pub mod domain {
     pub mod agent;
     pub mod agent_state;
+    pub mod attention;
     pub mod classify;
     pub mod presence;
     pub mod room;
-    pub mod rules;
     pub mod tool_summary;
     pub mod transcript;
 }

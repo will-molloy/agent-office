@@ -40,9 +40,12 @@ impl Column {
         }
     }
 
-    /// The text and tone of `row`'s cell. Every cell of an agent gone home is secondary.
+    /// The text and tone of `row`'s cell. Attention replaces the status and,
+    /// when it has a detail, the last action. Every cell of an agent gone
+    /// home is secondary.
     pub fn cell(self, row: &Row) -> (String, Tone) {
         let agent = row.agent;
+        let attention = row.presence.attention();
         let (text, tone) = match self {
             Column::Agent => (agent.label.clone(), Tone::Plain),
             Column::Room => match row.presence.room() {
@@ -51,16 +54,23 @@ impl Column {
             },
             Column::Model => (agent.model.clone().unwrap_or_default(), Tone::Secondary),
             Column::LastAction => {
-                let action = agent.recent.first().map(|a| a.label());
-                (action.unwrap_or_default(), Tone::Plain)
+                let detail = attention
+                    .map(|n| n.detail.clone())
+                    .filter(|d| !d.is_empty());
+                let action = || agent.recent.first().map(|a| a.label());
+                (detail.or_else(action).unwrap_or_default(), Tone::Plain)
             }
             Column::Age => (row.age.map(age).unwrap_or_default(), Tone::Plain),
-            Column::Status => match row.presence {
-                Presence::Desk {
-                    status: Status::Active,
-                    ..
-                } => (status(row.presence), Tone::Active),
-                _ => (status(row.presence), Tone::Secondary),
+            Column::Status => match (attention, &row.presence) {
+                (Some(attention), _) => (attention.reason.label().to_owned(), Tone::Attention),
+                (
+                    None,
+                    presence @ Presence::Desk {
+                        status: Status::Active,
+                        ..
+                    },
+                ) => (status(presence), Tone::Active),
+                (None, presence) => (status(presence), Tone::Secondary),
             },
         };
         match row.presence {
@@ -81,8 +91,8 @@ pub fn age(age: Duration) -> String {
 }
 
 /// Such as `active`, `idle 40s` or `home 3h`.
-pub fn status(presence: Presence) -> String {
-    match presence {
+pub fn status(presence: &Presence) -> String {
+    match *presence {
         Presence::Desk {
             status: Status::Active,
             ..
@@ -91,7 +101,7 @@ pub fn status(presence: Presence) -> String {
             status: Status::Idle(idle),
             ..
         }
-        | Presence::IdleRoom { idle } => format!("idle {}", age(idle)),
+        | Presence::IdleRoom { idle, .. } => format!("idle {}", age(idle)),
         Presence::Home { idle, .. } => format!("home {}", age(idle)),
     }
 }

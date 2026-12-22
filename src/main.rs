@@ -22,15 +22,19 @@ struct Args {
     #[arg(long, default_value = "24h", value_parser = parse_duration)]
     window: Duration,
 
+    /// Keep an agent with a question or error this long past the window
+    #[arg(long, default_value = "7d", value_parser = parse_duration)]
+    keep_attention: Duration,
+
     /// Keep an agent that waits on you (a question or the end of its turn) at its desk this long, then move it to the Idle room. An agent waiting on its own tools, background tasks or subagents is working
     #[arg(long, default_value = "60s", value_parser = parse_duration)]
     idle_after: Duration,
 
-    /// Count a mid-turn agent with nothing running as idle after this long without a new line
+    /// Count a mid-turn agent with nothing running as idle, and flag it stuck?, after this long without a new line
     #[arg(long, default_value = "2m", value_parser = parse_duration)]
     stuck_after: Duration,
 
-    /// Count an agent waiting on its own tool, background task or subagent as idle after this long without a new line
+    /// Count an agent waiting on its own tool, background task or subagent as idle, and flag it stuck?, after this long without a new line
     #[arg(long, default_value = "15m", value_parser = parse_duration)]
     waiting_stuck_after: Duration,
 
@@ -41,6 +45,10 @@ struct Args {
     /// Colour palette; auto reads the COLORFGBG hint and falls back to dark. NO_COLOR turns colour off
     #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
     theme: ThemeChoice,
+
+    /// Ring the terminal bell once when an agent starts needing you
+    #[arg(long)]
+    bell: bool,
 
     /// Turn mouse capture off, so the terminal's own text selection works
     #[arg(long)]
@@ -65,8 +73,10 @@ fn main() -> ExitCode {
         scope: Scope {
             root,
             window: args.window,
+            keep_attention: args.keep_attention,
         },
         mouse: !args.no_mouse,
+        bell: args.bell,
         ui: Ui {
             thresholds: Thresholds {
                 idle_after: args.idle_after,

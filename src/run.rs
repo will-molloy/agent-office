@@ -1,7 +1,9 @@
 //! The app around the UI: the terminal, signals, input and the main loop, or
 //! one frame printed as text.
 
-use std::io;
+use std::collections::HashSet;
+use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
@@ -14,12 +16,14 @@ use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 
 use crate::domain::agent::Agent;
+use crate::domain::attention::Reason;
 use crate::source::discover::{Scan, Scope};
 use crate::source::thread::{self, Rescan};
 use crate::source::watch::Watch;
 use crate::text;
 use crate::ui::frame;
 use crate::ui::input::{Hits, message};
+use crate::ui::rows::Row;
 use crate::ui::state::{self, Effect, Ui};
 
 /// How often ages and statuses are redrawn while there are agents.
@@ -33,6 +37,9 @@ pub struct Config {
 
     pub mouse: bool,
 
+    /// Ring the terminal bell when an agent starts needing the person.
+    pub bell: bool,
+
     /// The UI to start with, which carries the thresholds and palette.
     pub ui: Ui,
 }
@@ -40,7 +47,7 @@ pub struct Config {
 /// One frame `width` by `height` as text, with transcripts found at the real
 /// time and agents placed at `now`.
 pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>) -> String {
-    let mut watch = Watch::new(config.scope.clone());
+    let mut watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     watch.rescan(SystemTime::now(), Scan::Full);
     let agents = watch.agents();
     let mut ui = config.ui.clone();
@@ -88,7 +95,7 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     let (wake, woken) = mpsc::channel();
     stop_on_signals(wake.clone())?;
     let agents = wake.clone();
-    let watch = Watch::new(config.scope.clone());
+    let watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     let rescan = thread::spawn(watch, move |a| agents.send(Wake::Agents(a)).is_ok());
     ratatui::run(|terminal| {
         let _mouse = config.mouse.then(MouseCapture::start).flatten();
@@ -98,7 +105,9 @@ pub fn interactive(config: &Config) -> io::Result<()> {
 }
 
 /// Draws when something changed, and every `REDRAW_EVERY` while there are
-/// agents, so ages stay current. Otherwise it sleeps until woken.
+/// agents, so ages stay current. Otherwise it sleeps until woken. With
+/// `--bell`, a drawn frame rings once when it shows attention the last drawn
+/// frame didn't, so the first frame rings for attention already there.
 fn run(
     terminal: &mut DefaultTerminal,
     config: &Config,
@@ -110,6 +119,7 @@ fn run(
     let mut hits = Hits::default();
     let mut dirty = true;
     let mut last_tick = Instant::now();
+    let mut shown_attention = HashSet::new();
     loop {
         if last_tick.elapsed() >= REDRAW_EVERY {
             last_tick = Instant::now();
@@ -121,6 +131,17 @@ fn run(
         if dirty {
             terminal.draw(|f| hits = frame::draw(&rows, &ui, now, f.buffer_mut()))?;
             dirty = false;
+            if config.bell {
+                let attention_of =
+                    |r: &Row| Some((r.agent.id.clone(), r.presence.attention()?.reason));
+                let attention: HashSet<(PathBuf, Reason)> =
+                    rows.iter().filter_map(attention_of).collect();
+                if !attention.is_subset(&shown_attention) {
+                    io::stdout().write_all(b"\x07")?;
+                    io::stdout().flush()?;
+                }
+                shown_attention = attention;
+            }
         }
         let event = match woken.recv_timeout(REDRAW_EVERY.saturating_sub(last_tick.elapsed())) {
             Ok(Wake::Input(event)) => event?,
