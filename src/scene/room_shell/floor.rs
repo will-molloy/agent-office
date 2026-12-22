@@ -4,6 +4,7 @@
 
 mod flags;
 mod planks;
+mod slabs;
 mod tiles;
 
 use crate::scene::camera::Camera;
@@ -39,5 +40,6 @@ pub fn draw(r: &mut Raster, camera: &Camera, pattern: FloorPattern) {
         FloorPattern::Weave => tiles::weave(r, laid),
         FloorPattern::Planks => planks::draw(r, laid),
         FloorPattern::Flags => flags::draw(r, laid),
+        FloorPattern::Slabs => slabs::draw(r, laid),
     }
 }

@@ -26,6 +26,9 @@ pub enum FloorPattern {
 
     /// Flagstones of three widths in staggered rows, some cracked.
     Flags,
+
+    /// Large concrete slabs with joints between them and specks of grit.
+    Slabs,
 }
 
 /// How the back wall is finished.
@@ -39,6 +42,9 @@ pub enum WallFinish {
 
     /// Blocks of rough stone in courses, set in mortar.
     Stone,
+
+    /// Concrete panels, painted over their lower part.
+    Painted,
 }
 
 /// What the back wall's openings hold.
@@ -48,4 +54,7 @@ pub enum Openings {
 
     /// A banner in the room's accent between two torches.
     Torches,
+
+    /// Windows behind iron bars.
+    Bars,
 }

@@ -6,6 +6,7 @@
 mod carpet;
 pub(super) mod classic;
 mod dungeon;
+mod prison;
 mod wood;
 
 use crate::scene::palette::Palette;
@@ -26,11 +27,20 @@ pub enum Theme {
 
     /// Flagstones and rough stone walls, lit by torches and hung with banners.
     Dungeon,
+
+    /// Concrete floors and walls, barred windows and steel desks.
+    Prison,
 }
 
 impl Theme {
     /// Every theme, in the order they are listed.
-    pub const ALL: [Theme; 4] = [Theme::Classic, Theme::Carpet, Theme::Wood, Theme::Dungeon];
+    pub const ALL: [Theme; 5] = [
+        Theme::Classic,
+        Theme::Carpet,
+        Theme::Wood,
+        Theme::Dungeon,
+        Theme::Prison,
+    ];
 
     /// The colours the scene is drawn in.
     pub fn palette(self) -> &'static Palette {
@@ -39,6 +49,7 @@ impl Theme {
             Theme::Carpet => &carpet::PALETTE,
             Theme::Wood => &wood::PALETTE,
             Theme::Dungeon => &dungeon::PALETTE,
+            Theme::Prison => &prison::PALETTE,
         }
     }
 
@@ -69,6 +80,12 @@ impl Theme {
                 openings: Openings::Torches,
                 rugs: false,
             },
+            Theme::Prison => Style {
+                floor: FloorPattern::Slabs,
+                wall: WallFinish::Painted,
+                openings: Openings::Bars,
+                rugs: false,
+            },
         }
     }
 
@@ -79,6 +96,7 @@ impl Theme {
             Theme::Carpet => "carpet",
             Theme::Wood => "wood",
             Theme::Dungeon => "dungeon",
+            Theme::Prison => "prison",
         }
     }
 }

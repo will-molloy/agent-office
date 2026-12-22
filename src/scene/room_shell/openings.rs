@@ -9,11 +9,14 @@ use crate::scene::room_shell::style::Openings;
 const TORCH_INSET: f32 = 0.2;
 pub const CUP_Z: f32 = 1.62;
 
+/// How many bars a window has.
+const BARS: u32 = 6;
+
 /// Where each torch's flame stands across the wall, in tiles, for the windows
 /// whose left edges are `windows`.
 pub fn torches(windows: &[f32], openings: Openings) -> Vec<f32> {
     match openings {
-        Openings::Windows => Vec::new(),
+        Openings::Windows | Openings::Bars => Vec::new(),
         Openings::Torches => windows
             .iter()
             .flat_map(|&x| [x + TORCH_INSET, x + 1.6 - TORCH_INSET])
@@ -25,6 +28,10 @@ pub fn torches(windows: &[f32], openings: Openings) -> Vec<f32> {
 pub fn draw(r: &mut Raster, layout: &Layout, openings: Openings) {
     match openings {
         Openings::Windows => layout.windows.iter().for_each(|&x| window(r, x)),
+        Openings::Bars => layout.windows.iter().for_each(|&x| {
+            window(r, x);
+            bars(r, x);
+        }),
         Openings::Torches => {
             for &x in &layout.windows {
                 banner(r, x, r.palette.accents.of(layout.camera.room));
@@ -42,6 +49,17 @@ fn window(r: &mut Raster, x: f32) {
     r.on_front(0.0, (x, x + 1.6), (1.26, 1.94), p.glass);
     r.on_front(0.0, (x + 0.77, x + 0.83), (1.26, 1.94), p.frame);
     r.on_front(0.0, (x + 0.15, x + 0.4), (1.6, 1.88), light(p.glass));
+}
+
+/// Iron bars over the window at `x`, in front of its glass, with a crossbar.
+fn bars(r: &mut Raster, x: f32) {
+    let iron = r.palette.shell.iron;
+    let (z0, z1) = (1.26, 1.94);
+    for k in 0..BARS {
+        let bx = x + (k as f32 + 0.5) * 1.6 / BARS as f32;
+        r.cuboid((bx - 0.03, bx + 0.03), (0.0, 0.06), (z0, z1), iron);
+    }
+    r.cuboid((x, x + 1.6), (0.0, 0.07), (1.58, 1.64), iron);
 }
 
 /// A cloth hanging from a rod between the two torches of the opening at `x`.

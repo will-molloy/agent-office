@@ -1,5 +1,6 @@
 //! The back wall's surface: its finish and its base. Openings go over it.
 
+mod painted;
 mod stone;
 
 use crate::scene::camera::WALL_Z;
@@ -22,6 +23,7 @@ pub fn body(r: &mut Raster, w: f32, finish: WallFinish) {
     match finish {
         WallFinish::Plain => {}
         WallFinish::Stone => stone::draw(r, w),
+        WallFinish::Painted => painted::draw(r, w),
         WallFinish::Panelled => {
             if fine(r) {
                 let stripes = (w / STRIPE).ceil() as u32;
@@ -60,6 +62,7 @@ pub fn base(r: &mut Raster, w: f32, finish: WallFinish) {
     match finish {
         WallFinish::Plain => r.on_front(0.0, (0.0, w), (0.0, 0.1), dark(p.wall)),
         WallFinish::Stone => r.on_front(0.0, (0.0, w), (0.0, SKIRTING), dark(p.wall)),
+        WallFinish::Painted => r.on_front(0.0, (0.0, w), (0.0, SKIRTING), p.shell.trim),
         WallFinish::Panelled => {
             r.on_front(0.0, (0.0, w), (0.0, SKIRTING), p.shell.trim);
             r.on_front(
