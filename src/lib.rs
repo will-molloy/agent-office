@@ -16,6 +16,7 @@ pub mod source {
     pub mod discover;
     pub mod parse;
     pub mod tail;
+    pub mod thread;
     pub mod watch;
 }
 

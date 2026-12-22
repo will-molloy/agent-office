@@ -6,6 +6,8 @@ How the code fits together.
 ```mermaid
 flowchart TB
     disk[("Transcripts<br>aidlc-state.md")] --> read
+    disk -- "file events" --> notify["notify watcher"]
+    notify -- "Message::Changed" --> read
 
     subgraph watch["Watch thread"]
         direction LR
@@ -35,9 +37,9 @@ Data flows one way, from transcripts on disk to the frame.
 The watch thread turns transcripts into agents, and the main thread turns agents into a frame.
 The only message that goes the other way is a rescan request, and it carries no data.
 
-The app runs on four threads.
+The app runs on four threads, plus the one `notify` runs to deliver file events.
 
-- The watch thread reads the disk and publishes the agents.
+- The watch thread sleeps until a file event or a timer wakes it, reads the disk and publishes the agents.
 - The input thread blocks on `event::read` and forwards each key, click and resize.
 - The signal thread waits for a stop signal.
   On Windows it checks a flag every 250 ms instead.
@@ -48,11 +50,21 @@ The other three threads each send a `Wake` down one channel, so the main loop wa
 ## Watch thread
 
 `Watch` tracks each transcript modified within `--window`, with a `Tail` and an `AgentState` for each.
-`watch::spawn` runs it on a thread of its own.
+`thread::spawn` runs it on a thread of its own, which reads on file events.
 
-- Every `--refresh` (2 s by default), `Watch::poll` reads the lines appended to every tracked transcript.
-- Every `SCAN_EVERY` (3 s), or when the main loop calls `Rescan::request`, `Watch::rescan` runs `discover` again.
+- A `notify` watcher on the root sends each change to the thread as a `Message`.
+  The thread gathers each burst for `DEBOUNCE` (100 ms).
+  Then `Watch::poll_paths` reads the lines appended to the tracked transcripts that changed.
+- `Watch::rescan` asks `Discovery::find` for the transcripts in the window.
   It drops transcripts that left the window, starts tracking new ones, polls, and rereads each working directory's `aidlc-state.md` once.
+  - A `Scan::Partial` skips project and `subagents` folders modified before the window, unless they hold a transcript the last scan found.
+  - A `Scan::Full` looks in every folder, which catches an old transcript that starts changing again.
+- The thread picks the scan.
+  - An untracked transcript or a new folder asks for a partial rescan, at most once per `RESCAN_RATE_LIMIT` (3 s).
+  - A full rescan runs every `FULL_SCAN_EVERY` (30 s), which also catches missed events.
+  - `Rescan::request` from the main loop runs a full rescan at once.
+- When the watcher can't start or fails, such as on some network drives, the thread polls instead.
+  A partial rescan runs every `RESCAN_RATE_LIMIT`, which also reads every tracked transcript.
 - A new transcript is read from its last `BACKLOG_BYTES` (1 MiB).
   Its start time comes from its first lines.
 - `parse` turns each JSON line into a `Line`, and `AgentState::apply` folds it in.
@@ -60,6 +72,7 @@ The other three threads each send a `Wake` down one channel, so the main loop wa
 - It stops when the main loop's receiver is gone or the `Rescan` handle is dropped.
 
 Each publish is a new immutable slice, so the main loop reads it without a lock.
+Between events the thread sleeps, so an idle office costs one full rescan every `FULL_SCAN_EVERY`.
 
 `aidlc` is an optional adapter.
 When a session's working directory has an AI-DLC `aidlc-state.md`, its active agent's role decides the session's room, and its stage shows in the details pane.

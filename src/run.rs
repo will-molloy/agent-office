@@ -2,7 +2,6 @@
 //! one frame printed as text.
 
 use std::io;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
@@ -15,7 +14,9 @@ use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 
 use crate::domain::agent::Agent;
-use crate::source::watch::{self, Rescan, Watch};
+use crate::source::discover::{Scan, Scope};
+use crate::source::thread::{self, Rescan};
+use crate::source::watch::Watch;
 use crate::text;
 use crate::ui::frame;
 use crate::ui::input::{Hits, message};
@@ -28,13 +29,8 @@ const REDRAW_EVERY: Duration = Duration::from_secs(2);
 const STOP_GRACE: Duration = Duration::from_secs(1);
 
 pub struct Config {
-    pub root: PathBuf,
+    pub scope: Scope,
 
-    /// Transcripts modified within this long are shown.
-    pub window: Duration,
-
-    /// How often the watch thread reads every transcript.
-    pub refresh: Duration,
     pub mouse: bool,
 
     /// The UI to start with, which carries the thresholds and palette.
@@ -44,8 +40,8 @@ pub struct Config {
 /// One frame `width` by `height` as text, with transcripts found at the real
 /// time and agents placed at `now`.
 pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>) -> String {
-    let mut watch = Watch::new(config.root.clone(), config.window);
-    watch.rescan(SystemTime::now());
+    let mut watch = Watch::new(config.scope.clone());
+    watch.rescan(SystemTime::now(), Scan::Full);
     let agents = watch.agents();
     let mut ui = config.ui.clone();
     let rows = ui.rows(&agents, now);
@@ -92,10 +88,8 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     let (wake, woken) = mpsc::channel();
     stop_on_signals(wake.clone())?;
     let agents = wake.clone();
-    let watch = Watch::new(config.root.clone(), config.window);
-    let rescan = watch::spawn(watch, config.refresh, move |a| {
-        agents.send(Wake::Agents(a)).is_ok()
-    });
+    let watch = Watch::new(config.scope.clone());
+    let rescan = thread::spawn(watch, move |a| agents.send(Wake::Agents(a)).is_ok());
     ratatui::run(|terminal| {
         let _mouse = config.mouse.then(MouseCapture::start).flatten();
         read_input(wake);
