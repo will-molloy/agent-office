@@ -194,6 +194,7 @@ pub fn of<'a>(
             selected: want.selected,
             drink: avatar.drink,
             act,
+            headwear: layout.camera.holiday.and_then(|d| d.holiday.dress.headwear),
         };
         let sub = |v: f32| (v * SUB).round() as i32;
         let (x, y) = (sub(x), sub(y));

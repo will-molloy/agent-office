@@ -2,11 +2,12 @@
 
 use chrono::{Datelike, NaiveDate};
 
+use crate::scene::avatar::headwear::Headwear;
 use crate::scene::glow::{Glow, flame};
 use crate::scene::holiday::spots::{End, along_back};
 use crate::scene::holiday::{Decor, Dress, Holiday};
-use crate::scene::layout::{Furniture, Layout, Piece, Tiles};
-use crate::scene::raster::{Raster, Rgb};
+use crate::scene::layout::{Facing, Furniture, Layout, Piece, Tiles};
+use crate::scene::raster::{P3, Raster, Rgb};
 
 /// Every day of January, with nothing added.
 pub static JANUARY: Holiday = Holiday {
@@ -34,6 +35,7 @@ pub static DRESSED: Holiday = Holiday {
         wall,
         on_piece,
         pieces,
+        headwear: Some(&HAT),
         glows,
     },
 };
@@ -41,6 +43,15 @@ pub static DRESSED: Holiday = Holiday {
 pub const FLOOR: Rgb = (250, 0, 250);
 pub const PIECE: Rgb = (0, 250, 250);
 pub const BOX_TOP: Rgb = (250, 250, 0);
+
+/// The colour of the hat on every head.
+pub const HAT_COLOUR: Rgb = (250, 120, 0);
+
+/// The hat the headwear hook gives every agent, a block on the crown.
+pub static HAT: Headwear = Headwear {
+    name: "hat",
+    draw: draw_hat,
+};
 
 /// The decoration the pieces hook stands, a box against the back wall.
 pub static BOX: Decor = Decor {
@@ -91,6 +102,11 @@ fn draw_box(r: &mut Raster, piece: &Piece) {
     let foot = piece.foot;
     let (xs, ys) = ((foot.x0, foot.x1), (foot.y0, foot.y1));
     r.cuboid(xs, ys, (0.0, BOX_HEIGHT), BOX_TOP);
+}
+
+fn draw_hat(r: &mut Raster, _: Facing, (x, y, crown): P3) {
+    let (xs, ys) = ((x - 0.1, x + 0.1), (y - 0.1, y + 0.1));
+    r.cuboid(xs, ys, (crown, crown + 0.1), HAT_COLOUR);
 }
 
 fn glows(_: &Layout) -> Vec<Glow> {

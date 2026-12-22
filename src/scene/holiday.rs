@@ -14,6 +14,7 @@ pub mod spots;
 use chrono::NaiveDate;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
+use crate::scene::avatar::headwear::Headwear;
 use crate::scene::glow::Glow;
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::raster::Raster;
@@ -72,6 +73,9 @@ pub struct Dress {
     /// else uses. See `spots`.
     pub pieces: fn(&Layout) -> Vec<Piece>,
 
+    /// What every agent wears on its head.
+    pub headwear: Option<&'static Headwear>,
+
     /// What it adds to the room's glows, which change from beat to beat.
     pub glows: fn(&Layout) -> Vec<Glow>,
 }
@@ -83,6 +87,7 @@ impl Dress {
         wall: |_, _| {},
         on_piece: |_, _| {},
         pieces: |_| Vec::new(),
+        headwear: None,
         glows: |_| Vec::new(),
     };
 }

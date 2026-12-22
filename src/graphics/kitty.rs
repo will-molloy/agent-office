@@ -416,6 +416,7 @@ mod tests {
             selected: false,
             drink: None,
             act: None,
+            headwear: None,
         };
         let frame = |x| RoomFrame {
             layout: &layout,
@@ -467,6 +468,7 @@ mod tests {
             selected: true,
             drink: None,
             act: None,
+            headwear: None,
         };
         let frame = |layout| RoomFrame {
             layout,
@@ -519,6 +521,7 @@ mod tests {
             selected: true,
             drink: None,
             act: None,
+            headwear: None,
         };
         let frame = |layout| RoomFrame {
             layout,

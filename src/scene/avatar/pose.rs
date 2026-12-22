@@ -27,6 +27,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         frame,
         act,
         drink,
+        headwear,
         ..
     } = *look;
     let side = matches!(facing, Facing::Left | Facing::Right);
@@ -218,7 +219,8 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
 
     // An act may turn the head, which shifts it across.
     let x = x + shape.map_or(0.0, |s| s.head);
-    head(r, colours, facing, (x, y, neck), !walking && frame == 3);
+    let closed = !walking && frame == 3;
+    head(r, colours, facing, (x, y, neck), closed, headwear);
     if let Some(c) = &ctx {
         draw_gesture(c, r, Layer::Front);
     }

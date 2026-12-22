@@ -4,6 +4,7 @@
 use image::RgbaImage;
 
 use crate::scene::acts::Act;
+use crate::scene::avatar::headwear::Headwear;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::layout::{Drink, Facing, Game};
@@ -63,8 +64,16 @@ impl Colours {
 }
 
 /// The head of an agent that looks like `look` and faces `facing`, on its
-/// neck at `(x, y, neck)`, with its eyes `closed` or open.
-pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, closed: bool) {
+/// neck at `(x, y, neck)`, with its eyes `closed` or open, and `headwear`
+/// on top of it.
+pub fn head(
+    r: &mut Raster,
+    colours: Colours,
+    facing: Facing,
+    (x, y, neck): P3,
+    closed: bool,
+    headwear: Option<&Headwear>,
+) {
     let p = r.palette;
     let toward = if facing == Facing::Left { -1.0 } else { 1.0 };
     let (h0, h1) = (neck, neck + 0.3);
@@ -89,7 +98,7 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
         Facing::Left | Facing::Right => eye(x + 0.08 * toward),
         Facing::Up => {}
     }
-    if colours.robot {
+    let crown = if colours.robot {
         let stalk = (h1, h1 + 0.14);
         r.cuboid((x - 0.02, x + 0.02), (y - 0.02, y + 0.02), stalk, p.metal);
         let tip = (h1 + 0.14, h1 + 0.2);
@@ -97,23 +106,28 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
         if facing == Facing::Up {
             r.on_front(face, (x - 0.1, x + 0.1), (h0 + 0.08, h0 + 0.22), p.metal);
         }
-        return;
-    }
-    let hair = (h1 - 0.07, h1 + 0.05);
-    r.cuboid(
-        (x - 0.16, x + 0.16),
-        (y - 0.15, y + 0.14),
-        hair,
-        colours.hair,
-    );
-    let back = match facing {
-        Facing::Down => None,
-        Facing::Up => Some(((x - 0.16, x + 0.16), h0 + 0.02)),
-        Facing::Left => Some(((x + 0.0, x + 0.16), h0 + 0.05)),
-        Facing::Right => Some(((x - 0.16, x), h0 + 0.05)),
+        h1
+    } else {
+        let hair = (h1 - 0.07, h1 + 0.05);
+        r.cuboid(
+            (x - 0.16, x + 0.16),
+            (y - 0.15, y + 0.14),
+            hair,
+            colours.hair,
+        );
+        let back = match facing {
+            Facing::Down => None,
+            Facing::Up => Some(((x - 0.16, x + 0.16), h0 + 0.02)),
+            Facing::Left => Some(((x + 0.0, x + 0.16), h0 + 0.05)),
+            Facing::Right => Some(((x - 0.16, x), h0 + 0.05)),
+        };
+        if let Some((xs, z)) = back {
+            r.on_front(face + 0.01, xs, (z, h1 - 0.07), colours.hair);
+        }
+        hair.1
     };
-    if let Some((xs, z)) = back {
-        r.on_front(face + 0.01, xs, (z, h1 - 0.07), colours.hair);
+    if let Some(headwear) = headwear {
+        (headwear.draw)(r, facing, (x, y, crown));
     }
 }
 
@@ -155,6 +169,9 @@ pub struct Look {
 
     /// What it does at its place, drawn over its pose.
     pub act: Option<Act>,
+
+    /// What it wears on its head.
+    pub headwear: Option<&'static Headwear>,
 }
 
 /// A small picture placed with its anchor pixel on a point of the floor.
@@ -236,6 +253,9 @@ pub fn bounds(camera: &Camera, (fx, fy): (i64, i64)) -> (i64, i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::holiday::fixture;
+    use crate::scene::raster::light;
+    use crate::scene::theme::DEFAULT;
 
     #[test]
     fn robots_have_robot_skin_and_hair() {
@@ -243,5 +263,43 @@ mod tests {
 
         assert_eq!((robot.hair, robot.skin), (ROBOT_HAIR, ROBOT_SKIN));
         assert_eq!(Colours::of(0x0102_0304, false).hair, HAIR[3]);
+    }
+
+    #[test]
+    fn headwear_is_drawn_on_the_crown_of_every_head_facing_every_way() {
+        let facings = [Facing::Down, Facing::Up, Facing::Left, Facing::Right];
+        let neck = 0.5;
+        for robot in [false, true] {
+            for facing in facings {
+                let mut image = RgbaImage::new(80, 80);
+                let projection = Projection {
+                    origin: (40.0, 60.0),
+                    scale: Scale(64),
+                };
+                let mut r = Raster::new(&mut image, projection, &DEFAULT.palette);
+                let colours = Colours::of(7, robot);
+                let hat = Some(&fixture::HAT);
+                head(&mut r, colours, facing, (0.0, 0.0, neck), false, hat);
+
+                // The hat's front face starts on the crown, at the front of the hat.
+                let crown = neck + if robot { 0.3 } else { 0.35 };
+                let (_, bottom) = projection.project((0.0, 0.1, crown));
+                let (orange, top) = (fixture::HAT_COLOUR, light(fixture::HAT_COLOUR));
+                let rows: Vec<u32> = image
+                    .enumerate_pixels()
+                    .filter(|(.., p)| p.0[..3] == [orange.0, orange.1, orange.2])
+                    .chain(
+                        image
+                            .enumerate_pixels()
+                            .filter(|(.., p)| p.0[..3] == [top.0, top.1, top.2]),
+                    )
+                    .map(|(_, y, _)| y)
+                    .collect();
+
+                assert!(!rows.is_empty(), "{facing:?} robot {robot}");
+                let lowest = *rows.iter().max().unwrap();
+                assert!(lowest < bottom.ceil() as u32, "{facing:?} robot {robot}");
+            }
+        }
     }
 }

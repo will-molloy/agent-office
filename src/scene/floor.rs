@@ -319,6 +319,43 @@ mod tests {
     }
 
     #[test]
+    fn every_agent_wears_what_the_floors_holiday_puts_on_a_head() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let dressing = Dressing {
+            holiday: &crate::scene::holiday::fixture::DRESSED,
+            date,
+        };
+        let ids: Vec<PathBuf> = (0..4)
+            .map(|i| PathBuf::from(format!("/t/{i}.jsonl")))
+            .collect();
+        let wanted: Vec<Wanted> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| Wanted {
+                id,
+                room: Room::ALL[i % 2 * 5],
+                home: false,
+                working: true,
+                robot: i == 3,
+                selected: false,
+            })
+            .collect();
+        let worn = |holiday| {
+            let mut floor = Floor::new(theme::DEFAULT, holiday);
+            let sizes = [(600, 300); 6];
+            let now = Duration::from_secs(20);
+            let frames = floor.frame(&wanted, sizes, View::FIT, 0, now);
+            let frames = frames.expect("fits");
+            let looks = frames.iter().flat_map(|f| f.agents.iter().map(|a| a.look));
+            looks.map(|look| look.headwear).collect::<Vec<_>>()
+        };
+
+        let hat = Some(&crate::scene::holiday::fixture::HAT);
+        assert_eq!(worn(Some(dressing)), vec![hat; 4]);
+        assert_eq!(worn(None), vec![None; 4]);
+    }
+
+    #[test]
     fn a_new_zoom_reframes_every_room_without_moving_its_places_or_fading() {
         let mut floor = Floor::default();
         let id = PathBuf::from("/t/0.jsonl");
