@@ -171,6 +171,7 @@ impl<'a> Raster<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::theme::DEFAULT;
 
     #[test]
     fn faces_shade_from_light_to_dark() {
@@ -188,7 +189,7 @@ mod tests {
             origin: (0.0, 12.0),
             scale: Scale::ONE,
         };
-        let mut r = Raster::new(&mut image, projection, &Palette::OFFICE);
+        let mut r = Raster::new(&mut image, projection, &DEFAULT.palette);
         r.cuboid((0.0, 0.25), (0.0, 0.25), (0.0, 0.25), (100, 120, 140));
 
         assert_eq!(r.touched, Some((0, 9, 4, 15)));
