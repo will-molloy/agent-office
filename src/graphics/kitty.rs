@@ -22,6 +22,7 @@ use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::game_table::{self, OnTable};
 use crate::scene::glow;
+use crate::scene::holiday::Holiday;
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
 use crate::scene::theme::Theme;
@@ -43,8 +44,8 @@ enum SpriteKind {
     Glow(glow::Kind, u8),
 }
 
-/// What decides a sprite's pixels: what it shows, its scale and its theme.
-type SpriteKey = (SpriteKind, Scale, Theme);
+/// What decides a sprite's pixels: what it shows, its scale, its theme and its holiday.
+type SpriteKey = (SpriteKind, Scale, Theme, Option<Holiday>);
 
 /// Something placed in a room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -164,6 +165,7 @@ impl Kitty {
                 SpriteKind::Glow(glow.kind, glow.kind.frame(beat)),
                 camera.scale,
                 camera.theme,
+                camera.holiday,
             );
             let sent = self.sprite(out, key, || {
                 glow.kind.sprite(camera.palette(), camera.scale, beat)
@@ -178,7 +180,8 @@ impl Kitty {
             let Some(on) = *on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale, camera.theme);
+            let (scale, theme, holiday) = (camera.scale, camera.theme, camera.holiday);
+            let balls = (SpriteKind::Table(on), scale, theme, holiday);
             let sent = self.sprite(out, balls, || {
                 game_table::sprite(camera.palette(), camera.scale, on)
             });
@@ -199,14 +202,15 @@ impl Kitty {
                 let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
                 (slot, sent.image, corner, z, Some(sent.size))
             };
-            let key = (SpriteKind::Avatar(agent.look), camera.scale, camera.theme);
+            let (scale, theme, holiday) = (camera.scale, camera.theme, camera.holiday);
+            let key = (SpriteKind::Avatar(agent.look), scale, theme, holiday);
             let avatar = self.sprite(out, key, || {
                 sprite(camera.palette(), camera.scale, &agent.look)
             });
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
-                let arrow_key = (SpriteKind::Arrow, camera.scale, camera.theme);
+                let arrow_key = (SpriteKind::Arrow, scale, theme, holiday);
                 let marker = self.sprite(out, arrow_key, || arrow(camera.palette(), camera.scale));
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }

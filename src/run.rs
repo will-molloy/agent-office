@@ -18,6 +18,7 @@ use ratatui::layout::Rect;
 use crate::domain::agent::Agent;
 use crate::domain::attention::Reason;
 use crate::open_url;
+use crate::scene::holiday::Holiday;
 use crate::scene::theme::Theme;
 use crate::source::discover::{Scan, Scope};
 use crate::source::thread::{self, Rescan};
@@ -49,6 +50,9 @@ pub struct Config {
 
     /// The look of the pixel art office's rooms.
     pub office_theme: Theme,
+
+    /// The holiday the pixel art office is dressed for, if any.
+    pub holiday: Option<Holiday>,
 
     /// A fixed time to place agents at, instead of the clock.
     pub now: Option<DateTime<Utc>>,
@@ -128,9 +132,9 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     ratatui::run(|terminal| {
         // The terminal answers on stdin, so ask before any key is read.
         let pictures = match config.art {
-            Art::Auto => Pictures::detect(config.office_theme),
+            Art::Auto => Pictures::detect(config.office_theme, config.holiday),
             Art::Pixel => Some(
-                Pictures::detect(config.office_theme)
+                Pictures::detect(config.office_theme, config.holiday)
                     .ok_or_else(|| io::Error::other(NO_PICTURES))?,
             ),
             Art::Ascii => None,

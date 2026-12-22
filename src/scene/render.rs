@@ -47,6 +47,7 @@ pub fn layers(layout: &Layout, fade: Option<Crossfade>) -> Layers {
         let camera = layout.camera;
         let old = Camera::new(camera.room, from.tier, from.width, from.height)
             .themed(camera.theme)
+            .dressed(camera.holiday)
             .zoomed(camera.view);
         let old = draw(&Layout::new(old)).background;
         let keep =

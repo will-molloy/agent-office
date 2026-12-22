@@ -2,11 +2,13 @@
 //! one labelled contact sheet, through the scene's own drawing code.
 //!
 //! ```sh
-//! cargo run --release --example render_rooms -- <out dir> [--theme <name>|all]
+//! cargo run --release --example render_rooms -- <out dir> \
+//!     [--theme <name>|all] [--holiday <name>|auto|none|all] [--beat <n>]
 //! ```
 //!
 //! One theme, `classic` unless named, writes into the out dir. `all` writes
-//! a folder for each theme.
+//! a folder for each theme. The holiday is `none` unless named, and `all`
+//! writes a folder inside each theme's for every holiday.
 //!
 //! The agents, the clock and the views are fixed, so a run's output is
 //! byte-identical to the last run's unless drawing changed.
@@ -19,6 +21,8 @@ use clap::{Parser, ValueEnum};
 use agent_office::domain::room::Room;
 use agent_office::scene::anchor::Anchor;
 use agent_office::scene::floor::{Floor, Wanted};
+use agent_office::scene::holiday::Holiday;
+use agent_office::scene::holiday::choice::Choice as HolidayChoice;
 use agent_office::scene::render;
 use agent_office::scene::theme::Theme;
 use agent_office::scene::view::View;
@@ -66,8 +70,14 @@ fn scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// `scenario`'s picture of `room` in `theme`.
-fn render_room(room: Room, scenario: &Scenario, theme: Theme) -> RgbaImage {
+/// `scenario`'s picture of `room` in `theme`, dressed for `holiday`, with
+/// its animated parts on `beat`.
+fn render_room(
+    room: Room,
+    scenario: &Scenario,
+    (theme, holiday): (Theme, Option<Holiday>),
+    beat: u64,
+) -> RgbaImage {
     let ids: Vec<PathBuf> = (0..scenario.agents)
         .map(|i| PathBuf::from(format!("/render/{i:03}.jsonl")))
         .collect();
@@ -83,10 +93,10 @@ fn render_room(room: Room, scenario: &Scenario, theme: Theme) -> RgbaImage {
             selected: i == 0,
         })
         .collect();
-    let mut floor = Floor::new(theme);
+    let mut floor = Floor::new(theme, holiday);
     let sizes = [scenario.size; Room::ALL.len()];
     let frames = floor
-        .frame(&wanted, sizes, scenario.view, 0, Duration::ZERO)
+        .frame(&wanted, sizes, scenario.view, beat, Duration::ZERO)
         .expect("the panel fits a desk pair");
     let frame = &frames[room.index()];
     let layers = render::layers(frame.layout, frame.fade);
@@ -220,6 +230,33 @@ impl std::str::FromStr for Choice {
     }
 }
 
+/// Which holidays to render.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holidays {
+    One(HolidayChoice),
+    All,
+}
+
+impl std::str::FromStr for Holidays {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Holidays, String> {
+        match name {
+            "all" => Ok(Holidays::All),
+            _ => HolidayChoice::from_str(name, true).map(Holidays::One),
+        }
+    }
+}
+
+/// Every holiday the render tool can show, with the name its folder takes.
+const HOLIDAYS: [(&str, HolidayChoice); 5] = [
+    ("christmas", HolidayChoice::Christmas),
+    ("new-year", HolidayChoice::NewYear),
+    ("easter", HolidayChoice::Easter),
+    ("halloween", HolidayChoice::Halloween),
+    ("valentines", HolidayChoice::Valentines),
+];
+
 #[derive(Parser)]
 struct Args {
     /// Where to write the pictures
@@ -228,25 +265,45 @@ struct Args {
     /// A theme name, or `all`
     #[arg(long, default_value = "classic")]
     theme: Choice,
+
+    /// A holiday name, `auto`, `none` or `all`
+    #[arg(long, default_value = "none")]
+    holiday: Holidays,
+
+    /// The beat the animated parts are on
+    #[arg(long, default_value_t = 0)]
+    beat: u64,
 }
 
 fn main() {
     let args = Args::parse();
     let scenarios = scenarios();
-    let runs: Vec<(Theme, PathBuf)> = match args.theme {
-        Choice::One(theme) => vec![(theme, args.out)],
+    let themes: Vec<(Theme, PathBuf)> = match args.theme {
+        Choice::One(theme) => vec![(theme, args.out.clone())],
         Choice::All => Theme::ALL
             .into_iter()
             .map(|theme| (theme, args.out.join(theme.name())))
             .collect(),
     };
-    for (theme, out) in runs {
+    let today = chrono::Local::now().date_naive();
+    let mut runs = Vec::new();
+    for (theme, dir) in themes {
+        match args.holiday {
+            Holidays::One(choice) => runs.push((theme, choice.resolve(today), dir)),
+            Holidays::All => runs.extend(
+                HOLIDAYS
+                    .into_iter()
+                    .map(|(name, choice)| (theme, choice.resolve(today), dir.join(name))),
+            ),
+        }
+    }
+    for (theme, holiday, out) in runs {
         std::fs::create_dir_all(&out).expect("create the out dir");
         let mut pictures = Vec::new();
         for room in Room::ALL {
             let mut row = Vec::new();
             for scenario in &scenarios {
-                let image = render_room(room, scenario, theme);
+                let image = render_room(room, scenario, (theme, holiday), args.beat);
                 let name = format!("{}-{}.png", slug(room.title()), slug(scenario.name));
                 save(&image, &out.join(name));
                 row.push(image);

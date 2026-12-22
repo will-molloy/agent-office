@@ -16,6 +16,7 @@ use crate::scene::avatar::visit::{key, rehash};
 use crate::scene::avatar::whereabouts::Rooms;
 use crate::scene::camera::Camera;
 use crate::scene::growth::Growth;
+use crate::scene::holiday::Holiday;
 use crate::scene::layout::Layout;
 use crate::scene::room_frame::{self, RoomFrame};
 use crate::scene::theme::Theme;
@@ -66,6 +67,7 @@ impl Shown {
 #[derive(Default)]
 pub struct Floor {
     theme: Theme,
+    holiday: Option<Holiday>,
     tiers: Tiers,
 
     /// `None` until the office first shows.
@@ -74,10 +76,11 @@ pub struct Floor {
 }
 
 impl Floor {
-    /// An empty office whose rooms are drawn in `theme`.
-    pub fn new(theme: Theme) -> Floor {
+    /// An empty office whose rooms are drawn in `theme`, dressed for `holiday`.
+    pub fn new(theme: Theme, holiday: Option<Holiday>) -> Floor {
         Floor {
             theme,
+            holiday,
             ..Floor::default()
         }
     }
@@ -136,10 +139,11 @@ impl Floor {
     /// only reframes the floor, so avatars stay where they are on it and a
     /// crossfade under way carries on.
     fn show(&mut self, made_for: [(usize, u32, u32); Room::ALL.len()], view: View, now: Duration) {
-        let theme = self.theme;
+        let (theme, holiday) = (self.theme, self.holiday);
         let camera = |room: Room| {
             let (tier, w, h) = made_for[room.index()];
-            Camera::new(room, tier, w, h).themed(theme).zoomed(view)
+            let camera = Camera::new(room, tier, w, h);
+            camera.themed(theme).dressed(holiday).zoomed(view)
         };
         let mut fresh = [true; Room::ALL.len()];
         let mut retiers = Vec::new();

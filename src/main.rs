@@ -2,12 +2,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use clap::Parser;
 
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
+use agent_office::scene::holiday::choice::Choice as HolidayChoice;
 use agent_office::scene::theme::Theme;
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
@@ -64,6 +65,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = Theme::Classic)]
     office_theme: Theme,
 
+    /// Holiday decorations for the pixel art office; auto follows the local date
+    #[arg(long, value_enum, default_value_t = HolidayChoice::Auto)]
+    holiday: HolidayChoice,
+
     /// Ring the terminal bell once when an agent starts needing you
     #[arg(long)]
     bell: bool,
@@ -87,6 +92,11 @@ fn main() -> ExitCode {
         eprintln!("agent-office: cannot find the home directory; pass --root");
         return ExitCode::FAILURE;
     };
+    let today = args
+        .now
+        .unwrap_or_else(Utc::now)
+        .with_timezone(&Local)
+        .date_naive();
     let config = Config {
         scope: Scope {
             root,
@@ -97,6 +107,7 @@ fn main() -> ExitCode {
         bell: args.bell,
         art: args.art,
         office_theme: args.office_theme,
+        holiday: args.holiday.resolve(today),
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {
@@ -185,6 +196,23 @@ mod tests {
         assert_eq!(theme(&[]), Some(Theme::Classic));
         assert_eq!(theme(&["--office-theme", "classic"]), Some(Theme::Classic));
         assert_eq!(theme(&["--office-theme", "gym"]), None);
+    }
+
+    #[test]
+    fn holiday_defaults_to_auto_and_reads_a_kebab_case_name() {
+        let holiday = |args: &[&str]| {
+            Args::try_parse_from(["agent-office"].into_iter().chain(args.iter().copied()))
+                .map(|a| a.holiday)
+                .ok()
+        };
+
+        assert_eq!(holiday(&[]), Some(HolidayChoice::Auto));
+        assert_eq!(holiday(&["--holiday", "none"]), Some(HolidayChoice::None));
+        assert_eq!(
+            holiday(&["--holiday", "new-year"]),
+            Some(HolidayChoice::NewYear)
+        );
+        assert_eq!(holiday(&["--holiday", "arbor-day"]), None);
     }
 
     #[test]

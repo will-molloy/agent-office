@@ -10,6 +10,7 @@ use image::RgbaImage;
 use crate::domain::room::Room;
 use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
+use crate::scene::holiday::Holiday;
 use crate::scene::palette::Palette;
 use crate::scene::raster::{Projection, Raster};
 use crate::scene::theme::Theme;
@@ -95,6 +96,9 @@ pub struct Camera {
 
     /// The look the room is drawn in.
     pub theme: Theme,
+
+    /// The holiday the room is dressed for, over its theme.
+    pub holiday: Option<Holiday>,
     pub width: u32,
     pub height: u32,
 
@@ -148,6 +152,7 @@ impl Camera {
             fit: scale,
             view: View::FIT,
             theme: Theme::Classic,
+            holiday: None,
             width,
             height,
             floor_w,
@@ -209,6 +214,11 @@ impl Camera {
     /// This camera drawing in `theme`.
     pub fn themed(self, theme: Theme) -> Camera {
         Camera { theme, ..self }
+    }
+
+    /// This camera dressed for `holiday`.
+    pub fn dressed(self, holiday: Option<Holiday>) -> Camera {
+        Camera { holiday, ..self }
     }
 
     /// The colours the room is drawn in.
