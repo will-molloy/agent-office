@@ -26,7 +26,8 @@ pub enum FloorPattern {
     /// tone, with grain and nails when the picture is big enough to show them.
     Planks,
 
-    /// Flagstones in staggered rows, each of one of five widths, some cracked.
+    /// Flagstones in staggered rows a tile deep, each of one of six widths,
+    /// some cracked.
     Flags,
 }
 
