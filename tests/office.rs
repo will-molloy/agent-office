@@ -102,20 +102,23 @@ fn snapshot_fits_the_office_and_table_to_the_terminal() {
 
     assert_eq!(snapshot(&root, "80x24"), FRAME_80X24);
     assert_eq!(snapshot(&root, "100x22"), FRAME_100X22);
+    assert_eq!(snapshot(&root, "160x40"), FRAME_160X40);
     assert_eq!(snapshot(&root, "36x8"), FRAME_36X8);
 }
 
+/// Rooms with more agents than fit as sprites list each agent's face and name.
 const FRAME_80X24: &str = "\
 ┌ Agent Office ─────────────────────────────────── 5 working · 4 idle · 1 home ┐
 │┌ Research · 1 working ──┐┌ Design · 0 working ────┐┌ Dev · 2 working ───────┐│
-││ Map the sidebar layout ││                        ││ Health endpoint        ││
-││                        ││                        ││ web · main             ││
-││                        ││                        ││                        ││
-││                        ││                        ││                        ││
+││ ▄▀▀▄                   ││                        ││ █oo█ Health endpoint   ││
+││ █o █ ┌┬┐               ││                        ││ █oo█ web · main        ││
+││ ▐██▌▄│││               ││                        ││                        ││
+││ Map the sidebar layout ││                        ││                        ││
 │┌ Test · 1 working ──────┐┌ Review · 1 working ────┐┌ Idle · 4 ──────────────┐│
-││ billing · main         ││ Sidebar docs           ││ infra · ops-7          ││
-││                        ││                        ││ lint · main            ││
-││                        ││                        ││ +2 more                ││
+││ ▄▀▀▄                   ││ ▄▀▀▄                   ││ █--█ infra · ops-7     ││
+││ █--█                   ││ █o █ ▐=▌               ││ █--█ lint · main       ││
+││ ▐██▌ z                 ││ ▐██▌▄▐=▌               ││ █--█ notes · main      ││
+││ billing · main         ││ Sidebar docs           ││ █^^█ scratch · main    ││
 │└────────────────────────┘└────────────────────────┘└────────────────────────┘│
 │  Agent                   Room ▼    Model     Last action        Age  Status  │
 │  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md    2s   active  │
@@ -128,22 +131,23 @@ const FRAME_80X24: &str = "\
 │  notes · main            Idle      opus-5.5                     10m  idle 10m│
 │  scratch · main          Idle      opus-5.5                     7m   idle 7m │
 │  old · main                        opus-5.5                     2h   home 2h │
-│                                                                              │
 └ q quit · ? help ─────────────────────────────────────────────────────────────┘
 ";
 
-/// Wide enough for every key hint, so Last action takes the spare width.
+/// Wide enough for every key hint, so Last action takes the spare width, and
+/// for two narrow sprites side by side in Dev.
 const FRAME_100X22: &str = "\
 ┌ Agent Office ─────────────────────────────────────────────────────── 5 working · 4 idle · 1 home ┐
 │┌ Research · 1 working ─────────┐┌ Design · 0 working ──────────┐┌ Dev · 2 working ──────────────┐│
-││ Map the sidebar layout        ││                              ││ Health endpoint               ││
-││                               ││                              ││ web · main                    ││
-││                               ││                              ││                               ││
-││                               ││                              ││                               ││
+││ ▄▀▀▄                          ││                              ││ ▄▀▀▄ ┌──┐      ▄▀▀▄ ┌──┐      ││
+││ █o █ ┌┬┐                      ││                              ││ █oo█ │▄ │      █oo█ │▄▄│      ││
+││ ▐██▌▄│││                      ││                              ││ ▐██▙▄└──┘      ▐██▛▀└──┘      ││
+││ Map the sidebar layout        ││                              ││ Health endpoi… web · main     ││
 │┌ Test · 1 working ─────────────┐┌ Review · 1 working ──────────┐┌ Idle · 4 ─────────────────────┐│
-││ billing · main                ││ Sidebar docs                 ││ infra · ops-7                 ││
-││                               ││                              ││ lint · main                   ││
-││                               ││                              ││ +2 more                       ││
+││ ▄▀▀▄                          ││ ▄▀▀▄                         ││ █--█ infra · ops-7            ││
+││ █--█                          ││ █o █ ▐=▌                     ││ █--█ lint · main              ││
+││ ▐██▌ z                        ││ ▐██▌▄▐=▌                     ││ █--█ notes · main             ││
+││ billing · main                ││ Sidebar docs                 ││ █^^█ scratch · main           ││
 │└───────────────────────────────┘└──────────────────────────────┘└───────────────────────────────┘│
 │  Agent                   Room ▼    Model     Last action                            Age  Status  │
 │  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md                        2s   active  │
@@ -154,8 +158,51 @@ const FRAME_100X22: &str = "\
 │  infra · ops-7           Idle      opus-5.5  AskUserQuestion                        4m   idle 4m │
 │  lint · main             Idle      opus-5.5                                         3m   idle 3m │
 │  notes · main            Idle      opus-5.5                                         10m  idle 10m│
-│  scratch · main          Idle      opus-5.5                                         7m   idle 7m │
 └ q quit · ↑↓ select · enter details · s sort: room · r rescan · ? help ───────────────────────────┘
+";
+
+/// Tall enough for two rows of sprites, so the Idle room wraps its four.
+const FRAME_160X40: &str = "\
+┌ Agent Office ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 5 working · 4 idle · 1 home ┐
+│┌ Research · 1 working ─────────────────────────────┐┌ Design · 0 working ──────────────────────────────┐┌ Dev · 2 working ──────────────────────────────────┐│
+││ ▄▀▀▄                                              ││                                                  ││ ▄▀▀▄ ┌──┐               ▄▀▀▄ ┌──┐                 ││
+││ █o █ ┌┬┐                                          ││                                                  ││ █oo█ │▄ │               █oo█ │▄▄│                 ││
+││ ▐██▌▄│││                                          ││                                                  ││ ▐██▙▄└──┘               ▐██▛▀└──┘                 ││
+││ Map the sidebar layout                            ││                                                  ││ Health endpoint         web · main                ││
+││                                                   ││                                                  ││                                                   ││
+││                                                   ││                                                  ││                                                   ││
+││                                                   ││                                                  ││                                                   ││
+││                                                   ││                                                  ││                                                   ││
+│┌ Test · 1 working ─────────────────────────────────┐┌ Review · 1 working ──────────────────────────────┐┌ Idle · 4 ─────────────────────────────────────────┐│
+││ ▄▀▀▄                                              ││ ▄▀▀▄                                             ││ ▄▀▀▄  ~                 ▄▀▀▄   ~                  ││
+││ █--█                                              ││ █o █ ▐=▌                                         ││ █--█   ~                █--█  ~                   ││
+││ ▐██▌ z                                            ││ ▐██▌▄▐=▌                                         ││ ▐██▌ ▀█▀                ▐██▌ ▀█▀                  ││
+││ billing · main                                    ││ Sidebar docs                                     ││ infra · ops-7           lint · main               ││
+││                                                   ││                                                  ││ ▄▀▀▄                    ▄▀▀▄  ~                   ││
+││                                                   ││                                                  ││ █--█▀█▀                 █^^█  ~                   ││
+││                                                   ││                                                  ││ ▐██▙                    ▐██▌ ▀█▀                  ││
+││                                                   ││                                                  ││ notes · main            scratch · main            ││
+│└───────────────────────────────────────────────────┘└──────────────────────────────────────────────────┘└───────────────────────────────────────────────────┘│
+│  Agent                   Room ▼    Model     Last action                                                                                        Age  Status  │
+│  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md                                                                                    2s   active  │
+│  Health endpoint         Dev       opus-5.5  Edit main.rs                                                                                       1h   active  │
+│  web · main              Dev       opus-5.5  Bash npm run                                                                                       10s  active  │
+│  billing · main          Test      opus-5.5  Bash npm test                                                                                      1m   idle 6s │
+│  Sidebar docs            Review    opus-5.5  Bash gh pr                                                                                         1h   active  │
+│  infra · ops-7           Idle      opus-5.5  AskUserQuestion                                                                                    4m   idle 4m │
+│  lint · main             Idle      opus-5.5                                                                                                     3m   idle 3m │
+│  notes · main            Idle      opus-5.5                                                                                                     10m  idle 10m│
+│  scratch · main          Idle      opus-5.5                                                                                                     7m   idle 7m │
+│  old · main                        opus-5.5                                                                                                     2h   home 2h │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+└ q quit · ↑↓ select · enter details · s sort: room · r rescan · ? help ───────────────────────────────────────────────────────────────────────────────────────┘
 ";
 
 /// Too small for the office, and too narrow for both titles, so the counts win.

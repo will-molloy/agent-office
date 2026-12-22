@@ -1,4 +1,7 @@
-//! The office as six room boxes that list their agents by name.
+//! The office as six room boxes, each showing its agents.
+
+mod occupants;
+pub mod sprites;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -11,17 +14,25 @@ use crate::ui::input::Hits;
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
 use crate::ui::theme::Tone;
+use occupants::Occupants;
 
 /// Rooms per row of the office, and rows of rooms.
 const ROOM_COLUMNS: usize = 3;
-pub const ROOM_ROWS: u16 = Room::ALL.len().div_ceil(ROOM_COLUMNS) as u16;
+const ROOM_ROWS: u16 = Room::ALL.len().div_ceil(ROOM_COLUMNS) as u16;
 
 const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 
-/// Draws the six rooms in two rows of three. Each row gets an even share of
-/// the height, and the last also gets the line its bottom border takes. The
-/// next row's top border closes a box, so only the last row has a bottom border.
-pub fn draw(rows: &[Row], ui: &Ui, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
+/// The smallest office height of at least `at_least` that gives every room
+/// the same inner height. Only the last row has a bottom border.
+pub fn height(at_least: u16) -> u16 {
+    at_least.saturating_sub(1).div_ceil(ROOM_ROWS) * ROOM_ROWS + 1
+}
+
+/// Draws the six rooms in two rows of three, with their agents at `beat`.
+/// Each row gets an even share of the height, and the last also gets the line
+/// its bottom border takes. The next row's top border closes a box, so only
+/// the last row has a bottom border.
+pub fn draw(rows: &[Row], ui: &Ui, beat: usize, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     let height = area.height.saturating_sub(1);
     let (share, spare) = (height / ROOM_ROWS, height % ROOM_ROWS);
     let heights = (0..ROOM_ROWS).map(|row| {
@@ -51,35 +62,8 @@ pub fn draw(rows: &[Row], ui: &Ui, area: Rect, buf: &mut Buffer, hits: &mut Hits
                 usize::from(area.width.saturating_sub(2)),
             );
             buf.set_string(area.x + 1, area.y, title, accent.patch(BOLD));
-            names(&inside, ui, inner, buf, hits);
+            Occupants { inside, room, beat }.draw(ui, inner, buf, hits);
         }
-    }
-}
-
-/// Lists a room's agents inside its border, one column in from the left.
-/// When they don't fit, the last line says how many more there are.
-fn names(inside: &[&Row], ui: &Ui, inner: Rect, buf: &mut Buffer, hits: &mut Hits) {
-    let (x, width) = (inner.x + 1, usize::from(inner.width.saturating_sub(1)));
-    let lines = usize::from(inner.height);
-    let shown = match inside.len() > lines {
-        true => lines.saturating_sub(1),
-        false => inside.len(),
-    };
-    for (row, y) in inside[..shown].iter().zip(inner.y..) {
-        let label = text::fit(&row.agent.label, width);
-        let style = match ui.selected.as_ref() == Some(&row.agent.id) {
-            true => BOLD.add_modifier(Modifier::REVERSED),
-            false => BOLD,
-        };
-        buf.set_string(x, y, &label, style);
-        let rect = Rect::new(x, y, text::width(&label) as u16, 1);
-        hits.targets.push((rect, row.agent.id.clone()));
-    }
-    let hidden = inside.len() - shown;
-    if hidden > 0 && lines > 0 {
-        let more = text::fit(&format!("+{hidden} more"), width);
-        let style = ui.palette.style(Tone::Secondary);
-        buf.set_string(x, inner.y + shown as u16, more, style);
     }
 }
 
@@ -108,6 +92,11 @@ fn room_title(room: Room, count: usize, width: usize) -> String {
 mod tests {
     use super::*;
     use crate::domain::room::Department;
+
+    #[test]
+    fn height_gives_every_room_the_same_inner_height() {
+        assert_eq!([10, 11, 18, 19].map(height), [11, 11, 19, 19]);
+    }
 
     #[test]
     fn room_title_drops_the_unit_then_the_dot_then_cuts() {

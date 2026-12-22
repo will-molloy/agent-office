@@ -51,7 +51,7 @@ pub fn snapshot(config: &Config, (width, height): (u16, u16), now: DateTime<Utc>
     let rows = ui.rows(&agents, now);
     ui.reconcile(&rows);
     let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
-    frame::draw(&rows, &ui, &mut buf);
+    frame::draw(&rows, &ui, now, &mut buf);
     frame_text(&buf)
 }
 
@@ -121,10 +121,11 @@ fn run(
             last_tick = Instant::now();
             dirty |= !agents.is_empty();
         }
-        let rows = ui.rows(&agents, Utc::now());
+        let now = Utc::now();
+        let rows = ui.rows(&agents, now);
         ui.reconcile(&rows);
         if dirty {
-            terminal.draw(|f| hits = frame::draw(&rows, &ui, f.buffer_mut()))?;
+            terminal.draw(|f| hits = frame::draw(&rows, &ui, now, f.buffer_mut()))?;
             dirty = false;
         }
         let event = match woken.recv_timeout(REDRAW_EVERY.saturating_sub(last_tick.elapsed())) {

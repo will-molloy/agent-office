@@ -11,14 +11,15 @@ It is read-only and local, so it sends nothing anywhere and never touches a sess
 ```text
 ┌ Agent Office ─────────────────────────────────── 5 working · 4 idle · 1 home ┐
 │┌ Research · 1 working ──┐┌ Design · 0 working ────┐┌ Dev · 2 working ───────┐│
-││ Map the sidebar layout ││                        ││ Health endpoint        ││
-││                        ││                        ││ web · main             ││
-││                        ││                        ││                        ││
-││                        ││                        ││                        ││
+││ ▄▀▀▄                   ││                        ││ █oo█ Health endpoint   ││
+││ █o █ ┌┬┐               ││                        ││ █oo█ web · main        ││
+││ ▐██▌▄│││               ││                        ││                        ││
+││ Map the sidebar layout ││                        ││                        ││
 │┌ Test · 1 working ──────┐┌ Review · 1 working ────┐┌ Idle · 4 ──────────────┐│
-││ billing · main         ││ Sidebar docs           ││ infra · ops-7          ││
-││                        ││                        ││ lint · main            ││
-││                        ││                        ││ +2 more                ││
+││ ▄▀▀▄                   ││ ▄▀▀▄                   ││ █--█ infra · ops-7     ││
+││ █--█                   ││ █o █ ▐=▌               ││ █--█ lint · main       ││
+││ ▐██▌ z                 ││ ▐██▌▄▐=▌               ││ █--█ notes · main      ││
+││ billing · main         ││ Sidebar docs           ││ █^^█ scratch · main    ││
 │└────────────────────────┘└────────────────────────┘└────────────────────────┘│
 │  Agent                   Room ▼    Model     Last action        Age  Status  │
 │  Map the sidebar layout  Research  opus-5.5  Glob **/nav*.md    2s   active  │
@@ -31,7 +32,6 @@ It is read-only and local, so it sends nothing anywhere and never touches a sess
 │  notes · main            Idle      opus-5.5                     10m  idle 10m│
 │  scratch · main          Idle      opus-5.5                     7m   idle 7m │
 │  old · main                        opus-5.5                     2h   home 2h │
-│                                                                              │
 └ q quit · ? help ─────────────────────────────────────────────────────────────┘
 ```
 
@@ -41,6 +41,9 @@ It is read-only and local, so it sends nothing anywhere and never touches a sess
   When the session's folder holds an AI-DLC `aidlc-state.md`, its active agent role decides the room first.
 - An agent waiting on you (a question, a plan or the end of its turn) moves to the Idle room after `--idle-after`, then goes home after `--home-after`.
 - An agent waiting on its own tools, background tasks or subagents stays at its desk.
+- Each agent is drawn as a small character made of block and box-drawing characters, so it works in any terminal.
+  It reads, sketches, types, tests or reviews at its desk, snoozes while it waits, and sips coffee in the Idle room.
+  A room too small for every character lists each agent's face and name instead.
 - The table lists every agent: working first, then idle, then home.
 
 More detail in [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -2,9 +2,10 @@
 //! drawing never clips, and records where clickable things landed.
 //!
 //! The frame's border carries the app title, the header counts and the key
-//! hints. Inside, the office takes the top half as six room boxes that list
-//! their agents by name, and the table takes the rest. A pane can sit on top.
+//! hints. Inside, the office takes the top half as six room boxes that show
+//! their agents as sprites, and the table takes the rest. A pane can sit on top.
 
+use chrono::{DateTime, Utc};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Modifier, Style};
@@ -15,7 +16,7 @@ use crate::text;
 use crate::ui::input::Hits;
 use crate::ui::rows::Row;
 use crate::ui::state::Ui;
-use crate::ui::text_office::{self, ROOM_ROWS};
+use crate::ui::text_office::{self, sprites};
 use crate::ui::theme::{Palette, Tone};
 use crate::ui::{panes, table};
 
@@ -31,8 +32,8 @@ const MIN_OFFICE_H: u16 = 20;
 /// One line of text in pieces, each with its tone.
 pub type Spans = Vec<(String, Tone)>;
 
-/// Draws `rows`, in table order, as `ui` sees them, filling `buf`.
-pub fn draw(rows: &[Row], ui: &Ui, buf: &mut Buffer) -> Hits {
+/// Draws `rows`, in table order, as `ui` sees them at `now`, filling `buf`.
+pub fn draw(rows: &[Row], ui: &Ui, now: DateTime<Utc>, buf: &mut Buffer) -> Hits {
     let mut hits = Hits::default();
     let area = buf.area;
     if area.height < 2 {
@@ -62,13 +63,14 @@ pub fn draw(rows: &[Row], ui: &Ui, buf: &mut Buffer) -> Hits {
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;
     let top = match office {
-        true => inner.height / 2 / ROOM_ROWS * ROOM_ROWS,
+        true => text_office::height(inner.height / 2),
         false => 1,
     };
     let [top_area, table_area] =
         Layout::vertical([Constraint::Length(top), Constraint::Fill(1)]).areas(inner);
     if office {
-        text_office::draw(rows, ui, top_area, buf, &mut hits);
+        let beat = sprites::beat(now);
+        text_office::draw(rows, ui, beat, top_area, buf, &mut hits);
     } else {
         let note = text::fit(TOO_SMALL, usize::from(top_area.width));
         let x = top_area.x + (top_area.width - text::width(&note) as u16) / 2;

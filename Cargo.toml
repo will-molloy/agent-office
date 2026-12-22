@@ -3,7 +3,7 @@ name = "agent-office"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-only"
-description = "Watch your agents working in a lightweight TUI, shown by name in department rooms"
+description = "Watch your agents working in a lightweight TUI"
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
