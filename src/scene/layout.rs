@@ -13,7 +13,8 @@ use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
 use crate::scene::props::{Prop, Side, SideProp};
-use walls::{back_wall, side_walls};
+use crate::scene::route::Point;
+use walls::{back_wall, prop_stops, side_walls};
 
 /// How far from the back wall wall furniture stands, in tiles.
 pub const WALL_ALONG: f32 = 0.1;
@@ -98,16 +99,28 @@ pub enum Game {
     Pool,
 }
 
-/// What a place belongs to.
+/// What an Idle room guest drinks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Drink {
+    Coffee,
+    Water,
+}
+
+/// What a place belongs to: a module of furniture, a drinks machine, or a
+/// prop agents visit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fixture {
     DeskPair,
-    Drinks,
+
+    /// The machine that pours this drink.
+    Drinks(Drink),
     Game(Game),
     CouchSet,
+    Prop(Prop),
 }
 
-/// Somewhere an agent sits or stands, facing its fixture.
+/// Somewhere an agent sits or stands, facing its fixture. At a prop it is
+/// on the prop's face, and each move stands its agent out from it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub x: f32,
@@ -117,6 +130,9 @@ pub struct Place {
 
     /// The piece it is in, such as a chair, which its agent may walk into.
     pub piece: Option<usize>,
+
+    /// The fixture's other place, in the same list, for a fixture with two.
+    pub partner: Option<usize>,
 }
 
 /// One end of a pair of places: where it is, which way it faces, and the piece it is in.
@@ -128,6 +144,12 @@ pub struct Layout {
     pub camera: Camera,
     pub pieces: Vec<Piece>,
     pub places: Vec<Place>,
+
+    /// Where agents stand at the room's props when they visit them.
+    pub props: Vec<Place>,
+
+    /// Where Idle room guests fetch each drink from.
+    pub stations: Vec<(Drink, Point)>,
 
     /// The left edge of each window in the back wall, in tiles.
     pub windows: Vec<f32>,
@@ -146,12 +168,15 @@ pub struct Slot {
 impl Layout {
     pub fn new(camera: Camera) -> Layout {
         let slots = slots(&camera);
-        let mut pieces = back_wall(&camera, &slots);
+        let wall = back_wall(&camera, &slots);
+        let mut pieces: Vec<Piece> = wall.iter().map(|&(_, piece)| piece).collect();
         pieces.extend(side_walls(&camera));
         let mut layout = Layout {
             camera,
             pieces,
             places: Vec::new(),
+            props: Vec::new(),
+            stations: Vec::new(),
             windows: slots.iter().map(|s| s.window).collect(),
             rugs: Vec::new(),
         };
@@ -160,18 +185,14 @@ impl Layout {
             Room::Idle => layout.idle(&slots),
             Room::Department(_) => cells.into_iter().for_each(|cell| layout.desk_pair(cell)),
         }
+        layout.props = prop_stops(&layout, &wall);
         layout
     }
 
+    /// Adds a fixture's two places, each the other's partner.
     pub(super) fn pair(&mut self, fixture: Fixture, ends: [End; 2]) {
-        let place = |(x, y, facing, piece)| Place {
-            x,
-            y,
-            facing,
-            fixture,
-            piece,
-        };
-        self.places.extend(ends.map(place));
+        let first = self.places.len();
+        self.places.extend(pair(fixture, first, ends));
     }
 
     /// Where agents may walk: the floor inside the walls.
@@ -179,6 +200,23 @@ impl Layout {
         let (w, d) = (self.camera.floor_w, self.camera.depth);
         Tiles::new((WALL_GAP, w - WALL_GAP), (0.25, d - 0.1))
     }
+}
+
+/// A fixture's two places, each the other's partner, the first at index
+/// `first` of its list.
+pub fn pair(fixture: Fixture, first: usize, ends: [End; 2]) -> [Place; 2] {
+    let mut i = 0;
+    ends.map(|(x, y, facing, piece)| {
+        i += 1;
+        Place {
+            x,
+            y,
+            facing,
+            fixture,
+            piece,
+            partner: Some(first + 2 - i),
+        }
+    })
 }
 
 /// Each column's stretch of `camera`'s back wall, left to right: one module and

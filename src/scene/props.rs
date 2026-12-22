@@ -36,8 +36,8 @@ use crate::scene::raster::{Raster, Rgb};
 /// How tall a prop along a wall stands, in tiles, up into the windows' band.
 pub const SHARED_Z: f32 = 1.6;
 
-/// A prop that stands against the back wall.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A prop that stands against the back wall, and what agents use at a prop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Prop {
     LabBench,
     Bookshelf,
@@ -108,6 +108,23 @@ impl Prop {
 }
 
 impl SideProp {
+    /// The prop it is side on, which agents use the same way.
+    pub fn prop(self) -> Prop {
+        match self {
+            SideProp::LabBench => Prop::LabBench,
+            SideProp::Rack => Prop::Rack,
+            SideProp::Printer => Prop::Printer,
+            SideProp::TestRack => Prop::TestRack,
+            SideProp::Cabinets => Prop::Cabinets,
+            SideProp::ReadingTable => Prop::ReadingTable,
+            SideProp::Plant => Prop::Plant,
+            SideProp::Arcade => Prop::Arcade,
+            SideProp::FishTank => Prop::FishTank,
+            SideProp::Vending => Prop::Vending,
+            SideProp::Jukebox => Prop::Jukebox,
+        }
+    }
+
     /// Its length along the wall and depth out from it, in tiles.
     pub fn size(self) -> (f32, f32) {
         match self {

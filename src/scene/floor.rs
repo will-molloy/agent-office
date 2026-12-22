@@ -293,7 +293,7 @@ fn frames<'a>(
                 let place = rooms[avatar.room.index()].layout.places[place];
                 let pose = match place.fixture {
                     Fixture::DeskPair => Pose::Desk,
-                    Fixture::Drinks => Pose::Stand,
+                    Fixture::Drinks(_) | Fixture::Prop(_) => Pose::Stand,
                     Fixture::Game(game) => Pose::Play(game),
                     Fixture::CouchSet => Pose::Couch,
                 };

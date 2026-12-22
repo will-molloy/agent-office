@@ -8,12 +8,18 @@
 
 use crate::domain::room::{Department, Room};
 use crate::scene::camera::{Camera, snap};
-use crate::scene::growth::{MODULE_D, cell_at};
-use crate::scene::layout::{Furniture, Piece, Slot, Tiles, WALL_ALONG};
+use crate::scene::growth::{MODULE_D, cell_at, module};
+use crate::scene::layout::{
+    End, Facing, Fixture, Furniture, Layout, Piece, Place, Slot, Tiles, WALL_ALONG, pair,
+};
 use crate::scene::props::{Prop, Side, SideProp};
+use crate::scene::uses::uses;
 
 /// From how many rows deep a room stands props along its side walls.
 const SIDE_ROWS: usize = 3;
+
+/// How far a back-wall prop's stops keep left of the desks below it, in tiles.
+const BESIDE_SEAT: f32 = 0.6;
 
 /// `room`'s back-wall props, in the order its columns take them.
 fn wall_props(room: Room) -> &'static [Prop] {
@@ -43,9 +49,9 @@ fn side_props(room: Room) -> &'static [SideProp] {
     }
 }
 
-/// The props along `camera`'s back wall, each in the middle of its column's
-/// span in `slots`, skipping the Idle room's drinks columns.
-pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<Piece> {
+/// The props along `camera`'s back wall with their columns, each in the middle
+/// of its column's span in `slots`, skipping the Idle room's drinks columns.
+pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<(usize, Piece)> {
     let mut list = wall_props(camera.room).iter().copied().cycle();
     let last = camera.grid.cols - 1;
     let drinks = |col| col == 0 || col == last && camera.grid.drinks_stations() == 2;
@@ -54,7 +60,7 @@ pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<Piece> {
     let along = WALL_ALONG;
     columns
         .zip(&mut list)
-        .map(|((_, slot), prop)| {
+        .map(|((col, slot), prop)| {
             let (w, d) = prop.size();
             let x = snap((slot.prop.0 + slot.prop.1 - w) / 2.0);
             let foot = Tiles::new((x, x + w), (along, along + d));
@@ -63,9 +69,67 @@ pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<Piece> {
                 Prop::Plant => ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0),
                 _ => (x, along),
             };
-            Piece::new(Furniture::Prop(prop), at, foot)
+            (col, Piece::new(Furniture::Prop(prop), at, foot))
         })
         .collect()
+}
+
+/// Where agents stand at `layout`'s props, with its back wall's pieces in
+/// `wall`: the back wall's column by column, then the side walls' row by
+/// row. Each place is on the prop's face at one of its stops, facing it. At
+/// the back wall only the stops left of the desks below are used. A prop's
+/// two places, when it has two, are partners.
+pub fn prop_stops(layout: &Layout, wall: &[(usize, Piece)]) -> Vec<Place> {
+    let camera = &layout.camera;
+    let mut out = Vec::new();
+    let mut add = |prop: Prop, at: &dyn Fn(f32) -> Option<End>| {
+        let fixture = Fixture::Prop(prop);
+        let found: Vec<End> = uses(fixture).stops.iter().filter_map(|&s| at(s)).collect();
+        match <[End; 2]>::try_from(found) {
+            Ok(ends) => out.extend(pair(fixture, out.len(), ends)),
+            Err(found) => out.extend(found.into_iter().map(|(x, y, facing, piece)| Place {
+                x,
+                y,
+                facing,
+                fixture,
+                piece,
+                partner: None,
+            })),
+        }
+    };
+    let desks = layout
+        .places
+        .iter()
+        .filter(|p| p.fixture == Fixture::DeskPair);
+    let seats: Vec<f32> = desks.map(|p| p.x).collect();
+    for &(col, piece) in wall {
+        let Furniture::Prop(prop) = piece.furniture else {
+            continue;
+        };
+        let left = camera.left + cell_at(camera.room, (col, 0)).0;
+        let right = left + module(camera.room).0;
+        let seat = seats.iter().copied().find(|&s| left <= s && s <= right);
+        let face = snap(WALL_ALONG + prop.size().1);
+        add(prop, &|stop| {
+            let x = snap(piece.foot.x0 + stop);
+            let clear = seat.is_none_or(|seat| x <= seat - BESIDE_SEAT);
+            clear.then_some((x, face, Facing::Up, None))
+        });
+    }
+    for piece in &layout.pieces {
+        let Furniture::Side(prop, side) = piece.furniture else {
+            continue;
+        };
+        let foot = piece.foot;
+        let (x, facing) = match side {
+            Side::Left => (foot.x1, Facing::Left),
+            Side::Right => (foot.x0, Facing::Right),
+        };
+        add(prop.prop(), &|stop| {
+            Some((snap(x), snap(foot.y0 + stop), facing, None))
+        });
+    }
+    out
 }
 
 /// The props against `camera`'s side walls, row by row, left then right, each

@@ -28,10 +28,12 @@ pub mod source {
 }
 
 pub mod scene {
+    pub mod acts;
     pub mod avatar;
     pub mod camera;
     pub mod desk;
     pub mod floor;
+    pub mod gesture;
     pub mod growth;
     pub mod layout;
     pub mod props;
@@ -39,6 +41,7 @@ pub mod scene {
     pub mod render;
     pub mod route;
     pub mod tiers;
+    pub mod uses;
     pub mod walk;
     pub mod walk_grid;
     pub mod walkway;
