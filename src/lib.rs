@@ -31,6 +31,7 @@ pub mod scene {
     pub mod agent;
     pub mod camera;
     pub mod desk;
+    pub mod floor;
     pub mod growth;
     pub mod layout;
     pub mod raster;
