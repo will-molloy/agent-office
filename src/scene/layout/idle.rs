@@ -119,7 +119,6 @@ impl Layout {
         self.rugs.push((x, y));
         let left = (Side::Left, x + 0.15);
         let right = (Side::Right, x + CORNER_W - 0.15 - COUCH_D);
-        let couches = [self.pieces.len(), self.pieces.len() + 2].map(Some);
         for (side, x0) in [left, right] {
             let foot = Tiles::new((x0, x0 + COUCH_D), (y, y + COUCH_L));
             let couch = Piece::new(Furniture::Couch(side), (x0, y), foot);
@@ -137,8 +136,8 @@ impl Layout {
             .push(Piece::new(Furniture::CoffeeTable, (tx, ty), table));
         let seat = y + COUCH_L / 2.0;
         let ends = [
-            (left.1 + COUCH_D, seat, Facing::Right, couches[0]),
-            (right.1, seat, Facing::Left, couches[1]),
+            (left.1 + COUCH_D, seat, Facing::Right, None),
+            (right.1, seat, Facing::Left, None),
         ];
         self.pair(Fixture::CouchSet, ends);
     }
