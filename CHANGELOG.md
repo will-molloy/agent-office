@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (2026-12-22)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### ✨ Features
+* feat: zoom the pixel office and resize it by dragging by @will-molloy in https://github.com/will-molloy/agent-office/pull/29
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 (2026-12-22)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
