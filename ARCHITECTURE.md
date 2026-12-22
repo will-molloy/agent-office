@@ -93,16 +93,24 @@ The same lines always give the same `Agent`.
 - `Wake::Input` brings a key, click or resize.
 - `Wake::Agents` brings the watch thread's latest agents.
 - `Wake::Stop` brings a stop signal.
-- The redraw timer fires every `REDRAW_EVERY` (2 s) while there are agents, so ages and statuses stay current.
+- The redraw timer fires every `REDRAW_EVERY` (2 s) while there are agents, so ages and statuses stay current and the sprites step.
 
 Each pass draws the frame from scratch.
 
 - `Ui::rows` pairs each `Agent` with its `Presence` and age in a `Row`.
   It groups the rows as working, idle, then home, and sorts each group by the chosen `Sort`.
 - `Ui::reconcile` repairs the selection after agents come and go.
-- `frame::draw` draws the border with the header counts and key hints, the six room boxes when they fit, the table and any open pane.
+- `frame::draw` draws the border with the header counts and key hints, the text office when it fits, the table and any open pane.
   It fits every text with `text::fit`, so nothing clips.
   It returns `Hits`, which records where each clickable agent landed and where the table is.
+- `text_office` draws the office as six room boxes.
+  Its `occupants` draws the agents in each box.
+  When every agent fits as a card, each gets its sprite with its name under it.
+  Otherwise each gets one line with its sprite's face and its name, and the last line says how many more there are when even those don't fit.
+- `text_office::sprites` holds the sprites as data.
+  `Pose::of` picks a pose from the agent's `Presence`, such as typing at a Dev desk, snoozing while idle at a desk, or sipping in the Idle room.
+  Each pose has a few frames of `ROWS` rows and `WIDTH` columns.
+  `sprites::beat` turns the time into the frame to show, so the sprites step on each redraw and a snapshot at `--now` is always the same.
 
 Input goes back through the same state.
 
