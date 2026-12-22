@@ -71,6 +71,17 @@ Check a change at 80x24 and 160x40 before pushing:
 cargo run -- --snapshot 80x24
 ```
 
+### Room renders
+
+`render_rooms` draws every room with the real drawing code at several tiers, panel sizes, zooms and one pan, with fixed agents and clock.
+It writes one PNG per picture and a labelled `contact-sheet.png`.
+Review a visual change by rendering before and after, and comparing the two folders.
+A change meant to leave the pictures alone must leave them byte-identical.
+
+```sh
+cargo run --release --example render_rooms -- <out dir>
+```
+
 ### Benchmark
 
 Changes to discovery or tailing include benchmark numbers.
