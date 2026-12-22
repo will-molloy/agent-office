@@ -191,6 +191,11 @@ impl Camera {
         }
     }
 
+    /// This camera drawing in `theme`, over the same floor, grid and view.
+    pub fn themed(self, theme: &'static Theme) -> Camera {
+        Camera { theme, ..self }
+    }
+
     /// Whether a panel `width` by `height` pixels shows a desk pair at full size.
     pub fn fits(width: u32, height: u32) -> bool {
         let dev = Room::Department(crate::domain::room::Department::Dev);

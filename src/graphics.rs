@@ -331,6 +331,7 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
     use crate::scene::layout::Layout;
+    use crate::scene::theme::THEMES;
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -382,5 +383,40 @@ mod tests {
         assert_eq!(kept(&graphics), 1);
         graphics.draw(&mut buf, area, room, &frame(&layouts[1]));
         assert_eq!(kept(&graphics), 2);
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_themes() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts: Vec<Layout> = THEMES
+            .iter()
+            .map(|theme| Layout::new(fit.themed(theme)))
+            .collect();
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let mut graphics = Graphics::new(picker).expect("sixel");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+
+        // Each room keeps its last two pictures, so two themes show whether
+        // one is served for the other.
+        for layout in layouts.iter().take(2) {
+            graphics.draw(&mut buf, area, room, &frame(layout));
+        }
+
+        let Encoder::Composed(rooms, _) = &graphics.encoder else {
+            unreachable!()
+        };
+        assert_eq!(rooms[room.index()].kept.len(), THEMES.len().min(2));
     }
 }

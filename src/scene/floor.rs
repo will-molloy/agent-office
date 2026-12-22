@@ -18,6 +18,7 @@ use crate::scene::camera::Camera;
 use crate::scene::growth::Growth;
 use crate::scene::layout::Layout;
 use crate::scene::room_frame::{self, RoomFrame};
+use crate::scene::theme::{self, Theme};
 use crate::scene::tiers::{CROSSFADE, Crossfade, Tiers};
 use crate::scene::view::View;
 use crate::scene::walkway::Walkway;
@@ -62,8 +63,9 @@ impl Shown {
     }
 }
 
-#[derive(Default)]
 pub struct Floor {
+    /// The look every room is drawn in.
+    theme: &'static Theme,
     tiers: Tiers,
 
     /// `None` until the office first shows.
@@ -71,7 +73,23 @@ pub struct Floor {
     avatars: BTreeMap<PathBuf, Avatar>,
 }
 
+impl Default for Floor {
+    fn default() -> Floor {
+        Floor::new(theme::DEFAULT)
+    }
+}
+
 impl Floor {
+    /// An empty office whose rooms are drawn in `theme`.
+    pub fn new(theme: &'static Theme) -> Floor {
+        Floor {
+            theme,
+            tiers: Tiers::default(),
+            rooms: None,
+            avatars: BTreeMap::new(),
+        }
+    }
+
     /// Brings every room and agent up to `wanted` at `now`, with each room's
     /// picture `sizes` pixels, shown as `view`, and gives the frame. `None`
     /// when a panel is too small to show a desk pair. Agents at their places
@@ -128,7 +146,9 @@ impl Floor {
     fn show(&mut self, made_for: [(usize, u32, u32); Room::ALL.len()], view: View, now: Duration) {
         let camera = |room: Room| {
             let (tier, w, h) = made_for[room.index()];
-            Camera::new(room, tier, w, h).zoomed(view)
+            Camera::new(room, tier, w, h)
+                .themed(self.theme)
+                .zoomed(view)
         };
         let mut fresh = [true; Room::ALL.len()];
         let mut retiers = Vec::new();

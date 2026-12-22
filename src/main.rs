@@ -8,6 +8,7 @@ use clap::Parser;
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
+use agent_office::scene::theme;
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
 use agent_office::ui::theme::{Palette, ThemeChoice};
@@ -95,6 +96,7 @@ fn main() -> ExitCode {
         mouse: !args.no_mouse,
         bell: args.bell,
         art: args.art,
+        office_theme: theme::DEFAULT,
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {
