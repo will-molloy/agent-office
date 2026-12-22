@@ -3,10 +3,14 @@
 //! Gestures spread over blocks of `BLOCK` beats: each agent, or pair, plays
 //! one whole loop in each block, at a slot its key and the block pick.
 
+use std::time::Duration;
+
+use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::camera::SUB;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Facing, Fixture, Place};
-use crate::scene::props::pool::game::{self, End, Players};
+use crate::scene::props::pool::game::{self, Game, Mode, Player, Turn};
+use crate::scene::props::pool::positions::Stand;
 use crate::scene::props::table_tennis;
 use crate::scene::route::Point;
 use crate::scene::uses::{Action, Move, Play, uses};
@@ -53,15 +57,29 @@ pub struct Act {
     pub phase: Option<u8>,
 }
 
+/// What an agent at a place does and where it stands, as `shown` works it out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    /// The move that places it.
+    pub m: Move,
+    pub act: Option<Act>,
+
+    /// For a pool player, the turn it takes, which also says where it stands
+    /// and whether it is walking about the table.
+    pub pool: Option<Turn>,
+}
+
 /// Whether an agent plays its fixture's action alone or in step with the
 /// agent at the other place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Company {
     Alone,
 
-    /// With the agent at the other place, the two sharing `shared`.
+    /// With the agent at the other place, the two sharing `shared`, and both
+    /// there since the beat `since`.
     Paired {
         shared: u64,
+        since: u64,
     },
 }
 
@@ -82,34 +100,39 @@ pub fn stand(fixture: Fixture, seed: u64) -> Option<Move> {
     (!solo.is_empty()).then(|| solo[(mix(seed) % solo.len() as u64) as usize])
 }
 
-/// What an agent at one of `fixture`'s places does on `beat`: the move that
-/// places it, and the act it is drawn doing. `None` when it stands at its
-/// place doing nothing. `first` says whether its place is the fixture's
-/// lower-numbered one, and `partner` is the agent at the other one.
+/// What an agent at one of `fixture`'s places, which is at `at`, does at
+/// `now`: the move that places it, and the act it is drawn doing. The act is
+/// `None` when it stands at its place doing nothing. `first` says whether its
+/// place is the fixture's lower-numbered one, and `partner` is the agent at
+/// the other one.
 pub fn shown(
     fixture: Fixture,
+    at: Point,
     me: Stay,
     first: bool,
     partner: Option<Partner>,
-    beat: u64,
-) -> Option<(Move, Option<Act>)> {
+    now: Duration,
+) -> Option<Shown> {
+    let beat = beat_of(now);
     let (m, act, company) = chosen(fixture, me, partner, beat)?;
+    let mut pool = None;
     let act = match act.map(|a| a.gesture) {
         Some(Gesture::Pool(_)) => {
-            let end = if first { End::Front } else { End::Back };
-            let players = match company {
-                Company::Alone => Players::Practising(end),
-                Company::Paired { .. } => Players::Playing,
-            };
+            let player = if first { Player::First } else { Player::Second };
+            let game = pool_game(me, player, (company, partner), beat);
+            let (x, y) = Stand::Shooting(player.place()).offset();
+            let centre = (at.0 - x, at.1 - y);
+            let turn = game::play(game, player, centre, now);
+            pool = Some(turn);
             Some(Act {
-                gesture: Gesture::Pool(game::turn(players, end, beat)),
+                gesture: Gesture::Pool(turn.gesture),
                 across: 0,
                 back: 0,
-                phase: Some(0),
+                phase: Some(turn.phase),
             })
         }
         Some(Gesture::TableTennis(_)) => match company {
-            Company::Paired { shared } => {
+            Company::Paired { shared, .. } => {
                 let end = if first {
                     table_tennis::game::End::First
                 } else {
@@ -127,7 +150,45 @@ pub fn shown(
         },
         _ => act,
     };
-    Some((m, act))
+    Some(Shown { m, act, pool })
+}
+
+/// The pool game `me`, as `player`, plays on `beat`. Two players practising
+/// alone start playing together once both are standing at different
+/// positions, so neither jumps.
+fn pool_game(
+    me: Stay,
+    player: Player,
+    (company, partner): (Company, Option<Partner>),
+    beat: u64,
+) -> Game {
+    let practising =
+        |stay: Stay, player: Player| Game::practising(stay.seed, stay.arrived, player.place());
+    let alone = practising(me, player);
+    let (Company::Paired { shared, since }, Some(partner)) = (company, partner) else {
+        return alone;
+    };
+    let theirs = practising(partner.stay, player.other());
+    let apart = |b: u64| {
+        let both = alone.settled(b) && theirs.settled(b);
+        both && alone.standing(b) != theirs.standing(b)
+    };
+    let begins = (since + 1..since + 1 + 50 * game::SHOT)
+        .find(|&b| apart(b))
+        .unwrap_or(since + 1);
+    if beat < begins {
+        return alone;
+    }
+    let (mine, theirs) = (alone.standing(begins), theirs.standing(begins));
+    let openings = match player {
+        Player::First => [mine, theirs],
+        Player::Second => [theirs, mine],
+    };
+    Game {
+        seed: shared,
+        mode: Mode::Playing { openings },
+        begins,
+    }
 }
 
 /// The move and act `shown` picks from `fixture`'s uses, before a game
@@ -143,30 +204,33 @@ fn chosen(
     let paired = partner.and_then(|p| {
         let earlier = (me.arrived, me.seed) < (p.stay.arrived, p.stay.seed);
         let theirs = stand(fixture, p.stay.seed);
-        Some((p.shared, roles(fixture, earlier, mine, theirs)?))
+        let since = me.arrived.max(p.stay.arrived);
+        Some((p.shared, since, roles(fixture, earlier, mine, theirs)?))
     });
-    let together = |shared: u64, roll: u64, eligible: &[Move]| {
+    let together = |(shared, since): (u64, u64), roll: u64, eligible: &[Move]| {
         let m = eligible[(roll % eligible.len() as u64) as usize];
-        (m, Some(drawn(m, Some(m.phase))), Company::Paired { shared })
+        let company = Company::Paired { shared, since };
+        (m, Some(drawn(m, Some(m.phase))), company)
     };
     let (rest, opener) = match u.play {
         Play::Always => {
-            if let Some((shared, eligible)) = paired {
+            if let Some((shared, since, eligible)) = &paired {
                 let turn = (beat + shared % TURN) / TURN;
-                return Some(together(shared, mix(shared ^ turn), &eligible));
+                let roll = mix(shared ^ turn);
+                return Some(together((*shared, *since), roll, eligible));
             }
             return mine.map(|m| (m, Some(drawn(m, None)), Company::Alone));
         }
         Play::Sometimes { rest, first } => (rest, first),
     };
-    if let Some((shared, eligible)) = paired
-        && let Some(block) = window(shared, beat)
+    if let Some((shared, since, eligible)) = &paired
+        && let Some(block) = window(*shared, beat)
         && mix(shared ^ block).is_multiple_of(u.pair_every)
     {
         return Some(together(
-            shared,
+            (*shared, *since),
             mix(shared ^ block) / u.pair_every,
-            &eligible,
+            eligible,
         ));
     }
     let at = mine?;
@@ -338,7 +402,10 @@ mod tests {
             seed: 7,
             arrived: 10,
         };
-        let at = |beat| shown(cooler, me, true, None, beat).and_then(|(_, a)| a);
+        let at = |beat: u64| {
+            let now = Duration::from_millis(beat * 500);
+            shown(cooler, (0.0, 0.0), me, true, None, now).and_then(|s| s.act)
+        };
         let gestures: Vec<Option<Gesture>> = (10..10 + 10 * BLOCK)
             .map(|b| at(b).map(|a| a.gesture))
             .collect();
@@ -349,5 +416,53 @@ mod tests {
             Some((FILL_CUP, Some(2)))
         );
         assert_eq!((count(FILL_CUP), count(Sip)), (4, 40));
+    }
+
+    #[test]
+    fn a_pool_player_joined_by_another_keeps_walking_without_a_jump() {
+        let table = Fixture::Game(crate::scene::layout::Game::Pool);
+        let centre = (10.0, 20.0);
+        let place = |player: Player| {
+            let (x, y) = Stand::Shooting(player.place()).offset();
+            (centre.0 + x, centre.1 + y)
+        };
+        let first = Stay {
+            seed: 7,
+            arrived: 10,
+        };
+        for arrived in 40..70 {
+            let second = Stay { seed: 9, arrived };
+            let feet = |me: Stay, other: Stay, player: Player, ms: u64| {
+                let now = Duration::from_millis(ms);
+                let partner = (ms >= arrived * 500).then_some(Partner {
+                    stay: other,
+                    shared: 5,
+                });
+                let first = player == Player::First;
+                let turn = shown(table, place(player), me, first, partner, now)
+                    .and_then(|s| s.pool)
+                    .expect("playing pool");
+                turn.at
+            };
+            let steps = (arrived * 500..(arrived + 120) * 500).step_by(66);
+            for (me, other, player) in [
+                (first, second, Player::First),
+                (second, first, Player::Second),
+            ] {
+                let path: Vec<Point> = steps
+                    .clone()
+                    .map(|ms| feet(me, other, player, ms))
+                    .collect();
+                let longest = path
+                    .windows(2)
+                    .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+                    .fold(0.0, f32::max);
+
+                assert!(
+                    longest < 0.2,
+                    "{player:?} joined at {arrived} jumped {longest}"
+                );
+            }
+        }
     }
 }

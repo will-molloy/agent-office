@@ -12,10 +12,6 @@ use crate::scene::layout::{Facing, Tiles};
 use crate::scene::raster::{Raster, Rgb, WOOD, dark};
 use crate::scene::uses::{Action, Play, Uses, here};
 
-/// Where the front player stands, in from the pool table's right end and
-/// out from its front, in tiles.
-pub const POOL_FRONT: (f32, f32) = (0.7, 0.35);
-
 const FELT: Rgb = (50, 150, 90);
 
 /// The table side on, standing on `foot`.
@@ -52,6 +48,9 @@ pub enum Gesture {
 
     /// Stands, then bends over the table to line up its next shot.
     LineUp,
+
+    /// Holds the cue lined up over the table.
+    Aim,
 
     /// Stands with its cue upright.
     Wait,
@@ -92,6 +91,7 @@ fn strokes(g: Gesture) -> [Stroke; 4] {
     match g {
         Gesture::Shoot => [Aim, Draw, Strike, Strike],
         Gesture::LineUp => [Stand, Aim, Aim, Aim],
+        Gesture::Aim => [Aim; 4],
         Gesture::Wait | Gesture::Chalk => [Stand; 4],
     }
 }

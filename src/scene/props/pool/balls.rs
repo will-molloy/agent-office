@@ -3,40 +3,56 @@
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::desk::DESK_TOP;
-use crate::scene::props::pool::game::End;
+use crate::scene::props::pool::positions::{Along, Edge, Position, TABLE};
 use crate::scene::raster::{Raster, Rgb};
 
-/// How far across and up from a pool table's front player its balls reach, in tiles.
-const RACK: (f32, f32) = (1.45, 2.35);
+/// How far across, up and down from the table's middle its balls reach, in tiles.
+const RACK: (f32, f32, f32) = (TABLE.0 / 2.0, 1.5, 0.7);
 
-/// Where the balls are over one loop.
+/// How far through a shot the balls are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Roll {
+    /// The cue ball rests where the shot is taken from.
+    Before,
+
+    /// The cue ball meets the object ball nearest it.
+    Contact,
+
+    /// The cue ball rests where the next shot is taken from, and the
+    /// object balls are in their next layout.
+    After,
+}
+
+/// The balls over one shot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Balls {
-    /// Which of the object balls' layouts they rest in at the loop's start.
+    /// Which of the object balls' layouts they rest in before the shot.
     pub layout: u8,
 
-    /// The player whose cue the cue ball rests in front of at the loop's start.
-    pub from: End,
+    /// The position the shot is taken from.
+    pub from: Position,
 
-    /// For a loop with a shot, the player the cue ball comes to rest in front
-    /// of. The shot knocks the object balls on to the next layout.
-    pub shot: Option<End>,
+    /// The position the next shot is taken from, where the cue ball comes to rest.
+    pub to: Position,
+
+    pub roll: Roll,
 }
 
 /// The balls as a game leaves them before its first shot.
 pub const RESTING: Balls = Balls {
     layout: 0,
-    from: End::Front,
-    shot: None,
+    from: Position::new(Edge::Front, Along::Right),
+    to: Position::new(Edge::Front, Along::Right),
+    roll: Roll::Before,
 };
 
-/// Where the three object balls rest in each layout, and the cue ball in
-/// front of each player's cue, about the table's front player, in tiles.
+/// Where the three object balls rest in each layout, in tiles from the
+/// table's middle.
 const OBJECT_BALLS: [[(f32, f32); 3]; 4] = [
-    [(-0.42, -0.95), (-0.52, -1.05), (-0.55, -0.86)],
-    [(-0.72, -0.7), (-0.28, -1.25), (-1.0, -1.1)],
-    [(-1.1, -1.15), (-0.35, -0.72), (-0.8, -1.3)],
-    [(-0.95, -0.8), (-0.55, -1.25), (-0.25, -0.62)],
+    [(-0.45, -0.28), (0.25, 0.32), (0.5, -0.22)],
+    [(-0.5, 0.3), (0.15, -0.32), (0.55, 0.2)],
+    [(-0.3, -0.35), (0.4, 0.3), (-0.55, 0.15)],
+    [(0.3, -0.3), (-0.25, 0.33), (0.6, 0.12)],
 ];
 
 /// How many layouts the object balls cycle through.
@@ -49,42 +65,32 @@ const COLOURS: [Rgb; 4] = [
     (240, 240, 240),
 ];
 
-fn cue_ball(end: End) -> (f32, f32) {
-    match end {
-        End::Front => (-0.06, -0.92),
-        End::Back => (-0.74, -0.98),
-    }
+/// A pool table's balls as a sprite anchored at the table's middle.
+pub fn sprite(scale: Scale, balls: Balls) -> Sprite {
+    canvas(scale, RACK, |r| rack(r, balls))
 }
 
-/// A pool table's balls on `frame` of a loop, as a sprite anchored at the
-/// table's front player.
-pub fn sprite(scale: Scale, balls: Balls, frame: u8) -> Sprite {
-    canvas(scale, (RACK.0, RACK.1, 0.0), |r| rack(r, balls, frame))
-}
-
-/// A pool table's balls on `frame` of a loop. In a shot the cue ball rests
-/// on the first two frames, meets the object ball nearest it on the third,
-/// and rests in front of the next player's cue on the fourth, with the
-/// object balls in their next layout.
-fn rack(r: &mut Raster, balls: Balls, frame: u8) {
+/// A pool table's balls. The cue ball meets the object ball nearest it
+/// with the others on their way to their next layout.
+fn rack(r: &mut Raster, balls: Balls) {
     let now = OBJECT_BALLS[usize::from(balls.layout)];
     let next = OBJECT_BALLS[usize::from((balls.layout + 1) % LAYOUTS)];
-    let start = cue_ball(balls.from);
+    let start = balls.from.cue_ball();
     let lerp =
         |p: (f32, f32), q: (f32, f32), t: f32| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
     let distance = |p: (f32, f32)| (p.0 - start.0).hypot(p.1 - start.1);
     let hit = (0..3)
         .min_by(|&i, &j| distance(now[i]).total_cmp(&distance(now[j])))
         .expect("three object balls");
-    let (cue, objects) = match (balls.shot, frame) {
-        (Some(_), 2) => {
+    let (cue, objects) = match balls.roll {
+        Roll::Before => (start, now),
+        Roll::Contact => {
             let d = distance(now[hit]);
             let contact = lerp(start, now[hit], (d - 0.1) / d);
             let moved = |i: usize| lerp(now[i], next[i], if i == hit { 0.5 } else { 0.2 });
             (contact, [moved(0), moved(1), moved(2)])
         }
-        (Some(end), 3) => (cue_ball(end), next),
-        _ => (start, now),
+        Roll::After => (balls.to.cue_ball(), next),
     };
     let all = objects.into_iter().chain([cue]).zip(COLOURS);
     for ((x, y), colour) in all {
