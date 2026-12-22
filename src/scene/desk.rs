@@ -126,10 +126,10 @@ pub fn desk(r: &mut Raster, room: Room, (x, y): (f32, f32), facing: Facing) {
     }
     for lx in [x0, x1 - 0.08] {
         for ly in [y0, y1 - 0.08] {
-            r.cuboid((lx, lx + 0.08), (ly, ly + 0.08), (0.0, top), dark(p.wood));
+            r.cuboid((lx, lx + 0.08), (ly, ly + 0.08), (0.0, top), p.leg);
         }
     }
-    r.cuboid((x0, x1), (y0, y1), (top, top + 0.08), p.wood);
+    r.cuboid((x0, x1), (y0, y1), (top, top + 0.08), p.desk);
     let mut free = [middle - right * SIDE_SLOT, middle + right * SIDE_SLOT].into_iter();
     for &item in items {
         match item {

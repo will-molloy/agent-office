@@ -24,6 +24,8 @@ pub static THEME: Theme = Theme {
         frame: (70, 74, 96),
         glass: (126, 176, 222),
         wood: (176, 124, 76),
+        desk: (176, 124, 76),
+        leg: (123, 86, 53),
         metal: (120, 126, 140),
         dark: (44, 46, 58),
         paper: (238, 238, 232),

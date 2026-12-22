@@ -28,6 +28,10 @@ pub struct Palette {
 
     /// Tables, desks, shelves and frames of wood.
     pub wood: Rgb,
+
+    /// A work desk's top, and its legs.
+    pub desk: Rgb,
+    pub leg: Rgb,
     pub metal: Rgb,
     pub dark: Rgb,
     pub paper: Rgb,
