@@ -1,13 +1,29 @@
-# The release notes list merged PRs, without the release PRs themselves.
+# Sections of the release notes, by the label that the label workflow gives each PR.
 changelog:
   exclude:
     labels:
       - "autorelease: pending"
       - "autorelease: tagged"
   categories:
-    - title: Changes
+    - title: ✨ Features
+      labels: [ "type: feat" ]
+    - title: 🐛 Bug Fixes
+      labels: [ "type: fix" ]
+    - title: 📝 Documentation
+      labels: [ "type: docs" ]
+    - title: 💄 Style
+      labels: [ "type: style" ]
+    - title: ♻️ Refactoring
+      labels: [ "type: refactor" ]
+    - title: ⚡ Performance
+      labels: [ "type: perf" ]
+    - title: ✅ Tests
+      labels: [ "type: test" ]
+    - title: 📦 Build
+      labels: [ "type: build" ]
+    - title: 👷 CI
+      labels: [ "type: ci" ]
+    - title: ⏪ Reverts
+      labels: [ "type: revert" ]
+    - title: 🔧 Miscellaneous
       labels: [ "*" ]
-      exclude:
-        labels: [ dependencies ]
-    - title: Dependencies
-      labels: [ dependencies ]
