@@ -11,6 +11,7 @@ pub mod choice;
 pub mod christmas;
 pub mod decor;
 mod easter;
+mod halloween;
 mod spots;
 mod swag;
 
@@ -19,7 +20,9 @@ use chrono::NaiveDate;
 use crate::scene::avatar::headwear::Headwear;
 use crate::scene::glow::Glow;
 use crate::scene::layout::{Layout, Piece};
+use crate::scene::palette::Palette;
 use crate::scene::raster::Raster;
+use crate::scene::theme::Theme;
 
 /// A holiday the office is dressed for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -69,7 +72,8 @@ impl Holiday {
     pub fn wall(self, r: &mut Raster, layout: &Layout) {
         match self {
             Holiday::Christmas => christmas::wall(r, layout),
-            Holiday::NewYear(_) | Holiday::Easter | Holiday::Halloween | Holiday::Valentines => {}
+            Holiday::Halloween => halloween::wall(r, layout),
+            Holiday::NewYear(_) | Holiday::Easter | Holiday::Valentines => {}
         }
     }
 
@@ -78,7 +82,18 @@ impl Holiday {
         match self {
             Holiday::Christmas => christmas::pieces(layout),
             Holiday::Easter => easter::pieces(layout),
-            Holiday::NewYear(_) | Holiday::Halloween | Holiday::Valentines => Vec::new(),
+            Holiday::Halloween => halloween::pieces(layout),
+            Holiday::NewYear(_) | Holiday::Valentines => Vec::new(),
+        }
+    }
+
+    /// The colours `theme` is drawn in on this holiday.
+    pub fn palette(self, theme: Theme) -> &'static Palette {
+        match self {
+            Holiday::Halloween => halloween::palette(theme),
+            Holiday::Christmas | Holiday::NewYear(_) | Holiday::Easter | Holiday::Valentines => {
+                theme.palette()
+            }
         }
     }
 

@@ -3,6 +3,8 @@
 //! A palette is plain data. Drawing reads every shared colour from the
 //! palette its camera carries, so a theme is another `Palette` value.
 
+mod map;
+
 use crate::domain::room::{Department, Room};
 use crate::scene::raster::Rgb;
 
