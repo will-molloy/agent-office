@@ -174,9 +174,14 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
   A theme gives a `scene::palette::Palette`, which holds every colour the scene draws in as plain data, and a `room_shell::style::Style`, which says how the shell is built.
   Each camera carries its theme, and every `Raster` draws in the palette of its camera's theme.
 - `room_shell` lays out the floor pattern, wall finish and openings in floor coordinates, so a pattern lines up with the furniture grid and doesn't move when the view zooms or pans.
-- A theme's torches are the one animated part of a shell.
-  `flame` draws their flame as a small sprite that steps on the beat, so the cached background stays still.
-  Every image cache keys on the camera, which holds the theme, so a picture never mixes themes.
+- A glow is a small picture that steps on the beat over the cached layers, such as a torch's flame.
+  A `Layout` lists its glows once, and `compose` and the Kitty placements draw each one in order of depth, so the cached background stays still.
+  A backend that doesn't animate draws every glow on its first frame.
+- `scene::holiday::Holiday` is the closed set of holidays, each with a window of dates and decorations over whichever theme is active.
+  `--holiday` picks one or follows the local date, and `Holiday::on` decides from a date alone.
+  A holiday draws on the floor and wall, stands `Decor` pieces among the furniture so they sort by depth like it, lists glows, and gives agents `Headwear`.
+  It may also map the palette, as Halloween's night does.
+- Every image cache keys on the camera, which holds the theme and the holiday, so a picture never mixes either.
 - `examples/render_rooms.rs` renders every room to PNGs through this drawing code, to review a visual change (see CONTRIBUTING.md).
 - Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
 - The wheel zooms every room by one `scene::view::View`, which scales each camera over the same floor, about the point under the pointer, and holds the whole picture over the panel.

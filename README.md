@@ -71,6 +71,7 @@ Options (optional):
 - `--art auto|pixel|ascii` - how to draw the office
 - `--theme auto|dark|light` - the colour palette
 - `--office-theme classic|carpet|wood|dungeon|prison|pink` - the look of the pixel art office
+- `--holiday auto|none|christmas|new-year|easter|halloween|valentines` - decorate the pixel art office, `auto` following the local date
 - `--window <duration>` - how far back to show sessions, such as `7d`
 - `--ticket-url <template>` - where ticket keys link, such as `https://tracker.example.com/browse/{key}`
 - `--bell` - ring the bell when an agent needs you

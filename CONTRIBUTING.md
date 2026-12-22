@@ -79,9 +79,11 @@ Review a visual change by rendering before and after, and comparing the two fold
 A change meant to leave the pictures alone must leave them byte-identical.
 `--theme <name>` renders one theme, `classic` unless named, and `--theme all` renders each theme into a folder of its own.
 Check a visual change in every theme.
+`--holiday <name>` dresses the rooms for one holiday, `--holiday all` renders each holiday into a folder of its own, and `--beat <n>` shows the animated parts on that beat.
+The render tool draws no holiday unless named, so its pictures match the undecorated office.
 
 ```sh
-cargo run --release --example render_rooms -- <out dir> [--theme <name>|all]
+cargo run --release --example render_rooms -- <out dir> [--theme <name>|all] [--holiday <name>|auto|none|all] [--beat <n>]
 ```
 
 ### Benchmark
