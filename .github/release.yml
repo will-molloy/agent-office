@@ -1,4 +1,4 @@
-# Sections of the release notes, by the label that the label workflow gives each PR.
+# Sections of the release notes, by the label that the commitlint workflow gives each PR.
 changelog:
   exclude:
     labels:
