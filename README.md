@@ -21,17 +21,17 @@ It is read-only and local, so it sends nothing anywhere and never touches a sess
 ││ ▐██▌ z                 ││ ▐██▌▄▐=▌               ││ █--█ notes · main      ││
 ││ billing · main         ││ Sidebar docs           ││ █^^█ scratch · main    ││
 │└────────────────────────┘└────────────────────────┘└────────────────────────┘│
-│  Agent                  Room ▼    Model     Last action         Age  Status  │
-│! lint · main            Idle      opus-5.5  Done.               3m   reply   │
-│! infra · ops-7          Idle      opus-5.5  Which cache store?  4m   question│
-│! notes · main           Idle      opus-5.5  Done.               10m  reply   │
-│  Map the sidebar…       Research  opus-5.5  Glob **/nav*.md     2s   active  │
-│  Health endpoint        Dev       opus-5.5  Edit main.rs        1h   active  │
-│  web · main             Dev       opus-5.5  Bash npm run        8s   active  │
-│  billing · main         Test      opus-5.5  Bash npm test       1m   idle 6s │
-│  Sidebar docs           Review    opus-5.5  Bash gh pr          1h   active  │
-│  scratch · main         Idle      opus-5.5                      7m   idle 7m │
-│  old · main                       opus-5.5                      2h   home 2h │
+│  Agent             Room ▼    Ticket   PR      Last action       Age  Status  │
+│! lint · main       Idle               GH #12  GH #12 ready…     3m   PR ready│
+│! infra · ops-7     Idle      OPS-7            Which cache…      4m   question│
+│! notes · main      Idle                       Done.             10m  reply   │
+│  Map the sidebar…  Research                   Glob **/nav*.md   2s   active  │
+│  Health endpoint   Dev       ABC-123          Edit main.rs      1h   active  │
+│  web · main        Dev                        Bash npm run      8s   active  │
+│  billing · main    Test                       Bash npm test     1m   idle 6s │
+│  Sidebar docs      Review             GH #7   Bash gh pr        1h   active  │
+│  scratch · main    Idle                                         7m   idle 7m │
+│  old · main                                                     2h   home 2h │
 └ q quit · ? help ─────────────────────────────────────────────────────────────┘
 ```
 
