@@ -494,8 +494,11 @@ mod tests {
             .collect();
 
         // The background, an overlay for the big screen, each desk and the
-        // front chair, the agent and its arrow, for every theme.
-        assert_eq!(sent, vec![7; THEMES.len()]);
+        // front chair, the agent and its arrow, and one flame for all the
+        // torches, for every theme.
+        let flames = |layout: &Layout| usize::from(!layout.glows.is_empty());
+        let expected: Vec<usize> = layouts.iter().map(|l| 7 + flames(l)).collect();
+        assert_eq!(sent, expected);
     }
 
     #[test]
