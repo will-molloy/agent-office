@@ -56,6 +56,9 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
+A change to the office's look fails the picture tests.
+[Pictures](#pictures) says how to review and rewrite them.
+
 ### Tests
 
 - Tests build synthetic transcripts in code.
@@ -64,12 +67,25 @@ cargo test --locked
 ### Snapshots
 
 `--snapshot WxH` prints one frame and exits, and the hidden `--now` flag fixes the clock.
-`tests/office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
+`tests/ascii_office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
 Check a change at 80x24 and 160x40 before pushing:
 
 ```sh
 cargo run -- --snapshot 80x24
 ```
+
+### Pictures
+
+The hidden `--picture PATH` flag, with `--snapshot`, saves the pixel office as a PNG instead of printing the frame.
+`tests/classic_office.rs` draws the same synthetic office and compares its decoded pixels with the pictures saved in `tests/pictures/<theme>/`.
+A mismatch saves the actual picture under `target/tmp/pictures/` and names both files.
+After a change that should alter the office, look at the new pictures at full size, then rewrite the saved ones:
+
+```sh
+UPDATE_PICTURES=1 cargo test --locked
+```
+
+The pictures must be the same on every platform, so nothing they depend on may vary with the platform, the clock, the time zone or the folder the transcripts are in.
 
 ### Benchmark
 
