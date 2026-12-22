@@ -2,7 +2,7 @@
 
 use crate::scene::raster::{Raster, Rgb, blend};
 use crate::scene::room_shell::floor::Laid;
-use crate::scene::room_shell::grain::{PX_X, PX_Y, fine};
+use crate::scene::room_shell::grain::{PX_X, PX_Y, fine, hash};
 
 /// How many rows a tile holds, so a row is six art pixels deep: a lit edge,
 /// four rows of wood and a seam.
@@ -22,15 +22,6 @@ const STREAKS: i32 = 2;
 const STREAK: (u32, u32) = (6, 12);
 
 const WHITE: Rgb = (255, 255, 255);
-
-/// A hash of a row and a board, which picks the same variation for a board
-/// every time and on every platform.
-fn hash(row: i32, board: i32) -> u32 {
-    let mut h = (row as u32).wrapping_mul(0x9E37_79B1) ^ (board as u32).wrapping_mul(0x85EB_CA77);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2C1B_3C6D);
-    h ^ (h >> 13)
-}
 
 /// Boards in rows half a tile deep, each row starting a different
 /// distance in and each board one of four lengths and one of six tones.
