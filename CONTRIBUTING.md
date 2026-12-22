@@ -103,5 +103,6 @@ cargo test --release scan_bench -- --ignored --nocapture
 ### Commits
 
 - Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org).
-- [release-please](https://github.com/googleapis/release-please) keeps a release PR open, with the version bump and `CHANGELOG.md` derived from those commits.
+- [release-please](https://github.com/googleapis/release-please) keeps a release PR open.
+  The commits decide the version bump, and `CHANGELOG.md` lists the merged PRs by title.
   Merging it tags a release.

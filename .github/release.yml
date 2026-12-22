@@ -1,0 +1,13 @@
+# The release notes list merged PRs, without the release PRs themselves.
+changelog:
+  exclude:
+    labels:
+      - "autorelease: pending"
+      - "autorelease: tagged"
+  categories:
+    - title: Changes
+      labels: [ "*" ]
+      exclude:
+        labels: [ dependencies ]
+    - title: Dependencies
+      labels: [ dependencies ]
