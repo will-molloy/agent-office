@@ -5,6 +5,12 @@ pub mod domain {
     pub mod agent_state;
     pub mod attention;
     pub mod classify;
+    pub mod metadata {
+        pub mod model;
+        pub mod pr;
+        pub mod ticket;
+        pub mod tokens;
+    }
     pub mod presence;
     pub mod room;
     pub mod tool_summary;
@@ -17,6 +23,7 @@ pub mod source {
     pub mod parse;
     pub mod tail;
     pub mod thread;
+    pub mod track;
     pub mod watch;
 }
 
@@ -30,10 +37,11 @@ pub mod ui {
     pub mod table;
     pub mod text_office;
     pub mod theme;
+    pub mod update;
 }
 
 pub mod aidlc;
-pub mod model_name;
+pub mod open_url;
 pub mod run;
 pub mod shell;
 pub mod text;

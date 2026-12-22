@@ -63,6 +63,9 @@ PRs that break these won't be accepted.
   - Parsing tolerates unknown fields, unknown line types and malformed lines.
   - New transcript formats degrade to "no activity", never to an error.
   - `aidlc` is an optional adapter, and behaviour without an `aidlc-state.md` must not change.
+- **Actions.**
+  - `open_url` is the only code that acts outside the app.
+  - It hands an `http` or `https` link the person picked to the OS opener as a single argument, never through a shell.
 
 ## Development
 

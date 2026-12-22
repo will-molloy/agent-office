@@ -7,6 +7,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 
 use crate::domain::agent_state::AgentState;
+use crate::domain::metadata::pr::{PrCommand, PullRequest, Ready};
+use crate::domain::metadata::tokens::{Tokens, Totals};
 use crate::domain::room::Department;
 use crate::domain::tool_summary::ToolSummary;
 use crate::domain::transcript::{Ask, Waits};
@@ -22,6 +24,10 @@ pub struct Agent {
     pub who: Who,
     pub label: String,
     pub project: String,
+
+    /// The last part of the working directory.
+    pub folder: Option<String>,
+    pub branch: Option<String>,
     pub model: Option<String>,
     pub started: Option<DateTime<Utc>>,
     pub last_at: Option<DateTime<Utc>>,
@@ -36,6 +42,13 @@ pub struct Agent {
 
     /// Newest first.
     pub recent: Arc<[ToolSummary]>,
+
+    /// The latest pull request it created or viewed.
+    pub pull_request: Option<PullRequest>,
+
+    /// The pull request a session created and has not closed.
+    pub ready: Option<Ready>,
+    pub tokens: Option<Totals>,
 }
 
 /// Whose transcript it is, with the names each kind can be labelled by.
@@ -119,6 +132,9 @@ pub struct Pending {
     /// The call's summary label, such as `Bash cargo build`.
     pub label: String,
     pub since: Option<DateTime<Utc>>,
+
+    /// What the call's command does to a pull request.
+    pub pr: Option<PrCommand>,
 }
 
 impl From<&AgentState> for Agent {
@@ -129,7 +145,7 @@ impl From<&AgentState> for Agent {
             .map(shell::file_name)
             .filter(|f| !f.is_empty());
         let project = folder.unwrap_or_else(|| project_name(&state.project_dir));
-        let (name, workflow) = match &state.who {
+        let (name, workflow, ready) = match &state.who {
             Who::Session {
                 custom_title,
                 summary,
@@ -137,11 +153,12 @@ impl From<&AgentState> for Agent {
             } => (
                 custom_title.as_ref().or(summary.as_ref()),
                 workflow.as_ref(),
+                state.pr.ready(),
             ),
             Who::Subagent {
                 agent_type,
                 description,
-            } => (description.as_ref().or(agent_type.as_ref()), None),
+            } => (description.as_ref().or(agent_type.as_ref()), None, None),
         };
         let place = match (folder, &state.branch) {
             (Some(folder), Some(branch)) => format!("{folder} · {branch}"),
@@ -152,6 +169,8 @@ impl From<&AgentState> for Agent {
             who: state.who.clone(),
             label: text::truncate(name.unwrap_or(&place), MAX_LABEL),
             project: project.to_owned(),
+            folder: folder.map(str::to_owned),
+            branch: state.branch.clone(),
             model: state.model.clone(),
             started: state.started,
             last_at: state.last_at,
@@ -159,6 +178,9 @@ impl From<&AgentState> for Agent {
             room: workflow.and_then(|w| w.room).or(state.tool_room),
             stage: workflow.and_then(|w| w.stage.clone()),
             recent: state.recent.iter().rev().cloned().collect(),
+            pull_request: state.pr.latest().cloned(),
+            ready,
+            tokens: state.tokens.as_ref().map(Tokens::totals),
         }
     }
 }
@@ -175,34 +197,43 @@ fn project_name(dir: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::transcript::{Line, Title};
+    use crate::domain::metadata::tokens::Usage;
+    use crate::domain::transcript::{Line, Note};
     use crate::test_utils::{at, edit, edit_done, folded, session};
 
-    fn custom(text: &str) -> Line {
-        let title = Some(Title::Custom(text.into()));
+    fn note(note: Note) -> Line {
+        let note = Some(note);
         Line {
-            title,
+            note,
             ..Line::default()
         }
     }
 
+    fn custom(text: &str) -> Line {
+        note(Note::CustomTitle(text.into()))
+    }
+
     fn summary(text: &str) -> Line {
-        let title = Some(Title::Summary(text.into()));
-        Line {
-            title,
-            ..Line::default()
-        }
+        note(Note::Summary(text.into()))
     }
 
     #[test]
     fn agent_describes_a_working_session() {
+        let (message_id, context, output) = ("m1".into(), 1200, 80);
+        let usage = Some(Usage {
+            message_id,
+            context,
+            output,
+        });
         assert_eq!(
-            Agent::from(&folded([edit(), edit_done()])),
+            Agent::from(&folded([Line { usage, ..edit() }, edit_done()])),
             Agent {
                 id: PathBuf::from("s.jsonl"),
                 who: session().who,
                 label: "api-repo · feat/abc-123-health".into(),
                 project: "api-repo".into(),
+                folder: Some("api-repo".into()),
+                branch: Some("feat/abc-123-health".into()),
                 model: Some("opus-5.5".into()),
                 started: Some(at("10:00:00")),
                 last_at: Some(at("10:00:01")),
@@ -214,6 +245,9 @@ mod tests {
                     target: Some("main.rs".into()),
                     at: Some(at("10:00:00")),
                 }]),
+                pull_request: None,
+                ready: None,
+                tokens: Some(Totals { context, output }),
             }
         );
     }

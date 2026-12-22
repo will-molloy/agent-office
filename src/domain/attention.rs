@@ -36,6 +36,9 @@ enum When {
     /// Mid-turn with nothing outstanding, quiet for `stuck_after`.
     TurnQuiet,
 
+    /// A session replied and has a pull request ready, at once.
+    PullRequestReady,
+
     /// A session replied with nothing in the background, quiet for `idle_after`.
     Replied,
 }
@@ -47,6 +50,7 @@ const RULES: &[(When, Reason)] = &[
     (When::ToolUnanswered, Reason::Permission),
     (When::Failed, Reason::Error),
     (When::TurnQuiet, Reason::Stuck),
+    (When::PullRequestReady, Reason::PullRequestReady),
     (When::Replied, Reason::Reply),
 ];
 
@@ -57,6 +61,7 @@ pub enum Reason {
     Permission,
     Error,
     Stuck,
+    PullRequestReady,
     Reply,
 }
 
@@ -65,7 +70,7 @@ impl Reason {
     /// transcript tracked past the window for `--keep-attention`.
     pub fn sticky(self) -> bool {
         match self {
-            Reason::Question | Reason::Error => true,
+            Reason::Question | Reason::Error | Reason::PullRequestReady => true,
             Reason::Permission | Reason::Stuck | Reason::Reply => false,
         }
     }
@@ -76,6 +81,7 @@ impl Reason {
             Reason::Permission => "permission?",
             Reason::Error => "error",
             Reason::Stuck => "stuck?",
+            Reason::PullRequestReady => "PR ready",
             Reason::Reply => "reply",
         }
     }
@@ -142,6 +148,10 @@ impl Attention {
                 }
                 _ => None,
             },
+            When::PullRequestReady => match (turn, &agent.ready) {
+                (Some(Turn::Replied { .. }), Some(ready)) => quiet_since(ready.detail()),
+                _ => None,
+            },
             When::Replied => match turn {
                 Some(Turn::Replied { preview })
                     if session && !background && quiet >= thresholds.idle_after =>
@@ -176,7 +186,7 @@ mod tests {
     use super::*;
     use crate::domain::transcript::{Event, Line};
     use crate::test_utils::{
-        ask, at, build, call, edit, edit_done, folded, line, reply, result, tool_use,
+        ask, at, build, call, edit, edit_done, folded, line, output, reply, result, tool_use,
     };
 
     /// What the session that folded `lines` needs at `time`.
@@ -287,5 +297,23 @@ mod tests {
         );
         let thresholds = Thresholds::default();
         assert_eq!(Attention::of(&subagent, at("10:05:00"), &thresholds), None);
+    }
+
+    #[test]
+    fn attention_shows_a_created_pull_request_at_once_whatever_runs_in_the_background() {
+        let create = call("Bash", &[("id", "p1"), ("command", "gh pr create --fill")]);
+        let url = "https://github.com/acme/app/pull/7";
+        let mut created = output("10:00:30", Some("p1"), false, &[url]);
+        created.events.push(Event::BackgroundStarted("bg1".into()));
+        let lines = vec![tool_use("10:00:20", create), created, reply()];
+
+        assert_eq!(
+            attention(lines, "10:01:00"),
+            found(
+                Reason::PullRequestReady,
+                "GH #7 ready for review",
+                "10:01:00"
+            )
+        );
     }
 }

@@ -3,16 +3,14 @@
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
-use std::path::PathBuf;
-
 use ratatui::layout::{Position, Rect};
 
-use crate::ui::state::Msg;
+use crate::ui::state::{Msg, Step, Target};
 
-/// Where clickable agents were drawn, by transcript path, and the table's area.
+/// Where click targets were drawn, and the table's area.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hits {
-    pub(super) targets: Vec<(Rect, PathBuf)>,
+    pub(super) targets: Vec<(Rect, Target)>,
     pub(super) table: Rect,
 }
 
@@ -23,8 +21,10 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
         Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Msg::Quit),
             KeyCode::Char('q') => Some(Msg::Quit),
-            KeyCode::Up | KeyCode::Char('k') => Some(Msg::Up),
-            KeyCode::Down | KeyCode::Char('j') => Some(Msg::Down),
+            KeyCode::Up | KeyCode::Char('k') => Some(Msg::Move(Step::Up)),
+            KeyCode::Down | KeyCode::Char('j') => Some(Msg::Move(Step::Down)),
+            KeyCode::Left | KeyCode::Char('h') => Some(Msg::Left),
+            KeyCode::Right | KeyCode::Char('l') => Some(Msg::Right),
             KeyCode::Enter => Some(Msg::Enter),
             KeyCode::Esc => Some(Msg::Close),
             KeyCode::Char('s') => Some(Msg::CycleSort),
@@ -37,12 +37,13 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
             let over_table = hits.table.contains(point);
 
             // Later, more specific targets win.
-            let hit = |(rect, id): &(Rect, PathBuf)| rect.contains(point).then(|| id.clone());
+            let hit =
+                |(rect, target): &(Rect, Target)| rect.contains(point).then(|| target.clone());
             let clicked = hits.targets.iter().rev().find_map(hit);
             match mouse.kind {
                 MouseEventKind::Down(MouseButton::Left) => Some(Msg::Click(clicked)),
-                MouseEventKind::ScrollUp if over_table => Some(Msg::Up),
-                MouseEventKind::ScrollDown if over_table => Some(Msg::Down),
+                MouseEventKind::ScrollUp if over_table => Some(Msg::Scroll(Step::Up)),
+                MouseEventKind::ScrollDown if over_table => Some(Msg::Scroll(Step::Down)),
                 _ => None,
             }
         }
@@ -70,7 +71,8 @@ mod tests {
         let mut release = KeyEvent::new(Char('q'), NONE);
         release.kind = KeyEventKind::Release;
 
-        assert_eq!(key(Char('k'), NONE), Some(Msg::Up));
+        assert_eq!(key(Char('k'), NONE), Some(Msg::Move(Step::Up)));
+        assert_eq!(key(Char('l'), NONE), Some(Msg::Right));
         assert_eq!(key(Char('c'), NONE), None);
         assert_eq!(key(Char('c'), CONTROL), Some(Msg::Quit));
         assert_eq!(message(&Event::Key(release), &Hits::default()), None);
@@ -92,7 +94,7 @@ mod tests {
         };
 
         assert_eq!(mouse(Down(MouseButton::Left), 0), Some(Msg::Click(None)));
-        assert_eq!(mouse(ScrollDown, 5), Some(Msg::Down));
+        assert_eq!(mouse(ScrollDown, 5), Some(Msg::Scroll(Step::Down)));
         assert_eq!(mouse(ScrollUp, 0), None);
     }
 }

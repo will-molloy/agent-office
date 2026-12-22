@@ -2,6 +2,9 @@
 
 use chrono::{DateTime, Utc};
 
+use crate::domain::metadata::pr::PullRequest;
+use crate::domain::metadata::tokens::Usage;
+
 /// What one transcript line contributes to its agent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Line {
@@ -13,18 +16,22 @@ pub struct Line {
 
     /// The model id an assistant line names, as written.
     pub model: Option<String>,
-    pub title: Option<Title>,
+    pub usage: Option<Usage>,
+    pub note: Option<Note>,
     pub events: Vec<Event>,
 }
 
-/// A saved session title, never blank.
+/// What a line of its own type records about the session.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Title {
-    /// The person renamed the session.
-    Custom(String),
+pub enum Note {
+    /// The person renamed the session. Never blank.
+    CustomTitle(String),
 
-    /// The session was summarised or titled.
+    /// The session was summarised or titled. Never blank.
     Summary(String),
+
+    /// A pull request was linked to the session.
+    PrLink(PullRequest),
 }
 
 /// One thing that happened in a transcript.
@@ -53,6 +60,9 @@ pub enum Event {
 pub struct ToolResult {
     pub id: Option<String>,
     pub is_error: bool,
+
+    /// Every string in the result's content, in order.
+    pub output: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

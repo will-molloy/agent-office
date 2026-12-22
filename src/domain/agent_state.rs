@@ -7,10 +7,12 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::agent::{Activity, Pending, Turn, Who, Workflow};
 use crate::domain::classify;
+use crate::domain::metadata::model;
+use crate::domain::metadata::pr::{PrCommand, PrState};
+use crate::domain::metadata::tokens::Tokens;
 use crate::domain::room::Department;
 use crate::domain::tool_summary::{self, ToolSummary};
-use crate::domain::transcript::{Event, Line, Title, Waits};
-use crate::model_name;
+use crate::domain::transcript::{Event, Line, Note, Waits};
 
 /// Recent tool summaries kept for the details pane.
 const RECENT_SUMMARIES: usize = 20;
@@ -40,6 +42,10 @@ pub struct AgentState {
     pub(super) tool_room: Option<Department>,
     pub(super) recent: VecDeque<ToolSummary>,
     pub(super) outstanding: Outstanding,
+    pub(super) pr: PrState,
+
+    /// `None` until the transcript reports usage.
+    pub(super) tokens: Option<Tokens>,
 }
 
 impl AgentState {
@@ -75,6 +81,29 @@ impl AgentState {
             tool_room,
             recent: VecDeque::new(),
             outstanding: Outstanding::default(),
+            pr: PrState::default(),
+            tokens: None,
+        }
+    }
+
+    /// Takes the pull requests, titles and token usage that `earlier`, folded
+    /// from the lines before the ones this agent reads, found.
+    pub fn adopt(&mut self, earlier: AgentState) {
+        (self.pr, self.tokens) = (earlier.pr, earlier.tokens);
+        if let (
+            Who::Session {
+                custom_title,
+                summary,
+                ..
+            },
+            Who::Session {
+                custom_title: earlier_title,
+                summary: earlier_summary,
+                ..
+            },
+        ) = (&mut self.who, earlier.who)
+        {
+            (*custom_title, *summary) = (earlier_title, earlier_summary);
         }
     }
 
@@ -101,16 +130,20 @@ impl AgentState {
     pub fn apply(&mut self, line: Line) {
         self.cwd = line.cwd.or(self.cwd.take());
         self.branch = line.branch.or(self.branch.take());
-        let model = line.model.as_deref().and_then(model_name::short);
+        let model = line.model.as_deref().and_then(model::short);
         self.model = model.or(self.model.take());
-        match (line.title, &mut self.who) {
+        if let Some(usage) = line.usage {
+            self.tokens.get_or_insert_default().add(usage);
+        }
+        match (line.note, &mut self.who) {
+            (Some(Note::PrLink(pull_request)), _) => self.pr.link(pull_request),
             (
-                Some(Title::Custom(s)),
+                Some(Note::CustomTitle(s)),
                 Who::Session {
                     custom_title: t, ..
                 },
             ) => *t = Some(s),
-            (Some(Title::Summary(s)), Who::Session { summary: t, .. }) => *t = Some(s),
+            (Some(Note::Summary(s)), Who::Session { summary: t, .. }) => *t = Some(s),
             _ => {}
         }
         self.started = self.started.or(line.at);
@@ -124,6 +157,7 @@ impl AgentState {
                     let summary = tool_summary::summarize(&call, line.at);
                     let pending = Pending {
                         waits: call.waits(),
+                        pr: call.input.command.as_deref().and_then(PrCommand::of),
                         id: call.id,
                         label: summary.label(),
                         since: line.at,
@@ -134,6 +168,9 @@ impl AgentState {
                 }
                 Event::ToolResult(result) => {
                     let call = self.outstanding.settle(result.id.as_deref());
+                    if let Some(command) = call.as_ref().and_then(|c| c.pr) {
+                        self.pr.settle(command, result.is_error, &result.output);
+                    }
                     let failed = result
                         .is_error
                         .then(|| call.map_or_else(|| "a tool".to_owned(), |c| c.label));
@@ -251,6 +288,7 @@ mod tests {
             waits: Waits::Tool,
             label: "Edit main.rs".into(),
             since: Some(at("10:00:00")),
+            pr: None,
         };
 
         assert_eq!(
@@ -310,6 +348,7 @@ mod tests {
             waits,
             label,
             since,
+            pr: None,
         }
     }
 

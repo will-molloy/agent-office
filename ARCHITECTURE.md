@@ -69,6 +69,7 @@ The other three threads each send a `Wake` down one channel, so the main loop wa
   A partial rescan runs every `RESCAN_RATE_LIMIT`, which also reads every tracked transcript.
 - A new transcript is read from its last `BACKLOG_BYTES`.
   Its start time comes from its first lines.
+  `track` reads the part before that once, keeping only the lines that can name a pull request, title the session or report token usage, so those survive a long transcript.
 - `parse` turns each JSON line into a `Line`, and `AgentState::apply` folds it in.
 - After a pass that changed anything, or after a requested rescan, it builds an `Agent` from each state and publishes them all as one `Arc<[Agent]>`, ordered by transcript path.
 - It stops when the main loop's receiver is gone or the `Rescan` handle is dropped.
@@ -86,6 +87,7 @@ Each agent has one transcript, and each transcript line becomes a `Line`: its ti
 
 - `AgentState::apply` folds the `Event`s of each line into the agent's state.
   The state tracks who the agent is (`Who`), its turn (`Turn`), the tool calls it waits on, and the room its work puts it in.
+  It also tracks the session's pull requests (`domain::metadata::pr`), read from its own `gh pr` and `glab mr` output and from PR link lines, and its token usage (`domain::metadata::tokens`).
 - `Agent::from` builds an `Agent` from the state.
   `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
 - `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
@@ -117,7 +119,8 @@ Sticky attention keeps a transcript tracked past `--window` for up to `--keep-at
 
 Each pass draws the frame from scratch.
 
-- `Ui::rows` pairs each `Agent` with its `Presence` and age in a `Row`.
+- `Ui::rows` pairs each `Agent` with its `Presence`, age and ticket key in a `Row`.
+  `domain::metadata::ticket` finds the key in the agent's branch, else its folder, with the `--ticket-pattern`.
   It groups the rows as need attention, working, idle, then home.
   It sorts the need attention group newest first, and the others by the chosen `Sort`.
 - `Ui::reconcile` repairs the selection after agents come and go.
@@ -137,8 +140,9 @@ Each pass draws the frame from scratch.
 Input goes back through the same state.
 
 - `input::message` turns an input event into a `Msg`, using the `Hits` from the last draw.
-- `state::update` applies the `Msg` to the `Ui`, which holds the sort, the open pane and the selected agent.
-  It may return an `Effect`, which is `Quit` or `Rescan`.
+- `update` applies the `Msg` to the `Ui`, which holds the sort, the open pane, the selected agent and the selected cell.
+  It may return an `Effect`, which is `Quit`, `Rescan` or `Open`.
+- On `Open`, the main loop hands the PR link, or the ticket link the `--ticket-url` template fills, to `open_url`.
 
 A stop signal ends the loop, so the terminal is restored on the way out.
 If the process is still running `STOP_GRACE` later, the signal thread exits it.

@@ -39,6 +39,9 @@ pub struct Row<'a> {
 
     /// How long ago its transcript began.
     pub age: Option<Duration>,
+
+    /// The ticket key in its branch, else in its folder.
+    pub ticket: Option<String>,
 }
 
 impl Ui {
@@ -52,10 +55,13 @@ impl Ui {
             let age = agent
                 .started
                 .map(|s| (now - s).to_std().unwrap_or_default());
+            let find = |text: &Option<String>| self.ticket_pattern.find(text.as_deref()?);
+            let ticket = find(&agent.branch).or_else(|| find(&agent.folder));
             Row {
                 agent,
                 presence,
                 age,
+                ticket,
             }
         };
         let mut rows: Vec<Row> = agents.iter().map(row).collect();
