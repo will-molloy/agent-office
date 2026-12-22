@@ -11,6 +11,7 @@ mod christmas;
 mod easter;
 #[cfg(test)]
 pub mod fixture;
+mod halloween;
 mod new_year;
 pub mod spots;
 pub mod swag;
@@ -135,7 +136,12 @@ pub struct Dressing {
 }
 
 /// Every holiday, in the order they are listed.
-pub const HOLIDAYS: &[&Holiday] = &[&christmas::HOLIDAY, &new_year::HOLIDAY, &easter::HOLIDAY];
+pub const HOLIDAYS: &[&Holiday] = &[
+    &christmas::HOLIDAY,
+    &new_year::HOLIDAY,
+    &easter::HOLIDAY,
+    &halloween::HOLIDAY,
+];
 
 /// The holiday that `auto` dresses the office for on `date`, if any.
 pub fn on(date: NaiveDate) -> Option<Dressing> {

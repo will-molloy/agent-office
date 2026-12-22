@@ -30,9 +30,10 @@ const END_GAP: i32 = 3;
 /// How wide an opening is, in art pixels.
 pub const OPENING: f32 = 25.6;
 
-/// The bows' art pixels across the wall, in order, for each run of wall
-/// between openings.
-fn runs(layout: &Layout) -> Vec<(i32, i32)> {
+/// Each run of wall between openings, as the art pixels it spans from the
+/// left. A run keeps `OPENING_GAP` pixels from each opening, so a decoration
+/// that stays inside one never meets an opening or its torches.
+pub fn runs(layout: &Layout) -> Vec<(i32, i32)> {
     let wall = (layout.camera.floor_w / PX_X).floor() as i32;
     let mut edges: Vec<(i32, i32)> = layout
         .windows
