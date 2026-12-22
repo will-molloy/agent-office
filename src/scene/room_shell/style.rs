@@ -2,12 +2,13 @@
 //!
 //! Each variant has a small module of its own that draws it.
 
-/// What a theme's floor, back wall and openings are made of.
+/// What a theme's floor, back wall, openings and rugs are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Style {
     pub floor: FloorPattern,
     pub wall: WallFinish,
     pub openings: Openings,
+    pub rugs: Rugs,
 }
 
 /// How a floor is laid. Every pattern lies in floor coordinates, so it stays
@@ -16,6 +17,10 @@ pub struct Style {
 pub enum FloorPattern {
     /// Tiles in two alternating tones.
     Checker,
+
+    /// Carpet tiles in two tones, with a woven grain when the picture is big
+    /// enough to show it.
+    Weave,
 }
 
 /// How the back wall is finished.
@@ -23,6 +28,9 @@ pub enum FloorPattern {
 pub enum WallFinish {
     /// One flat colour above a dark base.
     Plain,
+
+    /// Striped wallpaper over panelling, with a rail and skirting.
+    Panelled,
 }
 
 /// What fills the back wall's openings.
@@ -30,4 +38,14 @@ pub enum WallFinish {
 pub enum Openings {
     /// Glass in a frame.
     Windows,
+}
+
+/// What lies under the desks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rugs {
+    /// Bare floor.
+    None,
+
+    /// A bordered rug under each desk pair.
+    Bordered,
 }

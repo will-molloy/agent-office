@@ -44,6 +44,16 @@ impl Tiles {
     pub fn new((x0, x1): (f32, f32), (y0, y1): (f32, f32)) -> Tiles {
         Tiles { x0, x1, y0, y1 }
     }
+
+    /// The least rectangle that holds both `self` and `other`.
+    pub fn spanning(self, other: Tiles) -> Tiles {
+        Tiles {
+            x0: self.x0.min(other.x0),
+            x1: self.x1.max(other.x1),
+            y0: self.y0.min(other.y0),
+            y1: self.y1.max(other.y1),
+        }
+    }
 }
 
 /// What a piece of furniture is.
@@ -156,6 +166,9 @@ pub struct Layout {
 
     /// Each Idle room couch set's back-left corner, where its rug lies.
     pub rugs: Vec<(f32, f32)>,
+
+    /// The floor each desk pair stands on, with its chairs.
+    pub desk_pairs: Vec<Tiles>,
 }
 
 /// One column's stretch of back wall: the span its prop stands in the middle
@@ -179,6 +192,7 @@ impl Layout {
             stations: Vec::new(),
             windows: slots.iter().map(|s| s.window).collect(),
             rugs: Vec::new(),
+            desk_pairs: Vec::new(),
         };
         let cells = Growth::new(camera.room, camera.width, camera.height).cells(camera.tier);
         match camera.room {
