@@ -76,6 +76,15 @@ pub fn layers(layout: &Layout, fade: Option<Crossfade>) -> Layers {
     layers
 }
 
+/// How far forward `piece`'s front edge is, in sixteenths of a tile, which
+/// orders it against the pieces and agents around it.
+fn front_key(piece: &Piece) -> i32 {
+    (piece.foot.y1 * 16.0).round() as i32
+}
+
+/// Draws the floor, the walls and every piece back to front, then cuts each
+/// group of occluding pieces into an overlay that leaves out the pixels of
+/// the pieces in front of it.
 fn draw(layout: &Layout) -> Layers {
     let camera = &layout.camera;
     let (r, g, b) = OUTSIDE;
@@ -91,7 +100,7 @@ fn draw(layout: &Layout) -> Layers {
     // One overlay per front: every occluding piece with that front.
     let mut groups: Vec<(i32, Vec<&Piece>)> = Vec::new();
     for piece in layout.pieces.iter().filter(|p| p.occludes) {
-        let key = (piece.foot.y1 * 16.0).round() as i32;
+        let key = front_key(piece);
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, group)) => group.push(piece),
             None => groups.push((key, vec![piece])),
@@ -99,6 +108,7 @@ fn draw(layout: &Layout) -> Layers {
     }
     groups.sort_by_key(|(key, _)| *key);
     let mut scratch = RgbaImage::new(camera.width, camera.height);
+    let mut cover = RgbaImage::new(camera.width, camera.height);
     let mut overlays = Vec::new();
     for (key, group) in groups {
         let mut r = Raster::new(&mut scratch, camera.projection());
@@ -108,6 +118,26 @@ fn draw(layout: &Layout) -> Layers {
         let Some((left, top, right, bottom)) = r.touched else {
             continue;
         };
+
+        // The pieces in front of the group stay over it.
+        let mut r = Raster::new(&mut cover, camera.projection());
+        let nearer = layout.pieces.iter().filter(|p| front_key(p) > key);
+        nearer.for_each(|p| props::draw(&mut r, camera.room, p));
+        let covered = r.touched;
+        if let Some((cl, ct, cr, cb)) = covered {
+            for y in ct.max(top)..cb.min(bottom) {
+                for x in cl.max(left)..cr.min(right) {
+                    if cover.get_pixel(x as u32, y as u32).0[3] > 0 {
+                        scratch.put_pixel(x as u32, y as u32, Rgba([0, 0, 0, 0]));
+                    }
+                }
+            }
+            for y in ct..cb {
+                for x in cl..cr {
+                    cover.put_pixel(x as u32, y as u32, Rgba([0, 0, 0, 0]));
+                }
+            }
+        }
         let (w, h) = ((right - left) as u32, (bottom - top) as u32);
         let crop = image::imageops::crop_imm(&scratch, left as u32, top as u32, w, h);
         let image = crop.to_image();
@@ -235,6 +265,49 @@ fn blit(to: &mut RgbaImage, from: &RgbaImage, (x, y): (i64, i64), bottom: i64) {
         let (px, py) = (x + i64::from(fx), y + i64::from(fy));
         if pixel.0[3] > 0 && px >= 0 && py >= 0 && px < w && py < h {
             to.put_pixel(px as u32, py as u32, *pixel);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::camera::Camera;
+
+    /// The pixels `pieces` draw, as an image the size of `camera`'s picture.
+    fn drawn(camera: &Camera, pieces: &[&Piece]) -> RgbaImage {
+        let mut image = RgbaImage::new(camera.width, camera.height);
+        let mut r = Raster::new(&mut image, camera.projection());
+        pieces
+            .iter()
+            .for_each(|p| props::draw(&mut r, camera.room, p));
+        image
+    }
+
+    #[test]
+    fn an_overlay_leaves_the_pixels_of_every_piece_in_front_of_it_to_the_background() {
+        for room in Room::ALL {
+            for (tier, (w, h)) in [(2, (900, 600)), (4, (900, 600)), (12, (600, 1200))] {
+                let layout = Layout::new(Camera::new(room, tier, w, h));
+                let camera = &layout.camera;
+                for overlay in layers(&layout, None).overlays {
+                    let nearer: Vec<&Piece> = layout
+                        .pieces
+                        .iter()
+                        .filter(|p| (p.foot.y1 * 16.0).round() / 16.0 > overlay.front)
+                        .collect();
+                    let cover = drawn(camera, &nearer);
+                    for (x, y, pixel) in overlay.image.enumerate_pixels() {
+                        let (px, py) = (overlay.left + i64::from(x), overlay.top + i64::from(y));
+                        let covered = cover.get_pixel(px as u32, py as u32).0[3] > 0;
+                        assert!(
+                            pixel.0[3] == 0 || !covered,
+                            "{room:?} tier {tier}: overlay at front {} covers a nearer piece at ({px}, {py})",
+                            overlay.front
+                        );
+                    }
+                }
+            }
         }
     }
 }
