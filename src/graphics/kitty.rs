@@ -186,9 +186,7 @@ impl Kitty {
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {
                 let arrow_key = (SpriteKind::Arrow, camera.scale, camera.theme);
-                let marker = self.sprite(out, arrow_key, || {
-                    arrow(camera.palette(), camera.scale)
-                });
+                let marker = self.sprite(out, arrow_key, || arrow(camera.palette(), camera.scale));
                 wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
             }
         }
@@ -274,12 +272,7 @@ impl Kitty {
     }
 
     /// A sprite as sent, sending it first if it is new.
-    fn sprite(
-        &mut self,
-        out: &mut Vec<u8>,
-        key: SpriteKey,
-        draw: impl FnOnce() -> Sprite,
-    ) -> Sent {
+    fn sprite(&mut self, out: &mut Vec<u8>, key: SpriteKey, draw: impl FnOnce() -> Sprite) -> Sent {
         if let Some(&kept) = self.sprites.get(&key) {
             return kept;
         }

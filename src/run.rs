@@ -18,6 +18,7 @@ use ratatui::layout::Rect;
 use crate::domain::agent::Agent;
 use crate::domain::attention::Reason;
 use crate::open_url;
+use crate::scene::theme::Theme;
 use crate::source::discover::{Scan, Scope};
 use crate::source::thread::{self, Rescan};
 use crate::source::watch::Watch;
@@ -45,6 +46,9 @@ pub struct Config {
 
     /// How to draw the office.
     pub art: Art,
+
+    /// The look of the pixel art office's rooms.
+    pub office_theme: Theme,
 
     /// A fixed time to place agents at, instead of the clock.
     pub now: Option<DateTime<Utc>>,
@@ -124,8 +128,11 @@ pub fn interactive(config: &Config) -> io::Result<()> {
     ratatui::run(|terminal| {
         // The terminal answers on stdin, so ask before any key is read.
         let pictures = match config.art {
-            Art::Auto => Pictures::detect(),
-            Art::Pixel => Some(Pictures::detect().ok_or_else(|| io::Error::other(NO_PICTURES))?),
+            Art::Auto => Pictures::detect(config.office_theme),
+            Art::Pixel => Some(
+                Pictures::detect(config.office_theme)
+                    .ok_or_else(|| io::Error::other(NO_PICTURES))?,
+            ),
             Art::Ascii => None,
         };
         let _mouse = config.mouse.then(MouseCapture::start).flatten();

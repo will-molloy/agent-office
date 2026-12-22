@@ -8,6 +8,7 @@ use clap::Parser;
 use agent_office::domain::metadata::ticket::{TicketPattern, TicketUrl};
 use agent_office::domain::presence::Thresholds;
 use agent_office::run::{self, Art, Config};
+use agent_office::scene::theme::Theme;
 use agent_office::source::discover::{self, Scope};
 use agent_office::ui::state::Ui;
 use agent_office::ui::theme::{Palette, ThemeChoice};
@@ -59,6 +60,10 @@ struct Args {
     #[arg(long, value_enum, default_value_t = Art::Auto)]
     art: Art,
 
+    /// Look of the pixel art office's rooms
+    #[arg(long, value_enum, default_value_t = Theme::Classic)]
+    office_theme: Theme,
+
     /// Ring the terminal bell once when an agent starts needing you
     #[arg(long)]
     bell: bool,
@@ -91,6 +96,7 @@ fn main() -> ExitCode {
         mouse: !args.no_mouse,
         bell: args.bell,
         art: args.art,
+        office_theme: args.office_theme,
         now: args.now,
         ui: Ui {
             thresholds: Thresholds {
@@ -166,6 +172,19 @@ mod tests {
             error.to_string(),
             format!("agent-office {}\n", env!("CARGO_PKG_VERSION"))
         );
+    }
+
+    #[test]
+    fn office_theme_defaults_to_classic_and_reads_a_kebab_case_name() {
+        let theme = |args: &[&str]| {
+            Args::try_parse_from(["agent-office"].into_iter().chain(args.iter().copied()))
+                .map(|a| a.office_theme)
+                .ok()
+        };
+
+        assert_eq!(theme(&[]), Some(Theme::Classic));
+        assert_eq!(theme(&["--office-theme", "classic"]), Some(Theme::Classic));
+        assert_eq!(theme(&["--office-theme", "gym"]), None);
     }
 
     #[test]

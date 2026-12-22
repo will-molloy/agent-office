@@ -21,6 +21,7 @@ use crate::graphics::{Graphics, Protocol};
 use crate::scene::avatar::draw::bounds;
 use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
+use crate::scene::theme::Theme;
 use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
 use crate::ui::office::{ROOM_COLUMNS, room_title};
@@ -50,8 +51,8 @@ pub struct Pictures {
 
 impl Pictures {
     /// Asks the terminal for a graphics protocol, before any key is read.
-    pub fn detect() -> Option<Pictures> {
-        let floor = Floor::default();
+    pub fn detect(theme: Theme) -> Option<Pictures> {
+        let floor = Floor::new(theme);
         Graphics::detect().map(|graphics| Pictures { graphics, floor })
     }
 
