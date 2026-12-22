@@ -40,6 +40,7 @@ pub mod scene {
     pub mod route;
     pub mod tiers;
     pub mod walk;
+    pub mod walk_grid;
 }
 
 pub mod ui {

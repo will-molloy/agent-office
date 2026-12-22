@@ -18,6 +18,9 @@ use walls::{back_wall, side_walls};
 /// How far from the back wall wall furniture stands, in tiles.
 pub const WALL_ALONG: f32 = 0.1;
 
+/// How far in from each side wall walkers keep, in tiles.
+const WALL_GAP: f32 = 0.2;
+
 /// Which way an agent faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Facing {
@@ -111,7 +114,13 @@ pub struct Place {
     pub y: f32,
     pub facing: Facing,
     pub fixture: Fixture,
+
+    /// The piece it is in, such as a chair, which its agent may walk into.
+    pub piece: Option<usize>,
 }
+
+/// One end of a pair of places: where it is, which way it faces, and the piece it is in.
+pub type End = (f32, f32, Facing, Option<usize>);
 
 /// A room's floor as its camera frames it.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,14 +163,21 @@ impl Layout {
         layout
     }
 
-    pub(super) fn pair(&mut self, fixture: Fixture, ends: [(f32, f32, Facing); 2]) {
-        let place = |(x, y, facing)| Place {
+    pub(super) fn pair(&mut self, fixture: Fixture, ends: [End; 2]) {
+        let place = |(x, y, facing, piece)| Place {
             x,
             y,
             facing,
             fixture,
+            piece,
         };
         self.places.extend(ends.map(place));
+    }
+
+    /// Where agents may walk: the floor inside the walls.
+    pub fn bounds(&self) -> Tiles {
+        let (w, d) = (self.camera.floor_w, self.camera.depth);
+        Tiles::new((WALL_GAP, w - WALL_GAP), (0.25, d - 0.1))
     }
 }
 

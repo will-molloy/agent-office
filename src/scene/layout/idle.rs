@@ -70,7 +70,7 @@ impl Layout {
             false => ((c0, Facing::Right), (k1, Facing::Left)),
             true => ((c1, Facing::Left), (k0, Facing::Right)),
         };
-        let ends = [cooler, coffee].map(|(x, facing)| (x, front, facing));
+        let ends = [cooler, coffee].map(|(x, facing)| (x, front, facing, None));
         self.pair(Fixture::Drinks, ends);
     }
 
@@ -90,9 +90,15 @@ impl Layout {
         let ends = match game {
             Game::Pool => {
                 let (inward, out) = POOL_FRONT;
-                [(x1 - inward, y1 + out, Up), (x0 + 0.7, y0 - 0.35, Down)]
+                [
+                    (x1 - inward, y1 + out, Up, None),
+                    (x0 + 0.7, y0 - 0.35, Down, None),
+                ]
             }
-            Game::TableTennis => [(x0 - 0.3, middle, Right), (x1 + 0.3, middle, Left)],
+            Game::TableTennis => [
+                (x0 - 0.3, middle, Right, None),
+                (x1 + 0.3, middle, Left, None),
+            ],
         };
         self.pair(Fixture::Game(game), ends);
     }
@@ -103,6 +109,7 @@ impl Layout {
         self.rugs.push((x, y));
         let left = (Side::Left, x + 0.15);
         let right = (Side::Right, x + CORNER_W - 0.15 - COUCH_D);
+        let couches = [self.pieces.len(), self.pieces.len() + 2].map(Some);
         for (side, x0) in [left, right] {
             let foot = Tiles::new((x0, x0 + COUCH_D), (y, y + COUCH_L));
             let couch = Piece::new(Furniture::Couch(side), (x0, y), foot);
@@ -120,8 +127,8 @@ impl Layout {
             .push(Piece::new(Furniture::CoffeeTable, (tx, ty), table));
         let seat = y + COUCH_L / 2.0;
         let ends = [
-            (x + 0.15 + COUCH_D, seat, Facing::Right),
-            (x + CORNER_W - 0.15 - COUCH_D, seat, Facing::Left),
+            (left.1 + COUCH_D, seat, Facing::Right, couches[0]),
+            (right.1, seat, Facing::Left, couches[1]),
         ];
         self.pair(Fixture::CouchSet, ends);
     }

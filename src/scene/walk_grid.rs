@@ -1,0 +1,206 @@
+//! Where agents can walk in a room, and the routes they take.
+//!
+//! The floor inside the walls is cut into square cells a quarter of a tile
+//! wide. Each cell belongs to the first piece of furniture covering any of
+//! it, and is open when none does. Routes are found with A* over open cells,
+//! moving along rows and columns and turning as little as possible. A walker
+//! may enter the pieces it starts and ends in, such as its chair.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use crate::scene::layout::{Layout, Tiles};
+use crate::scene::props::Side;
+use crate::scene::route::{Point, Route};
+
+/// A cell's width, in tiles.
+const CELL: f32 = 0.25;
+
+/// Which piece covers each cell of one layout's floor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WalkGrid {
+    left: f32,
+    top: f32,
+    columns: usize,
+    rows: usize,
+
+    /// Row by row: the index of the piece covering each cell, if any.
+    owner: Vec<Option<usize>>,
+}
+
+type Cell = (usize, usize);
+
+impl WalkGrid {
+    pub fn new(layout: &Layout) -> WalkGrid {
+        let bounds = layout.bounds();
+        let count = |span: f32| (span / CELL).ceil().max(0.0) as usize;
+        let columns = count(bounds.x1 - bounds.x0);
+        let rows = count(bounds.y1 - bounds.y0);
+        let mut grid = WalkGrid {
+            left: bounds.x0,
+            top: bounds.y0,
+            columns,
+            rows,
+            owner: vec![None; columns * rows],
+        };
+        for (index, piece) in layout.pieces.iter().enumerate() {
+            for (col, row) in grid.cells_over(&piece.foot) {
+                grid.owner[row * columns + col].get_or_insert(index);
+            }
+        }
+        grid
+    }
+
+    fn centre(&self, (col, row): Cell) -> Point {
+        let x = self.left + (col as f32 + 0.5) * CELL;
+        (x, self.top + (row as f32 + 0.5) * CELL)
+    }
+
+    fn cell(&self, (x, y): Point) -> Cell {
+        let along = |v: f32, from: f32, cells: usize| {
+            ((v - from) / CELL).floor().clamp(0.0, cells as f32 - 1.0) as usize
+        };
+        (
+            along(x, self.left, self.columns),
+            along(y, self.top, self.rows),
+        )
+    }
+
+    /// The cells `area` covers any part of.
+    fn cells_over(&self, area: &Tiles) -> impl Iterator<Item = Cell> + use<> {
+        let first = |v: f32, from: f32| ((v - from) / CELL).floor().max(0.0) as usize;
+        let end =
+            |v: f32, from: f32, cells| (((v - from) / CELL).ceil().max(0.0) as usize).min(cells);
+        let cols = first(area.x0, self.left)..end(area.x1, self.left, self.columns);
+        let rows = first(area.y0, self.top)..end(area.y1, self.top, self.rows);
+        rows.flat_map(move |row| cols.clone().map(move |col| (col, row)))
+    }
+
+    /// Whether a walker that may enter the pieces `own` may stand in `cell`.
+    fn open(&self, (col, row): Cell, own: &[Option<usize>]) -> bool {
+        let owner = self.owner[row * self.columns + col];
+        owner.is_none() || own.contains(&owner)
+    }
+
+    /// The centre of the first open cell in the row at `y`, from `x` away from `side`.
+    pub fn open_along(&self, x: f32, y: f32, side: Side) -> Point {
+        let (col, row) = self.cell((x, y));
+        let open = |&c: &usize| self.open((c, row), &[]);
+        let found = match side {
+            Side::Left => (col..self.columns).find(open),
+            Side::Right => (0..=col).rev().find(open),
+        };
+        self.centre((found.unwrap_or(col), row))
+    }
+
+    /// A route from `from`, in piece `from_piece`, to `to`, in `to_piece`,
+    /// through cell centres, keeping only its corners. A straight line when
+    /// no route exists.
+    pub fn route(
+        &self,
+        (from, from_piece): (Point, Option<usize>),
+        (to, to_piece): (Point, Option<usize>),
+    ) -> Route {
+        let own = [from_piece, to_piece];
+        let cells = self.search(self.cell(from), self.cell(to), &own);
+        let mut all = vec![from];
+        all.extend(
+            cells
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| self.centre(c)),
+        );
+        all.push(to);
+        all.dedup();
+        let mut points = vec![all[0]];
+        for i in 1..all.len().saturating_sub(1) {
+            let (a, b, c) = (all[i - 1], all[i], all[i + 1]);
+            let straight = (a.0 == b.0 && b.0 == c.0) || (a.1 == b.1 && b.1 == c.1);
+            if !straight {
+                points.push(b);
+            }
+        }
+        if all.len() > 1 {
+            points.push(to);
+        }
+        Route::new(points)
+    }
+
+    /// A* over open cells four ways, with a turn costing half a step. The
+    /// goal is always open. Ties pop in order of cell, then direction.
+    fn search(&self, start: Cell, goal: Cell, own: &[Option<usize>]) -> Option<Vec<Cell>> {
+        const STEP: u32 = 2;
+        const TURN: u32 = 1;
+        const STEPS: [(isize, isize); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        let index = |(c, r): Cell, dir: usize| (r * self.columns + c) * 4 + dir;
+        let cell_of = |at: usize| (at / 4 % self.columns, at / 4 / self.columns);
+        let total = self.columns * self.rows * 4;
+        let (mut cost, mut came) = (vec![u32::MAX; total], vec![None; total]);
+        let guess = |(c, r): Cell| (c.abs_diff(goal.0) + r.abs_diff(goal.1)) as u32 * STEP;
+        let mut open = BinaryHeap::new();
+        for dir in 0..4 {
+            cost[index(start, dir)] = 0;
+            open.push(Reverse((guess(start), index(start, dir))));
+        }
+        while let Some(Reverse((_, at))) = open.pop() {
+            let (c, r) = cell_of(at);
+            if (c, r) == goal {
+                let mut path = vec![goal];
+                let mut back = at;
+                while let Some(before) = came[back] {
+                    back = before;
+                    if path.last() != Some(&cell_of(back)) {
+                        path.push(cell_of(back));
+                    }
+                }
+                path.reverse();
+                return Some(path);
+            }
+            for (dir, (dc, dr)) in STEPS.into_iter().enumerate() {
+                let (Some(nc), Some(nr)) = (c.checked_add_signed(dc), r.checked_add_signed(dr))
+                else {
+                    continue;
+                };
+                let next = (nc, nr);
+                if nc >= self.columns || nr >= self.rows || !self.open(next, own) && next != goal {
+                    continue;
+                }
+                let turn = if dir == at % 4 { 0 } else { TURN };
+                let new_cost = cost[at] + STEP + turn;
+                let to = index(next, dir);
+                if new_cost < cost[to] {
+                    cost[to] = new_cost;
+                    came[to] = Some(at);
+                    open.push(Reverse((new_cost + guess(next), to)));
+                }
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::room::{Department, Room};
+    use crate::scene::camera::Camera;
+
+    #[test]
+    fn a_route_goes_round_furniture_and_into_the_chair_it_ends_in() {
+        let layout = Layout::new(Camera::new(Room::Department(Department::Dev), 2, 592, 288));
+        let grid = WalkGrid::new(&layout);
+        let seat = layout.places[0];
+        let route = grid.route(((1.0, 4.5), None), ((seat.x, seat.y), seat.piece));
+
+        assert_eq!(
+            route.points(),
+            [
+                (1.0, 4.5),
+                (1.075, 4.625),
+                (1.075, 2.375),
+                (6.075, 2.375),
+                (seat.x, seat.y)
+            ]
+        );
+    }
+}
