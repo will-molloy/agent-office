@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
+use image::RgbaImage;
 use ratatui::DefaultTerminal;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
@@ -67,9 +68,29 @@ pub enum Art {
     Ascii,
 }
 
+/// The cell size in pixels of the pictures `snapshot_picture` draws.
+const SNAPSHOT_FONT: (u16, u16) = (10, 20);
+
 /// One frame `width` by `height` as text, with transcripts found at the real
 /// time and agents placed at `config.now` or the current time.
-pub fn snapshot(config: &Config, (width, height): (u16, u16)) -> String {
+pub fn snapshot(config: &Config, size: (u16, u16)) -> String {
+    frame_text(&snapshot_buffer(config, size, None))
+}
+
+/// The pixel office of a frame `size` cells big, drawn as `snapshot` does at
+/// the cell size `SNAPSHOT_FONT`. `None` when the office doesn't fit.
+pub fn snapshot_picture(config: &Config, size: (u16, u16)) -> Option<RgbaImage> {
+    let mut pictures = Pictures::capture(SNAPSHOT_FONT);
+    snapshot_buffer(config, size, Some(&mut pictures));
+    pictures.captured()
+}
+
+/// The frame `snapshot` and `snapshot_picture` draw.
+fn snapshot_buffer(
+    config: &Config,
+    (width, height): (u16, u16),
+    pictures: Option<&mut Pictures>,
+) -> Buffer {
     let now = config.now.unwrap_or_else(Utc::now);
     let mut watch = Watch::new(config.scope.clone(), config.ui.thresholds);
     watch.rescan(SystemTime::now(), Scan::Full);
@@ -78,8 +99,8 @@ pub fn snapshot(config: &Config, (width, height): (u16, u16)) -> String {
     let rows = ui.rows(&agents, now);
     ui.reconcile(&rows);
     let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
-    frame::draw(&rows, &ui, now, None, Duration::ZERO, &mut buf);
-    frame_text(&buf)
+    frame::draw(&rows, &ui, now, pictures, Duration::ZERO, &mut buf);
+    buf
 }
 
 /// The text of a drawn frame, one line per row with trailing spaces trimmed.

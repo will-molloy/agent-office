@@ -12,7 +12,7 @@ mod kitty;
 
 use std::io::{self, Write};
 
-use image::DynamicImage;
+use image::{DynamicImage, GenericImage, Rgba, RgbaImage};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Rect, Size};
 use ratatui::widgets::Widget;
@@ -56,6 +56,9 @@ enum Encoder {
 
     /// Each room's floor layers, and its last pictures with when each was last shown.
     Composed(Box<[ComposedRoom; Room::ALL.len()]>, u64),
+
+    /// Each room's last picture and where it was drawn, kept instead of sent.
+    Capture(Box<[Option<(Rect, RgbaImage)>; Room::ALL.len()]>),
 }
 
 #[derive(Default)]
@@ -110,6 +113,45 @@ impl Graphics {
         })
     }
 
+    /// Graphics for cells `font` pixels big that keep each room's picture
+    /// instead of sending it, for `captured`. Agents are drawn as with Sixel,
+    /// at the first beat.
+    pub fn capture(font: (u16, u16)) -> Graphics {
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize(font.into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        Graphics {
+            picker,
+            encoder: Encoder::Capture(Box::default()),
+            out: Vec::new(),
+        }
+    }
+
+    /// The rooms' last pictures, each where it was drawn, on one picture of
+    /// the cells between. `None` until every room has been drawn.
+    pub fn captured(&self) -> Option<RgbaImage> {
+        const GAP: Rgba<u8> = Rgba([24, 24, 24, 255]);
+
+        let Encoder::Capture(rooms) = &self.encoder else {
+            return None;
+        };
+        let (fw, fh) = self.font();
+        let (fw, fh) = (u32::from(fw), u32::from(fh));
+        let mut shown = rooms.iter().flatten();
+        let first = shown.next()?.0;
+        let all = shown.fold(first, |all, (area, _)| all.union(*area));
+        let mut office =
+            RgbaImage::from_pixel(u32::from(all.width) * fw, u32::from(all.height) * fh, GAP);
+        for (area, picture) in rooms.iter().flatten() {
+            let (x, y) = (
+                u32::from(area.x - all.x) * fw,
+                u32::from(area.y - all.y) * fh,
+            );
+            office.copy_from(picture, x, y).ok()?;
+        }
+        rooms.iter().all(Option::is_some).then_some(office)
+    }
+
     pub fn protocol(&self) -> Protocol {
         match self.picker.protocol_type() {
             ProtocolType::Kitty => Protocol::Kitty,
@@ -145,6 +187,7 @@ impl Graphics {
         match &mut self.encoder {
             Encoder::Kitty(kitty) => kitty.reset(&mut self.out),
             Encoder::Composed(rooms, _) => **rooms = Default::default(),
+            Encoder::Capture(rooms) => **rooms = Default::default(),
         }
     }
 
@@ -163,6 +206,7 @@ impl Graphics {
         match &mut self.encoder {
             Encoder::Kitty(kitty) => kitty.hide(&mut self.out),
             Encoder::Composed(rooms, _) => rooms.iter_mut().for_each(|r| r.on_screen = None),
+            Encoder::Capture(rooms) => **rooms = Default::default(),
         }
     }
 
@@ -176,6 +220,13 @@ impl Graphics {
         let (rooms, clock) = match &mut self.encoder {
             Encoder::Kitty(kitty) => {
                 kitty.draw(&mut self.out, (area, font), room, frame);
+                return true;
+            }
+            Encoder::Capture(rooms) => {
+                let layers = render::layers(frame.layout, frame.fade);
+                let camera = &frame.layout.camera;
+                let image = render::compose(&layers, camera, &frame.agents, &frame.tables);
+                rooms[room.index()] = Some((area, image));
                 return true;
             }
             Encoder::Composed(rooms, clock) => (rooms, clock),
@@ -323,7 +374,7 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let kept = |graphics: &Graphics| match &graphics.encoder {
             Encoder::Composed(rooms, _) => rooms[room.index()].kept.len(),
-            Encoder::Kitty(_) => unreachable!(),
+            Encoder::Kitty(_) | Encoder::Capture(_) => unreachable!(),
         };
 
         graphics.draw(&mut buf, area, room, &frame(&layouts[0]));

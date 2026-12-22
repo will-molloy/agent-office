@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use image::{DynamicImage, RgbaImage};
 use serde_json::{Value, json};
 
 /// The time every frame is drawn at.
@@ -128,6 +129,69 @@ pub fn office() -> PathBuf {
     let meta_path = root.join("-home-dev-docs/s4/subagents/agent-a1.meta.json");
     fs::write(meta_path, meta).unwrap();
     root
+}
+
+/// The size in cells of the terminal the pictures are drawn for.
+pub const PICTURE_SIZE: &str = "240x80";
+
+/// The pixel office as the binary draws it at `NOW`, with `args` after the
+/// common ones.
+pub fn office_picture(root: &Path, args: &[&str]) -> RgbaImage {
+    let path = root.with_extension("png");
+    let mut args = args.to_vec();
+    args.extend([
+        "--snapshot",
+        PICTURE_SIZE,
+        "--picture",
+        path.to_str().unwrap(),
+    ]);
+    run(root, &args);
+    image::open(path).unwrap().into_rgba8()
+}
+
+/// Asserts that `actual` has the pixels of `tests/pictures/<theme>/<name>.png`.
+///
+/// A mismatch saves `actual` under the target directory and names both files.
+/// With `UPDATE_PICTURES` set, it rewrites the saved picture instead.
+pub fn assert_picture(theme: &str, name: &str, actual: &RgbaImage) {
+    let saved = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/pictures")
+        .join(theme)
+        .join(format!("{name}.png"));
+    let expected = image::open(&saved).ok().map(DynamicImage::into_rgba8);
+    if expected.as_ref() == Some(actual) {
+        return;
+    }
+    if std::env::var_os("UPDATE_PICTURES").is_some() {
+        fs::create_dir_all(saved.parent().unwrap()).unwrap();
+        actual.save(&saved).unwrap();
+        return;
+    }
+    let failed = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("pictures")
+        .join(theme)
+        .join(format!("{name}.png"));
+    fs::create_dir_all(failed.parent().unwrap()).unwrap();
+    actual.save(&failed).unwrap();
+    let why = match expected {
+        None => "is missing or unreadable".to_owned(),
+        Some(e) if e.dimensions() != actual.dimensions() => {
+            format!(
+                "is {:?} pixels, not {:?}",
+                e.dimensions(),
+                actual.dimensions()
+            )
+        }
+        Some(e) => {
+            let differing = e.pixels().zip(actual.pixels()).filter(|(a, b)| a != b);
+            format!("differs in {} pixels", differing.count())
+        }
+    };
+    panic!(
+        "the saved picture {} {why}\nthe actual picture is {}\nrun UPDATE_PICTURES=1 cargo test --locked to save it",
+        saved.display(),
+        failed.display(),
+    );
 }
 
 /// `agent-office` over the office in `root` at `NOW`, with `args` after the
