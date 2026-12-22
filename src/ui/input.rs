@@ -26,10 +26,8 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
             KeyCode::Left | KeyCode::Char('h') => Some(Msg::Left),
             KeyCode::Right | KeyCode::Char('l') => Some(Msg::Right),
             KeyCode::Enter => Some(Msg::Enter),
-            KeyCode::Esc => Some(Msg::Close),
             KeyCode::Char('s') => Some(Msg::CycleSort),
             KeyCode::Char('r') => Some(Msg::Rescan),
-            KeyCode::Char('?') => Some(Msg::ToggleHelp),
             _ => None,
         },
         Event::Mouse(mouse) => {

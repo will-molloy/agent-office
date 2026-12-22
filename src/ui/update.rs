@@ -2,14 +2,12 @@
 
 use crate::open_url::SafeUrl;
 use crate::ui::rows::Row;
-use crate::ui::state::{Cell, Effect, Hint, Msg, Pane, Step, Target, Ui};
+use crate::ui::state::{Cell, Effect, Hint, Msg, Step, Target, Ui};
 
 /// Applies `msg` to `ui`, given the rows on screen, and returns what the
 /// caller must do outside the UI.
 ///
-/// Every message but a scroll clears the hint. Moves work while a pane is
-/// open, so the details follow the selection. A click closes an open pane
-/// instead of selecting.
+/// Every message but a scroll clears the hint.
 pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
     if !matches!(msg, Msg::Scroll(_)) {
         ui.hint = None;
@@ -31,14 +29,6 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
         Msg::Right => shift(ui, rows, 1),
         Msg::Enter => return enter(ui, rows),
         Msg::CycleSort => ui.sort = ui.sort.next(),
-        Msg::ToggleHelp => {
-            ui.pane = match ui.pane {
-                Some(Pane::Help) => None,
-                Some(Pane::Details) | None => Some(Pane::Help),
-            }
-        }
-        Msg::Close => ui.pane = None,
-        Msg::Click(_) if ui.pane.is_some() => ui.pane = None,
         Msg::Click(Some(Target::Agent(id))) => ui.selected = Some(id),
         Msg::Click(Some(Target::Cell(id, cell))) => {
             (ui.selected, ui.cell) = (Some(id), cell);
@@ -49,12 +39,8 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
     None
 }
 
-/// Opens the selected cell's link, or toggles the details pane.
+/// Opens the selected Ticket or PR cell's link. Any other cell does nothing.
 fn enter(ui: &mut Ui, rows: &[Row]) -> Option<Effect> {
-    if ui.pane == Some(Pane::Details) {
-        ui.pane = None;
-        return None;
-    }
     let row = &rows[ui.selected_index(rows)?];
     let url = match (ui.cell_in(row), &row.agent.pull_request, &row.ticket) {
         (Cell::PullRequest, Some(pull_request), _) => pull_request.url.clone(),
@@ -65,10 +51,7 @@ fn enter(ui: &mut Ui, rows: &[Row]) -> Option<Effect> {
                 return None;
             }
         },
-        _ => {
-            ui.pane = Some(Pane::Details);
-            return None;
-        }
+        _ => return None,
     };
     let opened = SafeUrl::parse(&url).map(Effect::Open);
     if opened.is_none() {
@@ -130,27 +113,23 @@ mod tests {
     }
 
     #[test]
-    fn update_opens_and_closes_panes() {
+    fn update_selects_a_clicked_agent_and_returns_effects() {
         let agent = three();
         let mut ui = Ui::default();
         let rows = ui.rows(&agent, at("10:00:30"));
         let mut step = |msg| {
             let effect = update(&mut ui, msg, &rows);
-            (effect, ui.pane, ui.selected.clone())
+            (effect, ui.selected.clone())
         };
         let b = || Some(PathBuf::from("b"));
         let click_b = || Msg::Click(Some(Target::Agent("b".into())));
 
-        assert_eq!(step(Msg::Enter), (None, None, None));
-        assert_eq!(step(click_b()), (None, None, b()));
-        assert_eq!(step(Msg::Enter), (None, Some(Pane::Details), b()));
-        assert_eq!(step(Msg::ToggleHelp), (None, Some(Pane::Help), b()));
-        assert_eq!(step(Msg::Enter), (None, Some(Pane::Details), b()));
-        assert_eq!(step(Msg::Enter), (None, None, b()));
-        assert_eq!(step(Msg::ToggleHelp), (None, Some(Pane::Help), b()));
-        assert_eq!(step(Msg::Click(None)), (None, None, b()));
-        assert_eq!(step(Msg::Rescan), (Some(Effect::Rescan), None, b()));
-        assert_eq!(step(Msg::Quit), (Some(Effect::Quit), None, b()));
+        assert_eq!(step(Msg::Enter), (None, None));
+        assert_eq!(step(click_b()), (None, b()));
+        assert_eq!(step(Msg::Enter), (None, b()));
+        assert_eq!(step(Msg::Click(None)), (None, b()));
+        assert_eq!(step(Msg::Rescan), (Some(Effect::Rescan), b()));
+        assert_eq!(step(Msg::Quit), (Some(Effect::Quit), b()));
     }
 
     #[test]
