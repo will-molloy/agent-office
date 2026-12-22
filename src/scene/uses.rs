@@ -12,7 +12,7 @@ use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Drink, Fixture, Game};
 use crate::scene::props::{
     Prop, arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank,
-    jukebox, lab_bench, rack, test_rack, vending, whiteboard,
+    jukebox, lab_bench, rack, table_tennis, test_rack, vending, whiteboard,
 };
 
 /// One agent's part in an action.
@@ -121,8 +121,9 @@ pub fn uses(fixture: Fixture) -> &'static Uses {
         Fixture::DeskPair => &work::USES,
         Fixture::Drinks(Drink::Water) => &drinks::COOLER,
         Fixture::Drinks(Drink::Coffee) => &drinks::COFFEE,
+        Fixture::Game(Game::TableTennis) => &table_tennis::USES,
         Fixture::CouchSet => &couch_set::USES,
-        Fixture::Game(_) => &UNUSED,
+        Fixture::Game(Game::Pool) => &UNUSED,
         Fixture::Prop(prop) => match prop {
             Prop::LabBench => &lab_bench::USES,
             Prop::Whiteboard => &whiteboard::USES,
