@@ -4,19 +4,27 @@
 //! A side-on prop shows its near end and whatever stands out of its face,
 //! which a box seen from the front never shows, so it has its own drawing.
 
+pub mod arcade;
 pub mod big_screen;
 pub mod bookshelf;
 pub mod bug_board;
 pub mod cabinets;
+pub mod dartboard;
+pub mod drinks;
 pub mod easel;
+pub mod fish_tank;
+pub mod jukebox;
 pub mod lab_bench;
 pub mod pinboard;
 pub mod plant;
+pub mod pool;
 pub mod printer;
 pub mod rack;
 pub mod reading_table;
 pub mod screens;
+pub mod table_tennis;
 pub mod test_rack;
+pub mod vending;
 pub mod whiteboard;
 use crate::scene::layout::Tiles;
 use crate::scene::raster::{Raster, Rgb};

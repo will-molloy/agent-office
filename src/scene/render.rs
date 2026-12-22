@@ -16,7 +16,7 @@ use crate::scene::raster::{DARK, GLASS, METAL, Raster, Rgb, blend, dark, light};
 use crate::scene::tiers::{CROSSFADES, Crossfade};
 
 const OUTSIDE: Rgb = (22, 20, 32);
-const FLOOR: Rgb = (150, 132, 112);
+pub const FLOOR: Rgb = (150, 132, 112);
 const WALL: Rgb = (176, 180, 200);
 const FRAME: Rgb = (70, 74, 96);
 const CHAIR: Rgb = (60, 64, 80);
