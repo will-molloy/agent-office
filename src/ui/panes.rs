@@ -189,3 +189,55 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     lines.iter().map(|line| text::fit(line, width)).collect()
 }
 
+#[cfg(test)]
+mod tests {
+    use ratatui::layout::Rect;
+
+    use super::*;
+    use crate::run::frame_text;
+
+    #[test]
+    fn wrap_breaks_at_spaces_and_cuts_long_words() {
+        let wrap = |text, width| wrap(text, width).join("|");
+
+        assert_eq!(
+            wrap("move through the agents", 12),
+            "move through|the agents"
+        );
+        assert_eq!(wrap("a bank-reconciliation", 8), "a|bank…");
+    }
+
+    #[test]
+    fn help_wraps_its_lines_to_the_pane() {
+        let lines = help(&Thresholds::default(), 36).into_iter();
+        let texts: Vec<String> = lines
+            .map(|l| l.into_iter().map(|(t, _)| t).collect())
+            .collect();
+
+        assert_eq!(
+            texts[2..4],
+            [
+                "enter     show or hide the selected",
+                "          agent's details"
+            ]
+        );
+        assert_eq!(
+            texts[13..15],
+            ["Idle room after 1m and go home after", "1h."]
+        );
+    }
+
+    #[test]
+    fn popup_says_how_many_lines_do_not_fit() {
+        let lines = (0..10)
+            .map(|i| vec![(format!("line {i}"), Tone::Plain)])
+            .collect();
+        let mut buf = Buffer::empty(Rect::new(0, 0, 20, 6));
+        popup(" A long title ", None, lines, 12, Palette::Plain, &mut buf);
+
+        assert_eq!(
+            frame_text(&buf),
+            "    ┌ A long…──┐\n    │ line 0   │\n    │ line 1   │\n    │ line 2   │\n    │ +7 more  │\n    └──────────┘\n"
+        );
+    }
+}

@@ -1,11 +1,129 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
 use clap::Parser;
 
-#[derive(Parser)]
-#[command(version, about)]
-struct Args {}
+use agent_office::domain::presence::Thresholds;
+use agent_office::run::{self, Config};
+use agent_office::source::discover;
+use agent_office::ui::state::Ui;
+use agent_office::ui::theme::{Palette, ThemeChoice};
 
-fn main() {
-    Args::parse();
+#[derive(Parser, Debug)]
+#[command(version, about)]
+struct Args {
+    /// Transcript directory to watch [default: ~/.claude/projects]
+    #[arg(long)]
+    root: Option<PathBuf>,
+
+    /// Show sessions whose transcript changed within this window, such as 30m, 24h or 7d
+    #[arg(long, default_value = "24h", value_parser = parse_duration)]
+    window: Duration,
+
+    /// Keep an agent that waits on you (a question or the end of its turn) at its desk this long, then move it to the Idle room. An agent waiting on its own tools, background tasks or subagents is working
+    #[arg(long, default_value = "60s", value_parser = parse_duration)]
+    idle_after: Duration,
+
+    /// Count a mid-turn agent with nothing running as idle after this long without a new line
+    #[arg(long, default_value = "2m", value_parser = parse_duration)]
+    stuck_after: Duration,
+
+    /// Count an agent waiting on its own tool, background task or subagent as idle after this long without a new line
+    #[arg(long, default_value = "15m", value_parser = parse_duration)]
+    waiting_stuck_after: Duration,
+
+    /// Send an idle agent home after this long: out of the Idle room, dimmed at the bottom of the table
+    #[arg(long, default_value = "1h", value_parser = parse_duration)]
+    home_after: Duration,
+
+    /// Colour palette; auto reads the COLORFGBG hint and falls back to dark. NO_COLOR turns colour off
+    #[arg(long, value_enum, default_value_t = ThemeChoice::Auto)]
+    theme: ThemeChoice,
+
+    /// Turn mouse capture off, so the terminal's own text selection works
+    #[arg(long)]
+    no_mouse: bool,
+
+    /// Milliseconds between transcript reads (1000 or more)
+    #[arg(long, value_name = "MS", default_value_t = 2000, value_parser = clap::value_parser!(u64).range(1000..))]
+    refresh: u64,
+
+    /// Print one frame of the given size, such as 100x40, and exit
+    #[arg(long, value_name = "WxH", value_parser = parse_size)]
+    snapshot: Option<(u16, u16)>,
+
+    /// Pretend it is this time (RFC 3339), for reproducible snapshots
+    #[arg(long, hide = true)]
+    now: Option<DateTime<Utc>>,
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let Some(root) = args.root.or_else(discover::default_root) else {
+        eprintln!("agent-office: cannot find the home directory; pass --root");
+        return ExitCode::FAILURE;
+    };
+    let config = Config {
+        root,
+        window: args.window,
+        refresh: Duration::from_millis(args.refresh),
+        mouse: !args.no_mouse,
+        ui: Ui {
+            thresholds: Thresholds {
+                idle_after: args.idle_after,
+                stuck_after: args.stuck_after,
+                waiting_stuck_after: args.waiting_stuck_after,
+                home_after: args.home_after,
+            },
+            palette: Palette::detect(args.theme),
+            ..Ui::default()
+        },
+    };
+    if let Some(size) = args.snapshot {
+        let now = args.now.unwrap_or_else(Utc::now);
+        print!("{}", run::snapshot(&config, size, now));
+        return ExitCode::SUCCESS;
+    }
+    match run::interactive(&config) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("agent-office: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Parses `30s`, `10m`, `2h`, `7d`, or a bare number of minutes.
+fn parse_duration(text: &str) -> Result<Duration, String> {
+    let text = text.trim();
+    let (number, unit) = text.split_at(
+        text.find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(text.len()),
+    );
+    let scale = match unit {
+        "s" => Some(1),
+        "m" | "" => Some(60),
+        "h" => Some(3600),
+        "d" => Some(86_400),
+        _ => None,
+    };
+    let secs = number
+        .parse::<u64>()
+        .ok()
+        .zip(scale)
+        .and_then(|(n, scale)| n.checked_mul(scale));
+    secs.map(Duration::from_secs)
+        .ok_or_else(|| "expected a duration such as 30s, 10m, 2h or 7d".into())
+}
+
+fn parse_size(text: &str) -> Result<(u16, u16), String> {
+    let (width, height) = text.split_once('x').unwrap_or_default();
+    match (width.parse(), height.parse()) {
+        (Ok(width @ 1..), Ok(height @ 1..)) => Ok((width, height)),
+        _ => Err("expected a size such as 100x40".into()),
+    }
 }
 
 #[cfg(test)]
@@ -25,5 +143,22 @@ mod tests {
             error.to_string(),
             format!("agent-office {}\n", env!("CARGO_PKG_VERSION"))
         );
+    }
+
+    #[test]
+    fn parse_duration_reads_units_and_bare_minutes() {
+        let secs = |text| parse_duration(text).map(|d| d.as_secs()).ok();
+        let valid = ["30s", "10m", "2h", "7d", " 5 "].map(secs);
+        let invalid = ["5w", "m", "99999999999999999d"].map(secs);
+
+        assert_eq!(valid, [30, 600, 7200, 604_800, 300].map(Some));
+        assert_eq!(invalid, [None; 3]);
+    }
+
+    #[test]
+    fn parse_size_needs_two_positive_numbers() {
+        let sizes = ["100x40", "0x40", "100"].map(|s| parse_size(s).ok());
+
+        assert_eq!(sizes, [Some((100, 40)), None, None]);
     }
 }

@@ -10,6 +10,7 @@ dependencies = [
  "clap",
  "ratatui",
  "serde_json",
+ "signal-hook",
  "unicode-width",
 ]
 

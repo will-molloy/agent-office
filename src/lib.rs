@@ -33,6 +33,7 @@ pub mod ui {
 
 pub mod aidlc;
 pub mod model_name;
+pub mod run;
 pub mod shell;
 pub mod text;
 
