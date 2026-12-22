@@ -4,6 +4,8 @@
 //! its back to the viewer, shows its screens, and one at the back shows theirs
 //! from behind.
 
+pub mod work;
+
 use crate::domain::room::Room;
 use crate::scene::growth::DESK_W;
 use crate::scene::layout::Facing;

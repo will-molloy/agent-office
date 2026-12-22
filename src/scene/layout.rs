@@ -14,7 +14,7 @@ use crate::scene::camera::{Camera, snap};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
 use crate::scene::props::{Prop, Side, SideProp};
 use crate::scene::route::Point;
-use walls::{back_wall, side_walls};
+use walls::{back_wall, prop_stops, side_walls};
 
 /// How far from the back wall wall furniture stands, in tiles.
 pub const WALL_ALONG: f32 = 0.1;
@@ -168,7 +168,8 @@ pub struct Slot {
 impl Layout {
     pub fn new(camera: Camera) -> Layout {
         let slots = slots(&camera);
-        let mut pieces = back_wall(&camera, &slots);
+        let wall = back_wall(&camera, &slots);
+        let mut pieces: Vec<Piece> = wall.iter().map(|&(_, piece)| piece).collect();
         pieces.extend(side_walls(&camera));
         let mut layout = Layout {
             camera,
@@ -184,6 +185,7 @@ impl Layout {
             Room::Idle => layout.idle(&slots),
             Room::Department(_) => cells.into_iter().for_each(|cell| layout.desk_pair(cell)),
         }
+        layout.props = prop_stops(&layout, &wall);
         layout
     }
 
