@@ -77,9 +77,11 @@ cargo run -- --snapshot 80x24
 It writes one PNG per picture and a labelled `contact-sheet.png`.
 Review a visual change by rendering before and after, and comparing the two folders.
 A change meant to leave the pictures alone must leave them byte-identical.
+`--theme <name>` renders one theme, `classic` unless named, and `--theme all` renders each theme into a folder of its own.
+Check a visual change in every theme.
 
 ```sh
-cargo run --release --example render_rooms -- <out dir>
+cargo run --release --example render_rooms -- <out dir> [--theme <name>|all]
 ```
 
 ### Benchmark

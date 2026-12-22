@@ -170,8 +170,13 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 - `pixel_office` draws six room panels, and `graphics` sends their pictures after the frame.
 - `scene` turns the agents into each room's tier, camera and places, and `scene::render` draws the pictures from shaded boxes.
   `render` composes each picture from the room's layers, which start with `room_shell`, the floor, back wall and windows.
-- `scene::palette::Palette` holds every colour the scene draws in, as plain data.
-  Each camera carries one, and every `Raster` draws in its camera's palette, so a theme is another `Palette` value.
+- `scene::theme::Theme` is the closed set of office looks, and `--office-theme` picks one for every room.
+  A theme gives a `scene::palette::Palette`, which holds every colour the scene draws in as plain data, and a `room_shell::style::Style`, which says how the shell is built.
+  Each camera carries its theme, and every `Raster` draws in the palette of its camera's theme.
+- `room_shell` lays out the floor pattern, wall finish and openings in floor coordinates, so a pattern lines up with the furniture grid and doesn't move when the view zooms or pans.
+- A theme's torches are the one animated part of a shell.
+  `flame` draws their flame as a small sprite that steps on the beat, so the cached background stays still.
+  Every image cache keys on the camera, which holds the theme, so a picture never mixes themes.
 - `examples/render_rooms.rs` renders every room to PNGs through this drawing code, to review a visual change (see CONTRIBUTING.md).
 - Each room's picture is drawn once per camera and cached, and the agents are drawn on top each frame.
 - The wheel zooms every room by one `scene::view::View`, which scales each camera over the same floor, about the point under the pointer, and holds the whole picture over the panel.
