@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 
-use crate::domain::agent::Who;
+use crate::domain::agent::{Agent, Who};
 use crate::domain::agent_state::AgentState;
 use crate::domain::transcript::{Ask, Event, Line, Tool, ToolCall, ToolInput, ToolResult};
 
@@ -111,6 +111,14 @@ pub fn folded(lines: impl IntoIterator<Item = Line>) -> AgentState {
     lines.into_iter().for_each(|line| agent.apply(line));
     agent
 }
+
+/// The session after folding `lines`, at path `id` and labelled `label`.
+pub fn named(id: &str, label: &str, lines: Vec<Line>) -> Agent {
+    let mut agent = Agent::from(&folded(lines));
+    (agent.id, agent.label) = (id.into(), label.into());
+    agent
+}
+
 /// An empty directory of its own for the test that names it `name`.
 pub fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agent-office-{}-{name}", std::process::id()));
