@@ -1,4 +1,5 @@
 //! The office as six room boxes that list their agents by name.
+pub mod sprites;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
