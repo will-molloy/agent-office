@@ -50,3 +50,49 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use ratatui::buffer::Buffer;
+    use ratatui::crossterm::event::KeyCode::Char;
+    use ratatui::crossterm::event::MouseEventKind::{Down, ScrollDown, ScrollUp};
+    use ratatui::crossterm::event::{KeyEvent, MouseEvent};
+
+    use super::*;
+    use crate::ui::frame;
+    use crate::ui::state::Ui;
+
+    const NONE: KeyModifiers = KeyModifiers::NONE;
+    const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
+
+    #[test]
+    fn message_maps_keys_and_ignores_releases() {
+        let key = |code, mods| message(&Event::Key(KeyEvent::new(code, mods)), &Hits::default());
+        let mut release = KeyEvent::new(Char('q'), NONE);
+        release.kind = KeyEventKind::Release;
+
+        assert_eq!(key(Char('k'), NONE), Some(Msg::Up));
+        assert_eq!(key(Char('c'), NONE), None);
+        assert_eq!(key(Char('c'), CONTROL), Some(Msg::Quit));
+        assert_eq!(message(&Event::Key(release), &Hits::default()), None);
+    }
+
+    #[test]
+    fn message_clicks_anywhere_but_scrolls_only_over_the_table() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
+        let hits = frame::draw(&[], &Ui::default(), &mut buf);
+        let mouse = |kind, row| {
+            let (column, modifiers) = (5, NONE);
+            let event = MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            };
+            message(&Event::Mouse(event), &hits)
+        };
+
+        assert_eq!(mouse(Down(MouseButton::Left), 0), Some(Msg::Click(None)));
+        assert_eq!(mouse(ScrollDown, 5), Some(Msg::Down));
+        assert_eq!(mouse(ScrollUp, 0), None);
+    }
+}

@@ -21,7 +21,9 @@ pub mod source {
 
 pub mod ui {
     pub mod column;
+    pub mod frame;
     pub mod input;
+    pub mod panes;
     pub mod rows;
     pub mod state;
     pub mod table;
