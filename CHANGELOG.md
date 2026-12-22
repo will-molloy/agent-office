@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 (2026-12-22)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### ✨ Features
+* feat: walk agents between places and rooms by @will-molloy in https://github.com/will-molloy/agent-office/pull/17
+* feat: add places to stand and gestures at each fixture by @will-molloy in https://github.com/will-molloy/agent-office/pull/18
+* feat: add gestures for each prop by @will-molloy in https://github.com/will-molloy/agent-office/pull/19
+* feat: play gestures, games, drink errands and prop visits in the office by @will-molloy in https://github.com/will-molloy/agent-office/pull/20
+* feat: play table tennis in points with a serve by @will-molloy in https://github.com/will-molloy/agent-office/pull/21
+* feat: walk around the pool table and slow its turns by @will-molloy in https://github.com/will-molloy/agent-office/pull/22
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.3.0...v0.4.0
+
 ## 0.3.0 (2026-12-22)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
