@@ -1,0 +1,204 @@
+//! One room's camera: the scale and floor that show its tier in its panel.
+//!
+//! A room is a floor of tiles seen from the front and above, under a tall
+//! back wall. The camera picks the largest scale, in quarter steps, at which
+//! the tier's least floor fits the panel, then widens and deepens the floor
+//! to fill it, so a room's picture changes only when its tier or panel does.
+
+use crate::domain::room::Room;
+use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
+use crate::scene::raster::Projection;
+
+/// A tile's size in pixels at scale 1: across, front to back, and per tile of height.
+pub const TILE_W: f32 = 16.0;
+pub const TILE_D: f32 = 12.0;
+pub const TILE_Z: f32 = 12.0;
+
+/// Positions on the floor are kept in 64ths of a tile, so frames compare and hash.
+pub const SUB: f32 = 64.0;
+
+/// The back wall's height, and the floor slab's depth below the floor, in tiles.
+pub const WALL_Z: f32 = 2.2;
+pub const SLAB: f32 = 0.25;
+
+/// How big an art pixel is on screen, in sixteenths of a screen pixel.
+///
+/// From 1 up it goes in quarter steps, so a tile is a whole number of pixels
+/// across and front to back. Below 1 it is only for rooms too crowded for
+/// their panel, so they shrink instead of going blank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Scale(pub u16);
+
+impl Scale {
+    pub const ONE: Scale = Scale(16);
+
+    /// Screen pixels per art pixel.
+    pub fn px(self) -> f32 {
+        f32::from(self.0) / 16.0
+    }
+
+    /// The block size for dithering at this scale, in whole screen pixels.
+    pub fn block(self) -> u32 {
+        (self.px().round() as u32).max(1)
+    }
+}
+
+/// Every scale tried, largest first: quarter steps from 8 down to 1, then sixteenths.
+fn scales() -> impl Iterator<Item = Scale> {
+    let quarter = Scale::ONE.0 / 4;
+    let quarters = (4..=8 * Scale::ONE.0 / quarter)
+        .rev()
+        .map(move |n| n * quarter);
+    quarters.chain((1..Scale::ONE.0).rev()).map(Scale)
+}
+
+/// The picture's margins at `scale` above the floor, for the back wall, and below it, in pixels.
+fn margins(scale: Scale) -> (f32, f32) {
+    let s = scale.px();
+    (WALL_Z * TILE_Z * s + 2.0 * s, SLAB * TILE_Z * s + 2.0 * s)
+}
+
+/// A floor `w` by `d` tiles as a picture at `scale`, in pixels.
+pub fn pixels_at(w: f32, d: f32, scale: Scale) -> (f32, f32) {
+    let s = scale.px();
+    let (top, bottom) = margins(scale);
+    (w * TILE_W * s, d * TILE_D * s + top + bottom)
+}
+
+/// Rounds a distance to a whole number of `SUB`ths of a tile.
+pub fn snap(v: f32) -> f32 {
+    (v * SUB).round() / SUB
+}
+
+/// One room's camera: its tier, scale and floor in a panel `width` by `height` pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub room: Room,
+    pub tier: usize,
+    pub scale: Scale,
+    pub width: u32,
+    pub height: u32,
+
+    /// The floor's width and depth, in tiles.
+    pub floor_w: f32,
+    pub depth: f32,
+
+    /// Where the grid starts across and down the floor, in tiles, so it sits
+    /// in the middle of the floor below the back wall.
+    pub left: f32,
+    pub top: f32,
+    pub grid: Grid,
+
+    /// Where floor corner `(0, 0)` lands, in pixels.
+    origin_y: f32,
+}
+
+impl Camera {
+    /// `room` at the tier with a place for each of `tier` agents, in a panel
+    /// `width` by `height` pixels. A tier too large for the panel even at the
+    /// least scale gives way to the largest that fits, so the picture never
+    /// spills out of its panel.
+    pub fn new(room: Room, tier: usize, width: u32, height: u32) -> Camera {
+        let growth = Growth::new(room, width, height);
+        let wanted = growth.tier_for(tier);
+        let fits = |(w, d): (f32, f32), scale: Scale| {
+            let (x, y) = pixels_at(w, d, scale);
+            x <= width as f32 && y <= height as f32
+        };
+        let grid = growth
+            .grids()
+            .take_while(|&grid| {
+                grid == Grid::ONE
+                    || places(room, grid) <= wanted && fits(least_floor(room, grid), Scale(1))
+            })
+            .last()
+            .expect("the least grid always fits");
+        let (least_w, least_d) = least_floor(room, grid);
+        let scale = scales()
+            .find(|&s| fits((least_w, least_d), s))
+            .unwrap_or(Scale(1));
+        let s = scale.px();
+        let (top, bottom) = margins(scale);
+        let floor_w = (width as f32 / (TILE_W * s)).max(least_w);
+        let depth = ((height as f32 - top - bottom) / (TILE_D * s)).max(least_d);
+        let (w, d) = grid_size(room, grid);
+        Camera {
+            room,
+            tier: places(room, grid),
+            scale,
+            width,
+            height,
+            floor_w,
+            depth,
+            left: snap((floor_w - w) / 2.0 + inset(room)) - inset(room),
+            top: back(room) + snap((depth - back(room) - d) / 2.0),
+            grid,
+            origin_y: top.round(),
+        }
+    }
+
+    /// Whether a panel `width` by `height` pixels shows a desk pair at full size.
+    pub fn fits(width: u32, height: u32) -> bool {
+        let dev = Room::Department(crate::domain::room::Department::Dev);
+        let (w, d) = least_floor(dev, Grid::ONE);
+        let (x, y) = pixels_at(w, d, Scale::ONE);
+        x <= width as f32 && y <= height as f32
+    }
+
+    pub fn projection(&self) -> Projection {
+        Projection {
+            origin: (0.0, self.origin_y),
+            scale: self.scale,
+        }
+    }
+
+    /// Where a point on the floor lands, rounded to a pixel.
+    pub fn pixel(&self, x: f32, y: f32) -> (i64, i64) {
+        let (px, py) = self.projection().project((x, y, 0.0));
+        (px.round() as i64, py.round() as i64)
+    }
+
+    /// The first pixel row of the slab below the floor's tiles. Agents are cut off there.
+    pub fn front_edge(&self) -> i64 {
+        // A row is slab when its pixel centre is on or below the edge.
+        let (_, y) = self.projection().project((0.0, self.depth, 0.0));
+        (y - 0.5).ceil() as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::room::Department;
+
+    #[test]
+    fn scales_go_in_quarter_steps_down_to_one_then_in_sixteenths() {
+        let all: Vec<u16> = scales().map(|s| s.0).collect();
+
+        assert_eq!(all[..3], [128, 124, 120]);
+        assert_eq!(all[28..31], [16, 15, 14]);
+        assert_eq!(all.len(), 44);
+    }
+
+    #[test]
+    fn new_picks_the_largest_scale_and_centres_the_grid_on_a_floor_that_fills_the_panel() {
+        let camera = Camera::new(Room::Department(Department::Dev), 3, 592, 288);
+
+        assert_eq!((camera.tier, camera.grid), (4, Grid { cols: 2, rows: 1 }));
+        assert_eq!(camera.scale, Scale(48));
+        assert_eq!((camera.floor_w, camera.depth), (12.333333, 5.216666));
+        assert_eq!((camera.left, camera.top), (2.61875, 1.828125));
+        assert_eq!(camera.front_edge(), 273);
+    }
+
+    #[test]
+    fn new_zooms_out_below_one_for_a_crowded_room() {
+        let camera = Camera::new(Room::Idle, 500, 592, 288);
+
+        assert_eq!(
+            (camera.tier, camera.grid),
+            (508, Grid { cols: 18, rows: 14 })
+        );
+        assert_eq!(camera.scale, Scale(6));
+    }
+}

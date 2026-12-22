@@ -39,6 +39,14 @@ impl Room {
             Room::Idle => "Idle",
         }
     }
+
+    /// Its position in `ALL`.
+    pub fn index(self) -> usize {
+        match self {
+            Room::Department(department) => department as usize,
+            Room::Idle => Room::ALL.len() - 1,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -48,6 +56,7 @@ mod tests {
     #[test]
     fn all_lists_the_rooms_in_sort_order() {
         assert!(Room::ALL.is_sorted());
+        assert_eq!(Room::ALL.map(Room::index), [0, 1, 2, 3, 4, 5]);
         assert_eq!(
             Room::ALL.map(Room::title),
             ["Research", "Design", "Dev", "Test", "Review", "Idle"]
