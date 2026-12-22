@@ -28,7 +28,7 @@ pub const SHOT: u64 = 20;
 const OPEN: u64 = 8;
 
 /// How long a beat is, in milliseconds.
-const BEAT_MS: u64 = 500;
+pub(super) const BEAT_MS: u64 = 500;
 
 /// The beats of a shot each step starts on. The shooter walks to its
 /// position, then lines up, holds its aim and shoots, and the cue ball is
@@ -37,8 +37,8 @@ const BEAT_MS: u64 = 500;
 const LINE_UP: u64 = 6;
 const AIM: u64 = 10;
 const SHOOT: u64 = 12;
-const STRIKE: u64 = 14;
-const SETTLE: u64 = 16;
+pub(super) const STRIKE: u64 = 14;
+pub(super) const SETTLE: u64 = 16;
 
 /// Which of a table's two players. The first stands at the lower-numbered place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,7 +64,7 @@ impl Player {
     }
 
     /// The end it waits at while the other shoots.
-    fn wing(self) -> Stand {
+    pub(super) fn wing(self) -> Stand {
         match self {
             Player::First => Stand::Waiting(Wing::Left),
             Player::Second => Stand::Waiting(Wing::Right),
@@ -75,86 +75,116 @@ impl Player {
 /// Who is playing at a table, and where they stand when the game begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mode {
-    /// One player practising, shooting every shot.
-    Practising { opening: Position },
+    /// One player practising, shooting every shot, from the stand it begins
+    /// at. Its walks go round `clear`, where the other player arrives.
+    Practising { opening: Stand, clear: Position },
 
     /// Two players taking turns, the first player first. The openings are
-    /// the first's and the second's.
-    Playing { openings: [Position; 2] },
+    /// the first's and the second's stands. Before the game begins the
+    /// `keeper` shows the balls the table already held.
+    Playing {
+        openings: [Stand; 2],
+        keeper: Player,
+    },
 }
 
-/// A game, which every player at its table works out the same.
+/// A game, which every player at its table works out the same. Its shots
+/// are numbered from `first`, so the balls carry on from the game before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Game {
     /// Picks the positions and when players chalk.
     pub seed: u64,
     pub mode: Mode,
 
-    /// The beat the game begins on.
+    /// The beat the game begins on. Its players stand at their openings
+    /// until then.
     pub begins: u64,
+
+    /// The number of its first shot, and where that shot is taken from when
+    /// the table already holds the cue ball there.
+    pub first: u64,
+    pub first_spot: Option<Position>,
 }
 
 impl Game {
-    /// A player that arrived at `opening` on the beat `arrived`, practising alone.
-    pub fn practising(seed: u64, arrived: u64, opening: Position) -> Game {
+    /// `me` arrived at its place on the beat `arrived`, practising alone.
+    pub fn practising(seed: u64, arrived: u64, me: Player) -> Game {
         Game {
             seed,
-            mode: Mode::Practising { opening },
+            mode: Mode::Practising {
+                opening: Stand::Shooting(me.place()),
+                clear: me.other().place(),
+            },
             begins: arrived + 1,
+            first: 0,
+            first_spot: Some(me.place()),
         }
     }
 
     /// The beat its first shot begins on.
-    fn first_shot(self) -> u64 {
+    pub(super) fn first_shot(self) -> u64 {
         match self.mode {
             Mode::Practising { .. } => self.begins,
             Mode::Playing { .. } => self.begins + OPEN,
         }
     }
 
-    fn opening(self, me: Player) -> Position {
+    pub(super) fn opening(self, me: Player) -> Stand {
         match self.mode {
-            Mode::Practising { opening } => opening,
-            Mode::Playing { openings } => openings[me as usize],
+            Mode::Practising { opening, .. } => opening,
+            Mode::Playing { openings, .. } => openings[me as usize],
         }
     }
 
-    fn shoots(self, k: u64, me: Player) -> bool {
+    /// Whether `me` takes the game's `k`th shot, counting from its first.
+    pub(super) fn shoots(self, k: u64, me: Player) -> bool {
         match self.mode {
             Mode::Practising { .. } => true,
             Mode::Playing { .. } => k.is_multiple_of(2) == (me == Player::First),
         }
     }
 
-    /// Where shot `k` is taken from. A practising player's first shot is
-    /// from where it arrived.
-    fn spot(self, k: u64) -> Position {
-        match (self.mode, k) {
-            (Mode::Practising { opening }, 0) => opening,
-            _ => POSITIONS[(self.roll(k, 0) % POSITIONS.len() as u64) as usize],
+    /// Where shot number `n` is taken from. Apart from the first shot, which
+    /// may be where the table already holds the cue ball, it is never a
+    /// player's place, so a player that arrives or stays there is never stood on.
+    pub(super) fn spot(self, n: u64) -> Position {
+        let places = [Player::First, Player::Second].map(Player::place);
+        let free = || POSITIONS.iter().filter(|p| !places.contains(p));
+        match self.first_spot {
+            Some(spot) if n == self.first => spot,
+            _ => *free()
+                .nth((self.roll(n, 0) % free().count() as u64) as usize)
+                .expect("a free position"),
         }
     }
 
-    /// Whether the player not shooting `k` chalks its cue, or a player
+    /// Whether the player not shooting shot `n` chalks its cue, or a player
     /// practising alone does after the shot.
-    fn chalks(self, k: u64) -> bool {
-        self.roll(k, 1).is_multiple_of(2)
+    fn chalks(self, n: u64) -> bool {
+        self.roll(n, 1).is_multiple_of(2)
     }
 
-    fn roll(self, k: u64, salt: u64) -> u64 {
-        mix(self.seed ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt)
+    fn roll(self, n: u64, salt: u64) -> u64 {
+        mix(self.seed ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt)
     }
 
-    /// Whether a practising player is standing at its position on `beat`
-    /// rather than walking to it.
-    pub fn settled(self, beat: u64) -> bool {
-        beat.saturating_sub(self.begins) % SHOT >= LINE_UP
+    /// The balls before shot number `n`.
+    fn balls(self, n: u64, roll: Roll) -> Balls {
+        Balls {
+            layout: (n % u64::from(LAYOUTS)) as u8,
+            from: self.spot(n),
+            to: self.spot(n + 1),
+            roll,
+        }
     }
 
-    /// The position a practising player takes its shot from, or walks to,
-    /// on `beat`.
-    pub fn standing(self, beat: u64) -> Position {
-        self.spot(beat.saturating_sub(self.begins) / SHOT)
+    /// The balls it shows before it begins, if `me` shows any.
+    fn held_balls(self, me: Player) -> Option<Balls> {
+        let shows = match self.mode {
+            Mode::Practising { .. } => true,
+            Mode::Playing { keeper, .. } => keeper == me,
+        };
+        shows.then(|| self.balls(self.first, Roll::Before))
     }
 }
 
@@ -173,8 +203,8 @@ pub struct Turn {
     /// The frame of its walk cycle, when it is walking.
     pub stride: Option<u8>,
 
-    /// What the table holds.
-    pub balls: Balls,
+    /// What the table holds, when this player shows it.
+    pub balls: Option<Balls>,
 }
 
 /// A walk from one stand to another round a player standing at `around`,
@@ -203,10 +233,12 @@ pub fn play(game: Game, me: Player, centre: Point, now: Duration) -> Turn {
     let first = game.first_shot();
     let since = beat.saturating_sub(first);
     let (k, b) = (since / SHOT, since % SHOT);
+    let held = beat < game.begins;
     let opening = matches!(game.mode, Mode::Playing { .. }) && beat < first;
-    let leg = match opening {
-        true => opening_leg(game, me),
-        false => leg(game, me, k, b),
+    let leg = match (held, opening) {
+        (true, _) => Leg::stay(game.opening(me)),
+        (false, true) => opening_leg(game, me),
+        (false, false) => leg(game, me, k, b),
     };
     let walk = Walk {
         route: route(leg.from, leg.to, leg.around, centre),
@@ -220,14 +252,16 @@ pub fn play(game: Game, me: Player, centre: Point, now: Duration) -> Turn {
         (at, facing, Some(walk.frame(now)))
     };
     let practising = matches!(game.mode, Mode::Practising { .. });
-    let (gesture, loop_starts) = match (game.shoots(k, me), b) {
-        (true, LINE_UP..AIM) => (Gesture::LineUp, LINE_UP),
-        (true, AIM..SHOOT) => (Gesture::Aim, AIM),
-        (true, SHOOT..SETTLE) => (Gesture::Shoot, SHOOT),
-        (true, SETTLE..) if practising && stride.is_none() && game.chalks(k) => {
+    let n = game.first + k;
+    let (gesture, loop_starts) = match (held, game.shoots(k, me), b) {
+        (true, ..) => (Gesture::Wait, 0),
+        (_, true, LINE_UP..AIM) => (Gesture::LineUp, LINE_UP),
+        (_, true, AIM..SHOOT) => (Gesture::Aim, AIM),
+        (_, true, SHOOT..SETTLE) => (Gesture::Shoot, SHOOT),
+        (_, true, SETTLE..) if practising && stride.is_none() && game.chalks(n) => {
             (Gesture::Chalk, SETTLE)
         }
-        (false, LINE_UP..AIM) if game.chalks(k) => (Gesture::Chalk, LINE_UP),
+        (_, false, LINE_UP..AIM) if game.chalks(n) => (Gesture::Chalk, LINE_UP),
         _ => (Gesture::Wait, 0),
     };
     let roll = match b {
@@ -235,54 +269,53 @@ pub fn play(game: Game, me: Player, centre: Point, now: Duration) -> Turn {
         STRIKE => Roll::Contact,
         _ => Roll::After,
     };
+    let balls = match held {
+        true => game.held_balls(me),
+        false => Some(game.balls(n, roll)),
+    };
     Turn {
         gesture,
         phase: ((4 - (first + k * SHOT + loop_starts) % 4) % 4) as u8,
         at,
         facing,
         stride,
-        balls: Balls {
-            layout: (k % u64::from(LAYOUTS)) as u8,
-            from: game.spot(k),
-            to: game.spot(k + 1),
-            roll,
-        },
+        balls,
     }
 }
 
 /// The walk `me` is on before the first shot of two players: the second
 /// goes to its end of the table while the first stands where it is.
 fn opening_leg(game: Game, me: Player) -> Leg {
-    let from = Stand::Shooting(game.opening(me));
+    let from = game.opening(me);
     match game.shoots(0, me) {
         true => Leg::stay(from),
         false => Leg {
             from,
             to: me.wing(),
-            around: Some(Stand::Shooting(game.opening(me.other()))),
+            around: Some(game.opening(me.other())),
             start: game.begins,
         },
     }
 }
 
-/// The walk `me` is on, or has finished, `b` beats into shot `k`.
+/// The walk `me` is on, or has finished, `b` beats into shot `k` of the game.
 fn leg(game: Game, me: Player, k: u64, b: u64) -> Leg {
     if !game.shoots(k, me) {
         return Leg::stay(me.wing());
     }
     let began = game.first_shot() + k * SHOT;
-    let spot = Stand::Shooting(game.spot(k));
+    let spot = Stand::Shooting(game.spot(game.first + k));
     let wing = me.other().wing();
     match (game.mode, k) {
-        (Mode::Practising { .. }, _) => {
+        (Mode::Practising { clear, .. }, _) => {
             let came = match k {
                 0 => game.opening(me),
-                _ => game.spot(k - 1),
+                _ => Stand::Shooting(game.spot(game.first + k - 1)),
             };
             Leg {
-                from: Stand::Shooting(came),
+                from: came,
                 to: spot,
-                around: None,
+                around: Some(Stand::Shooting(clear)),
                 start: began,
             }
         }
@@ -293,7 +326,7 @@ fn leg(game: Game, me: Player, k: u64, b: u64) -> Leg {
             start: began + SETTLE,
         },
         (Mode::Playing { .. }, 0) => Leg {
-            from: Stand::Shooting(game.opening(me)),
+            from: game.opening(me),
             to: spot,
             around: Some(wing),
             start: began,
@@ -322,12 +355,25 @@ mod tests {
 
     /// A game of two players that start at their places.
     fn playing(seed: u64) -> Game {
-        let openings = [Player::First, Player::Second].map(Player::place);
+        pair(seed, [Player::First, Player::Second].map(Player::place))
+    }
+
+    /// A game of two players that start at `openings`.
+    fn pair(seed: u64, openings: [Position; 2]) -> Game {
         Game {
             seed,
-            mode: Mode::Playing { openings },
+            mode: Mode::Playing {
+                openings: openings.map(Stand::Shooting),
+                keeper: Player::First,
+            },
             begins: 0,
+            first: 0,
+            first_spot: None,
         }
+    }
+
+    fn balls(turn: Turn) -> Balls {
+        turn.balls.expect("shows the balls")
     }
 
     fn at(game: Game, me: Player, ms: u64) -> Turn {
@@ -344,12 +390,7 @@ mod tests {
         for seed in 0..8 {
             for &a in &POSITIONS {
                 for &b in POSITIONS.iter().filter(|&&b| b != a) {
-                    let mode = Mode::Playing { openings: [a, b] };
-                    games.push(Game {
-                        seed,
-                        mode,
-                        begins: 0,
-                    });
+                    games.push(pair(seed, [a, b]));
                 }
             }
         }
@@ -405,7 +446,7 @@ mod tests {
                 _ => (Player::Second, Player::First),
             };
             let line_up = on_beat(game, me, START + k * SHOT + LINE_UP);
-            let stand = Stand::Shooting(line_up.balls.from);
+            let stand = Stand::Shooting(balls(line_up).from);
             let (x, y) = stand.offset();
             let (wing, _) = other.wing().offset();
 
@@ -421,10 +462,10 @@ mod tests {
     #[test]
     fn the_cue_ball_is_struck_on_the_strike_beat_then_rests_where_the_next_shot_is_taken_from() {
         let rolls: Vec<Roll> = (0..SHOT)
-            .map(|b| on_beat(playing(3), Player::First, START + b).balls.roll)
+            .map(|b| balls(on_beat(playing(3), Player::First, START + b)).roll)
             .collect();
-        let first = on_beat(playing(3), Player::First, START).balls;
-        let second = on_beat(playing(3), Player::Second, START + SHOT).balls;
+        let first = balls(on_beat(playing(3), Player::First, START));
+        let second = balls(on_beat(playing(3), Player::Second, START + SHOT));
 
         assert_eq!(rolls[..STRIKE as usize], [Roll::Before; STRIKE as usize]);
         assert_eq!(rolls[STRIKE as usize], Roll::Contact);
@@ -435,7 +476,7 @@ mod tests {
 
     #[test]
     fn players_walk_between_positions_without_jumping() {
-        let practising = (0..8).map(|seed| Game::practising(seed, 0, Player::First.place()));
+        let practising = (0..8).map(|seed| Game::practising(seed, 0, Player::First));
         for game in every_game().into_iter().chain(practising) {
             for me in [Player::First, Player::Second] {
                 let path: Vec<Point> = (0..STEPS).map(|i| at(game, me, i * FRAME_MS).at).collect();

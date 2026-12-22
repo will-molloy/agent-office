@@ -44,6 +44,7 @@ pub mod scene {
     pub mod render;
     pub mod room_frame;
     pub mod route;
+    pub mod settled;
     pub mod tiers;
     pub mod uses;
     pub mod walk;

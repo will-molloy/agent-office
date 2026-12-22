@@ -1,9 +1,9 @@
 //! A game of table tennis as it plays, worked out from the beat alone.
 //!
-//! The game runs in points of `POINT` beats. A point is a serve, a rally of
-//! two to six returns at one hit every two beats, a miss, a pause while the
-//! player who missed fetches the ball, and a rest before the next point.
-//! The player who missed serves the next point.
+//! The game runs in points of `POINT` beats from the beat it begins on. A
+//! point is a serve, a rally of two to six returns at one hit every two
+//! beats, a miss, a pause while the player who missed fetches the ball, and a
+//! rest before the next point. The player who missed serves the next point.
 
 use crate::scene::acts::mix;
 use crate::scene::props::table_tennis::Gesture;
@@ -47,9 +47,31 @@ const fn turn(gesture: Gesture, frame: u8) -> Turn {
     Turn { gesture, frame }
 }
 
-/// What the player at end `me` does on `beat`, in the game the two players
-/// share `shared` to play.
-pub fn play(shared: u64, me: End, beat: u64) -> Turn {
+/// Whether a table's player has a game to play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Game {
+    /// A player with nobody to play stands holding its paddle ready.
+    Alone,
+
+    /// Two players, who share `shared` to play, serving the first point on
+    /// the beat `begins`. They stand ready until then.
+    Playing { shared: u64, begins: u64 },
+}
+
+/// What the player at end `me` does on `beat` in `game`, or `None` when it
+/// stands holding its paddle ready.
+pub fn play(game: Game, me: End, beat: u64) -> Option<Turn> {
+    match game {
+        Game::Playing { shared, begins } if beat >= begins => {
+            Some(point_of(shared, me, beat - begins))
+        }
+        Game::Playing { .. } | Game::Alone => None,
+    }
+}
+
+/// What the player at end `me` does on `beat` of the game that two players
+/// sharing `shared` play.
+fn point_of(shared: u64, me: End, beat: u64) -> Turn {
     let point = beat / POINT;
     let roll = |point: u64| mix(shared ^ point.wrapping_mul(0x9e37_79b9_7f4a_7c15));
     let loser = |point: u64| match roll(point).is_multiple_of(2) {
@@ -140,7 +162,7 @@ mod tests {
     fn the_player_who_misses_serves_the_next_point_and_both_players_agree_on_the_rally() {
         let did = |point: u64, g| {
             [End::First, End::Second]
-                .map(|me| (0..POINT).any(|b| play(7, me, point * POINT + b).gesture == g))
+                .map(|me| (0..POINT).any(|b| point_of(7, me, point * POINT + b).gesture == g))
         };
 
         for point in 0..20 {
@@ -149,7 +171,7 @@ mod tests {
             assert_eq!(missed, did(point + 1, Serve));
         }
         for beat in 0..POINT * 4 {
-            let hits = |me| play(7, me, beat).gesture == Hit;
+            let hits = |me| point_of(7, me, beat).gesture == Hit;
             assert!(!(hits(End::First) && hits(End::Second)));
         }
     }
