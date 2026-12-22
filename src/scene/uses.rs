@@ -9,7 +9,10 @@
 
 use crate::scene::desk::work;
 use crate::scene::gesture::Gesture;
-use crate::scene::layout::Fixture;
+use crate::scene::layout::{Drink, Fixture, Game};
+use crate::scene::props::{
+    Prop, big_screen, bookshelf, cabinets, lab_bench, rack, test_rack, whiteboard,
+};
 
 /// One agent's part in an action.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -115,6 +118,23 @@ const UNUSED: Uses = prop(&[], &[]);
 pub fn uses(fixture: Fixture) -> &'static Uses {
     match fixture {
         Fixture::DeskPair => &work::USES,
-        _ => &UNUSED,
+        Fixture::Drinks(_) | Fixture::Game(_) | Fixture::CouchSet => &UNUSED,
+        Fixture::Prop(prop) => match prop {
+            Prop::LabBench => &lab_bench::USES,
+            Prop::Whiteboard => &whiteboard::USES,
+            Prop::BigScreen => &big_screen::USES,
+            Prop::Rack => &rack::USES,
+            Prop::TestRack => &test_rack::USES,
+            Prop::Cabinets => &cabinets::USES,
+            Prop::Bookshelf => &bookshelf::USES,
+            Prop::Plant
+            | Prop::Pinboard
+            | Prop::Easel
+            | Prop::Printer
+            | Prop::BugBoard
+            | Prop::Screens
+            | Prop::ReadingTable => &UNUSED,
+            _ => &UNUSED,
+        },
     }
 }

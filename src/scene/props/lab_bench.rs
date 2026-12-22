@@ -1,8 +1,12 @@
-//! A lab bench.
+//! A Research room lab bench, from the front and side on, and what agents do at it.
 
 use crate::scene::desk::DESK_TOP;
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::{Against, SHARED_Z};
-use crate::scene::raster::{DARK, FLASKS, METAL, PAPER, Raster, Rgb, WOOD, light};
+use crate::scene::raster::{DARK, FLASKS, GLASS, METAL, PAPER, Raster, Rgb, WOOD, light};
+use crate::scene::uses::{Action, Uses, act, prop};
 
 const TUBES: [Rgb; 3] = [(240, 200, 60), (90, 210, 220), (230, 80, 70)];
 const BOTTLES: [Rgb; 4] = [
@@ -115,5 +119,67 @@ pub fn side(r: &mut Raster, w: Against) {
             (z + 0.08, z + 0.24),
             liquid,
         );
+    }
+}
+
+const LIQUID: Rgb = (150, 230, 90);
+
+/// A gesture at the lab bench.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    Magnify,
+    ShakeTube,
+}
+
+pub const USES: Uses = prop(
+    &[0.3, 0.95],
+    &[
+        Action::Solo(act(gesture::Gesture::LabBench(Gesture::Magnify), 0.0, 0.35)),
+        Action::Solo(act(
+            gesture::Gesture::LabBench(Gesture::ShakeTube),
+            0.0,
+            0.35,
+        )),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    let f = m.f;
+    match g {
+        Gesture::Magnify => {
+            let lens = [(0.1, 0.26), (0.12, 0.28), (0.1, 0.27), (0.1, 0.25)][f];
+            let z = [0.9, 0.93, 0.88, 0.9][f];
+            Shape::one((lens.0, lens.1, z)).leaning((0.05, 0.03))
+        }
+        Gesture::ShakeTube => Shape::one((
+            0.1,
+            [0.26, 0.29, 0.24, 0.29][f],
+            [1.08, 1.12, 1.08, 1.12][f],
+        )),
+    }
+}
+
+/// Draws what `g` holds that belongs in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let hand = a.hand();
+    match (g, layer) {
+        (Gesture::Magnify, Layer::Body) => {
+            // A round lens on a handle, held up beside the eye.
+            let (lf, lu, lz) = (hand.0 + 0.02, hand.1, hand.2 + 0.16);
+            a.rod(r, hand, (lf, lu, lz - 0.09), 0.025, DARK);
+            a.card(r, (lf, lu), (0.2, 0.03), (lz - 0.1, lz + 0.1), DARK);
+            let lens = (lz - 0.06, lz + 0.06);
+            a.card(r, (lf, lu), (0.12, 0.04), lens, light(GLASS));
+            a.card(r, (lf, lu), (0.04, 0.05), (lz + 0.01, lz + 0.05), PAPER);
+        }
+        (Gesture::ShakeTube, Layer::Front) => {
+            let (tf, tu, tz) = (hand.0, hand.1, hand.2 + 0.03);
+            let glass = (214, 236, 246);
+            a.card(r, (tf, tu), (0.06, 0.06), (tz, tz + 0.26), glass);
+            a.card(r, (tf, tu), (0.06, 0.07), (tz, tz + 0.14), LIQUID);
+            a.card(r, (tf, tu), (0.07, 0.07), (tz + 0.26, tz + 0.3), WOOD);
+        }
+        _ => {}
     }
 }

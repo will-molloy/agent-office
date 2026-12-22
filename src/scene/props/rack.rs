@@ -1,7 +1,11 @@
-//! A server rack.
+//! A Dev room server rack, from the front and side on, and what agents do at it.
 
+use crate::scene::gesture;
+use crate::scene::gesture::actor::{Actor, Layer};
+use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::props::{Against, SHARED_Z};
-use crate::scene::raster::{DARK, ON, Raster, Rgb};
+use crate::scene::raster::{DARK, METAL, ON, P3, Raster, Rgb};
+use crate::scene::uses::{Action, Uses, act, prop};
 
 const AMBER: Rgb = (250, 180, 60);
 const UNIT: Rgb = (70, 74, 90);
@@ -46,4 +50,82 @@ pub fn side(r: &mut Raster, w: Against) {
             led(unit),
         );
     }
+}
+
+const CABLE: Rgb = (236, 196, 52);
+
+/// A gesture at the server rack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    CheckLights,
+    Cable,
+}
+
+pub const USES: Uses = prop(
+    &[0.4],
+    &[
+        Action::Solo(act(gesture::Gesture::Rack(Gesture::CheckLights), -0.1, 0.4)),
+        Action::Solo(act(gesture::Gesture::Rack(Gesture::Cable), -0.1, 0.4)),
+    ],
+);
+
+/// How `g` holds the body at `m`.
+pub fn shape(g: Gesture, m: &Moment) -> Shape {
+    let f = m.f;
+    match g {
+        Gesture::CheckLights => Shape::one((0.34, 0.3, [0.9, 1.12, 1.34, 1.12][f])),
+        Gesture::Cable => Shape::one([(0.32, 0.2, 0.9), (0.2, 0.22, 0.86)][f / 2]),
+    }
+}
+
+/// Draws what `g` holds or uses that belongs in `layer`.
+pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
+    let (f, hand, back) = (a.f(), a.hand(), a.back());
+    match (g, layer) {
+        (Gesture::CheckLights, Layer::Behind) if !a.side() => door(a, r, back),
+        (Gesture::CheckLights, Layer::Front) if matches!(f, 1 | 3) => {
+            let zs = (hand.2 + 0.04, hand.2 + 0.09);
+            a.card(r, (hand.0 + 0.04, hand.1), (0.05, 0.05), zs, ON);
+        }
+        (Gesture::Cable, Layer::Body) => {
+            let plug = (hand.0 + 0.05, hand.1, hand.2);
+            let zs = (plug.2 - 0.03, plug.2 + 0.03);
+            a.card(r, (plug.0, plug.1), (0.06, 0.06), zs, CABLE);
+            let low = (back - 0.2, 0.33, 0.4);
+            a.rod(r, (hand.0 - 0.02, hand.1, hand.2 - 0.03), low, 0.02, CABLE);
+            a.rod(r, low, (back - 0.26, 0.31, 0.02), 0.02, CABLE);
+            if f >= 2 {
+                let zs = (plug.2 - 0.01, plug.2 + 0.01);
+                a.card(r, (plug.0 + 0.04, plug.1), (0.03, 0.03), zs, METAL);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The rack's door, swung open on its left hinge, `back` tiles in front of `a`.
+fn door(a: &Actor, r: &mut Raster, back: f32) {
+    let hinge = (back, a.across() - 0.4);
+    let free = (back - 0.65, hinge.1 - 0.46);
+    let corner = |(f, u): (f32, f32), z: f32| a.at(f, u, z);
+    let quad = |r: &mut Raster, (p, q): ((f32, f32), (f32, f32)), (z0, z1), c| {
+        let corners = [corner(p, z1), corner(q, z1), corner(q, z0), corner(p, z0)];
+        r.quad(corners, c);
+    };
+    quad(r, (hinge, free), (0.05, 1.55), (60, 64, 80));
+    let lerp = |t: f32| {
+        (
+            hinge.0 + (free.0 - hinge.0) * t,
+            hinge.1 + (free.1 - hinge.1) * t,
+        )
+    };
+    quad(r, (lerp(0.12), lerp(0.88)), (0.15, 1.45), (84, 88, 108));
+    for t in [0.3, 0.5, 0.7] {
+        let (p, q) = (corner(lerp(t), 0.0), corner(lerp(t + 0.06), 0.0));
+        let at = |(x, y, _): P3, z| (x, y, z);
+        let slot = [at(p, 1.35), at(q, 1.35), at(q, 0.25), at(p, 0.25)];
+        r.quad(slot, (70, 74, 92));
+    }
+    let handle = ((lerp(0.86).0, lerp(0.9).0), (lerp(0.9).1, lerp(0.86).1));
+    a.block(r, handle.0, handle.1, (0.7, 0.9), METAL);
 }

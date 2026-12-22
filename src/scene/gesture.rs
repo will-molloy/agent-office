@@ -11,6 +11,9 @@ use crate::scene::desk::work;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::layout::{Drink, Facing};
+use crate::scene::props::{
+    big_screen, bookshelf, cabinets, lab_bench, rack, test_rack, whiteboard,
+};
 use crate::scene::raster::Raster;
 
 /// A short loop of four frames an agent plays while it does an action.
@@ -25,6 +28,13 @@ pub enum Gesture {
     /// Talking with the agent opposite, at a desk or a couch.
     Chat,
     Desk(work::Gesture),
+    LabBench(lab_bench::Gesture),
+    Whiteboard(whiteboard::Gesture),
+    BigScreen(big_screen::Gesture),
+    Rack(rack::Gesture),
+    TestRack(test_rack::Gesture),
+    Cabinets(cabinets::Gesture),
+    Bookshelf(bookshelf::Gesture),
 }
 
 /// How `act` holds the body on `frame`. `sitting` says whether the agent sits.
@@ -47,6 +57,13 @@ pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
             _ => Shape::default(),
         },
         Gesture::Desk(g) => work::shape(g, &m),
+        Gesture::LabBench(g) => lab_bench::shape(g, &m),
+        Gesture::Whiteboard(g) => whiteboard::shape(g, &m),
+        Gesture::BigScreen(g) => big_screen::shape(g, &m),
+        Gesture::Rack(g) => rack::shape(g, &m),
+        Gesture::TestRack(g) => test_rack::shape(g, &m),
+        Gesture::Cabinets(g) => cabinets::shape(g, &m),
+        Gesture::Bookshelf(g) => bookshelf::shape(g, &m),
     }
 }
 
@@ -71,5 +88,12 @@ pub fn draw(a: &Actor, r: &mut Raster, layer: Layer) {
             }
         }
         Gesture::Watch | Gesture::Chat | Gesture::Desk(_) => {}
+        Gesture::LabBench(g) => lab_bench::draw(g, a, r, layer),
+        Gesture::Whiteboard(g) => whiteboard::draw(g, a, r, layer),
+        Gesture::BigScreen(g) => big_screen::draw(g, a, r, layer),
+        Gesture::Rack(g) => rack::draw(g, a, r, layer),
+        Gesture::TestRack(g) => test_rack::draw(g, a, r, layer),
+        Gesture::Cabinets(g) => cabinets::draw(g, a, r, layer),
+        Gesture::Bookshelf(g) => bookshelf::draw(g, a, r, layer),
     }
 }
