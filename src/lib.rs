@@ -45,6 +45,7 @@ pub mod scene {
     pub mod raster;
     pub mod render;
     pub mod room_frame;
+    pub mod room_shell;
     pub mod route;
     pub mod settled;
     pub mod tiers;
