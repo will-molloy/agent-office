@@ -20,6 +20,7 @@ use agent_office::domain::room::Room;
 use agent_office::scene::anchor::Anchor;
 use agent_office::scene::floor::{Floor, Wanted};
 use agent_office::scene::render;
+use agent_office::scene::room_shell;
 use agent_office::scene::theme::Theme;
 use agent_office::scene::view::View;
 use agent_office::scene::zoom::Zoom;
@@ -90,7 +91,15 @@ fn render_room(room: Room, scenario: &Scenario, theme: Theme) -> RgbaImage {
         .expect("the panel fits a desk pair");
     let frame = &frames[room.index()];
     let layers = render::layers(frame.layout, frame.fade);
-    render::compose(&layers, &frame.layout.camera, &frame.agents, &frame.tables)
+    let torches = room_shell::torches(frame.layout);
+    let flames = (torches.as_slice(), frame.flame);
+    render::compose(
+        &layers,
+        &frame.layout.camera,
+        &frame.agents,
+        &frame.tables,
+        flames,
+    )
 }
 
 /// A 3 by 5 pixel glyph's rows, three bits each, leftmost bit first.

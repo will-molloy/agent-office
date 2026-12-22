@@ -14,6 +14,7 @@ use crate::scene::avatar::pairing::Seated;
 use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::avatar::whereabouts::{Rooms, Seen};
 use crate::scene::camera::{Camera, SUB};
+use crate::scene::flame;
 use crate::scene::floor::Wanted;
 use crate::scene::game_table::{GameTable, OnTable, tables};
 use crate::scene::layout::{Facing, Fixture, Layout, Place};
@@ -59,6 +60,9 @@ pub struct RoomFrame<'a> {
 
     /// Each of the layout's game tables, with what it shows this frame.
     pub tables: Vec<(GameTable, Option<OnTable>)>,
+
+    /// The frame every torch's flame is on.
+    pub flame: u8,
 }
 
 /// Where the settled avatar `me` at `place`, in `spot`, stands and what it
@@ -112,6 +116,7 @@ pub fn of<'a>(
         more: 0,
         agents: Vec::new(),
         tables: Vec::new(),
+        flame: (beat % u64::from(flame::FRAMES)) as u8,
     });
     let working: HashMap<&Path, bool> = wanted.iter().map(|w| (w.id, w.working)).collect();
     let settled =

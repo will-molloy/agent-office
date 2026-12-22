@@ -28,6 +28,7 @@ use crate::scene::camera::Camera;
 use crate::scene::game_table::OnTable;
 use crate::scene::render::{self, Layers};
 use crate::scene::room_frame::RoomFrame;
+use crate::scene::room_shell;
 use crate::scene::tiers::Crossfade;
 
 /// The graphics protocol the terminal speaks.
@@ -41,14 +42,15 @@ pub enum Protocol {
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 
-/// A composed picture's camera, agents, what its game tables show and its
-/// size, which decide its pixels.
+/// A composed picture's camera, agents, what its game tables show, its size
+/// and its torches' flame, which decide its pixels.
 type ComposedKey = (
     Option<Crossfade>,
     Camera,
     Vec<(u64, Look, i32, i32)>,
     Vec<Option<OnTable>>,
     Size,
+    u8,
 );
 
 enum Encoder {
@@ -194,6 +196,7 @@ impl Graphics {
             agents,
             on_tables,
             area.as_size(),
+            frame.flame,
         );
         let fresh = shown.on_screen != Some(area);
         shown.on_screen = Some(area);
@@ -208,7 +211,9 @@ impl Graphics {
         }
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
         let camera = &frame.layout.camera;
-        let image = render::compose(layers, camera, &frame.agents, &frame.tables);
+        let torches = room_shell::torches(frame.layout);
+        let flames = (torches.as_slice(), frame.flame);
+        let image = render::compose(layers, camera, &frame.agents, &frame.tables, flames);
         let fit = Resize::Fit(None);
         let Ok(mut encoded) =
             self.picker
@@ -315,6 +320,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            flame: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());
@@ -346,6 +352,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            flame: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());

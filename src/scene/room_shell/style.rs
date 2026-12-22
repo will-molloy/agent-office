@@ -23,6 +23,9 @@ pub enum FloorPattern {
 
     /// Boards in staggered rows across the room, each a slightly different tone.
     Planks,
+
+    /// Flagstones of three widths in staggered rows, some cracked.
+    Flags,
 }
 
 /// How the back wall is finished.
@@ -33,10 +36,16 @@ pub enum WallFinish {
 
     /// Striped wallpaper over panelling, with a rail and skirting.
     Panelled,
+
+    /// Blocks of rough stone in courses, set in mortar.
+    Stone,
 }
 
 /// What the back wall's openings hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Openings {
     Windows,
+
+    /// A banner in the room's accent between two torches.
+    Torches,
 }

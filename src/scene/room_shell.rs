@@ -8,6 +8,8 @@ mod rugs;
 pub mod style;
 mod wall;
 
+pub use openings::CUP_Z;
+
 use crate::scene::camera::{SLAB, WALL_Z};
 use crate::scene::layout::Layout;
 use crate::scene::raster::{Raster, dark, light};
@@ -26,6 +28,11 @@ pub fn draw(r: &mut Raster, layout: &Layout) {
     r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(p.floor));
     wall::body(r, w, style.wall);
     r.flat((0.0, w), (-0.15, 0.0), WALL_Z, light(p.wall));
-    openings::draw(r, &layout.windows, style.openings);
+    openings::draw(r, layout, style.openings);
     wall::base(r, w, style.wall);
+}
+
+/// Where each of `layout`'s torches burns across the back wall, in tiles.
+pub fn torches(layout: &Layout) -> Vec<f32> {
+    openings::torches(&layout.windows, layout.camera.theme.style().openings)
 }

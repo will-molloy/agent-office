@@ -8,6 +8,7 @@ use image::{Rgba, RgbaImage};
 
 use crate::scene::avatar::draw::{arrow, sprite};
 use crate::scene::camera::{Camera, SUB};
+use crate::scene::flame;
 use crate::scene::game_table::{self, GameTable, OnTable};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
@@ -151,6 +152,7 @@ pub fn compose(
     camera: &Camera,
     agents: &[Drawn],
     tables: &[(GameTable, Option<OnTable>)],
+    (torches, flame): (&[f32], u8),
 ) -> RgbaImage {
     enum Item<'a> {
         Overlay(&'a Overlay),
@@ -172,6 +174,17 @@ pub fn compose(
     items.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut image = layers.background.clone();
     let edge = camera.front_edge();
+
+    // The flames burn on the wall, behind everything else.
+    let burning = flame::sprite(camera.palette(), camera.scale, flame);
+    for &x in torches {
+        blit(
+            &mut image,
+            &burning.image,
+            burning.at(camera.pixel(x, 0.0)),
+            edge,
+        );
+    }
     for (.., item) in items {
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),

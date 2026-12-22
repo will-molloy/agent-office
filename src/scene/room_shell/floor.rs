@@ -2,6 +2,7 @@
 //!
 //! Every pattern is laid out in floor coordinates and fills only the floor.
 
+mod flags;
 mod planks;
 mod tiles;
 
@@ -37,5 +38,6 @@ pub fn draw(r: &mut Raster, camera: &Camera, pattern: FloorPattern) {
         FloorPattern::Checker => tiles::checker(r, laid),
         FloorPattern::Weave => tiles::weave(r, laid),
         FloorPattern::Planks => planks::draw(r, laid),
+        FloorPattern::Flags => flags::draw(r, laid),
     }
 }
