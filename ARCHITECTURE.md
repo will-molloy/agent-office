@@ -3,51 +3,115 @@
 How the code fits together.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for changing it.
 
-## Domain model
-
 ```mermaid
-flowchart LR
-    line["Transcript line"] -- "Events" --> apply["AgentState::apply"]
-    rules["classify, tool_summary<br>RULES table"] -. "department and summary<br>for each tool call" .- apply
-    apply --> state["AgentState"]
-    state -- "Agent::from" --> agent["Agent"]
-    agent -- "Presence::of(now)" --> presence["Presence<br>desk, Idle room or home"]
+flowchart TB
+    disk[("Transcripts<br>aidlc-state.md")] --> read
+
+    subgraph watch["Watch thread"]
+        direction LR
+        read["discover, tail, parse"] -- "Line" --> apply["AgentState::apply"]
+        rules["classify, tool_summary<br>RULES table"] -.- apply
+        apply --> from["Agent::from"]
+    end
+
+    from -- "Wake::Agents<br>Arc&lt;[Agent]&gt;" --> wake[["Wake channel"]]
+    input["Input thread"] -- "Wake::Input" --> wake
+    signals["Signal thread"] -- "Wake::Stop" --> wake
+    wake --> main
+
+    subgraph main["Main thread"]
+        direction LR
+        rows["Ui::rows<br>Presence::of(now)"] --> draw["frame::draw"]
+    end
+
+    draw --> terminal["Terminal"]
+    terminal -- "keys, clicks" --> input
+    main -. "Rescan::request" .-> watch
 ```
+
+## Overview
+
+Data flows one way, from transcripts on disk to the frame.
+The watch thread turns transcripts into agents, and the main thread turns agents into a frame.
+The only message that goes the other way is a rescan request, and it carries no data.
+
+The app runs on four threads.
+
+- The watch thread reads the disk and publishes the agents.
+- The input thread blocks on `event::read` and forwards each key, click and resize.
+- The signal thread waits for a stop signal.
+  On Windows it checks a flag every 250 ms instead.
+- The main thread runs the main loop, which owns the terminal and the `Ui`.
+
+The other three threads each send a `Wake` down one channel, so the main loop waits on a single receiver.
+
+## Watch thread
+
+`Watch` tracks each transcript modified within `--window`, with a `Tail` and an `AgentState` for each.
+`watch::spawn` runs it on a thread of its own.
+
+- Every `--refresh` (2 s by default), `Watch::poll` reads the lines appended to every tracked transcript.
+- Every `SCAN_EVERY` (3 s), or when the main loop calls `Rescan::request`, `Watch::rescan` runs `discover` again.
+  It drops transcripts that left the window, starts tracking new ones, polls, and rereads each working directory's `aidlc-state.md` once.
+- A new transcript is read from its last `BACKLOG_BYTES` (1 MiB).
+  Its start time comes from its first lines.
+- `parse` turns each JSON line into a `Line`, and `AgentState::apply` folds it in.
+- After a pass that changed anything, or after a requested rescan, it builds an `Agent` from each state and publishes them all as one `Arc<[Agent]>`, ordered by transcript path.
+- It stops when the main loop's receiver is gone or the `Rescan` handle is dropped.
+
+Each publish is a new immutable slice, so the main loop reads it without a lock.
+
+`aidlc` is an optional adapter.
+When a session's working directory has an AI-DLC `aidlc-state.md`, its active agent's role decides the session's room, and its stage shows in the details pane.
+
+## Domain model
 
 An agent is a coding session or one of its subagents.
 Each agent has one transcript, and each transcript line becomes a `Line`: its time and the `Event`s it holds, such as a tool call, a tool result, a prompt or a reply.
 
-The model turns lines into a place on screen in three steps.
+- `AgentState::apply` folds the `Event`s of each line into the agent's state.
+  The state tracks who the agent is (`Who`), its turn (`Turn`), the tool calls it waits on, and the room its work puts it in.
+- `Agent::from` builds an `Agent` from the state.
+  `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
+- `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
+  An agent sits at its desk in its department, waits in the Idle room, or has gone home, depending on how long it has been idle.
 
-1. `AgentState::apply` folds the `Event`s of each transcript line into the agent's state.
-   The state tracks who the agent is (`Who`), its turn (`Turn`), the tool calls it waits on, and the room its work puts it in.
-2. `Agent::from` builds an `Agent` from the state.
-   `Agent` holds everything the view needs that doesn't depend on the time, such as the label, the model, the room and what the agent waits on (`Activity`).
-3. `Presence::of` takes an `Agent` and the current time, and returns a `Presence`.
-   An agent sits at its desk in its department, waits in the Idle room, or has gone home, depending on how long it has been idle.
+Only `Presence::of` reads the clock, and it takes the time as an argument.
+The same lines always give the same `Agent`.
 
-Only step 3 reads the clock, and it takes the time as an argument.
-Steps 1 and 2 never look at the time, so the same lines always give the same `Agent`.
-
-## Tool calls
-
-These modules decide what a tool call means.
+`apply` asks three modules what each tool call means.
 
 - `rules` holds `RULES`, an ordered table of conditions and departments where the first match wins.
-- `classify` picks a `Department` from a tool call by walking `RULES`.
+- `classify` picks a `Department` by walking `RULES`.
   A call that matches no rule leaves the agent where it is.
-- `tool_summary` turns a tool call into a short `ToolSummary`: the tool name and a short target, never file contents, full paths or full commands.
-- `shell` splits shell commands into words for `classify` and `tool_summary`, without running or expanding them.
+- `tool_summary` turns the call into a short `ToolSummary`: the tool name and a short target, never file contents, full paths or full commands.
 
-## Modules
+## Main loop
 
-| Module | Job |
-| --- | --- |
-| `domain::transcript` | What a transcript line says happened |
-| `domain::agent` | The `Agent` the rest of the app reads, with who it is (`Who`), its turn (`Turn`) and what it waits on (`Activity`) |
-| `domain::agent_state` | One agent's folded state, including the calls and background tasks it waits on |
-| `domain::presence`, `domain::room` | Place an agent in a room at a given time |
-| `domain::rules`, `domain::classify`, `domain::tool_summary` | Turn tool calls into departments and summaries |
-| `shell` | Split shell commands into words |
-| `text` | Measure and fit text to a width |
-| `model_name` | Short model names, such as `opus-5.5` |
+`run::run` sleeps on the `Wake` channel until one of these wakes it.
+
+- `Wake::Input` brings a key, click or resize.
+- `Wake::Agents` brings the watch thread's latest agents.
+- `Wake::Stop` brings a stop signal.
+- The redraw timer fires every `REDRAW_EVERY` (2 s) while there are agents, so ages and statuses stay current.
+
+Each pass draws the frame from scratch.
+
+- `Ui::rows` pairs each `Agent` with its `Presence` and age in a `Row`.
+  It groups the rows as working, idle, then home, and sorts each group by the chosen `Sort`.
+- `Ui::reconcile` repairs the selection after agents come and go.
+- `frame::draw` draws the border with the header counts and key hints, the six room boxes when they fit, the table and any open pane.
+  It fits every text with `text::fit`, so nothing clips.
+  It returns `Hits`, which records where each clickable agent landed and where the table is.
+
+Input goes back through the same state.
+
+- `input::message` turns an input event into a `Msg`, using the `Hits` from the last draw.
+- `state::update` applies the `Msg` to the `Ui`, which holds the sort, the open pane and the selected agent.
+  It may return an `Effect`, which is `Quit` or `Rescan`.
+
+A stop signal ends the loop, so the terminal is restored on the way out.
+If the process is still running `STOP_GRACE` (1 s) later, the signal thread exits it.
+
+`--snapshot` skips the threads.
+`run::snapshot` rescans once on the calling thread, places the agents at `--now` or the current time, and prints one frame as text.
