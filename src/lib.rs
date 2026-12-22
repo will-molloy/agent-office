@@ -19,8 +19,21 @@ pub mod source {
     pub mod watch;
 }
 
+pub mod ui {
+    pub mod column;
+    pub mod frame;
+    pub mod input;
+    pub mod panes;
+    pub mod rows;
+    pub mod state;
+    pub mod table;
+    pub mod text_office;
+    pub mod theme;
+}
+
 pub mod aidlc;
 pub mod model_name;
+pub mod run;
 pub mod shell;
 pub mod text;
 

@@ -3,12 +3,16 @@ name = "agent-office"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-only"
-description = "Watch your agents working in a lightweight TUI, drawn as ASCII characters in department rooms"
+description = "Watch your agents working in a lightweight TUI, shown by name in department rooms"
 
 [dependencies]
-chrono = { version = "0.4.46", default-features = false, features = ["std"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", features = ["derive"] }
+ratatui = "0.30.2"
 serde_json = "1.0.157"
+
+# Already in the tree through crossterm. Lets a SIGTERM or SIGHUP restore the terminal.
+signal-hook = "0.3.18"
 unicode-width = "0.2"
 
 [profile.release]
