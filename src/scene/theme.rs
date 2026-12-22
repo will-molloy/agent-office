@@ -7,6 +7,7 @@
 mod carpet;
 mod classic;
 mod dungeon;
+mod pink;
 mod prison;
 mod wood;
 
@@ -55,6 +56,7 @@ pub const THEMES: &[&Theme] = &[
     &wood::THEME,
     &dungeon::THEME,
     &prison::THEME,
+    &pink::THEME,
 ];
 
 /// The theme used unless a person picks another.
