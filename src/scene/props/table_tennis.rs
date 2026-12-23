@@ -3,6 +3,9 @@
 pub mod ball;
 pub mod game;
 pub mod handover;
+pub mod rules;
+
+pub use rules::GAME;
 
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;

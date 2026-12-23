@@ -154,7 +154,7 @@ pub fn compose(
 ) -> RgbaImage {
     enum Item<'a> {
         Overlay(&'a Overlay),
-        Table(&'a GameTable, OnTable),
+        Table(&'a GameTable, &'a OnTable),
         Agent(&'a Drawn<'a>),
     }
 
@@ -164,7 +164,7 @@ pub fn compose(
         .iter()
         .map(|o| (o.front, 0, Item::Overlay(o)));
     let tables = tables.iter().filter_map(|(t, on)| {
-        let on = (*on)?;
+        let on = on.as_ref()?;
         Some((t.front(), 1, Item::Table(t, on)))
     });
     let agents_drawn = agents.iter().map(|a| (a.y as f32 / SUB, 2, Item::Agent(a)));

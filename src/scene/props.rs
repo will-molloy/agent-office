@@ -34,7 +34,7 @@ use std::hash::{Hash, Hasher};
 use crate::domain::room::{Department, Room};
 use crate::scene::chair::chair;
 use crate::scene::desk::desk;
-use crate::scene::layout::{Furniture, Game, Piece, Tiles};
+use crate::scene::layout::{Furniture, Piece, Tiles};
 use crate::scene::raster::{Raster, Rgb};
 use crate::scene::uses::Uses;
 
@@ -213,8 +213,7 @@ pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
         Furniture::Side(prop, side) => (prop.view().draw)(r, Against { side, foot }),
         Furniture::Cooler => drinks::cooler(r, at),
         Furniture::Coffee => drinks::coffee(r, at),
-        Furniture::Table(Game::TableTennis) => table_tennis::table(r, foot),
-        Furniture::Table(Game::Pool) => pool::table(r, foot),
+        Furniture::Table(game) => game.draw_table(r, foot),
         Furniture::Couch(side) => couch_set::couch(r, at, side),
         Furniture::CouchArm => couch_set::arm(r, at),
         Furniture::CoffeeTable => couch_set::coffee_table(r, at),

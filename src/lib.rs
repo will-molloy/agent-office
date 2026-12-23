@@ -36,6 +36,7 @@ pub mod scene {
     pub mod course;
     pub mod desk;
     pub mod floor;
+    pub mod game;
     pub mod game_table;
     pub mod gesture;
     pub mod growth;

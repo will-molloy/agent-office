@@ -32,7 +32,7 @@ const MAX_SPRITES: usize = 2000;
 const FIRST_ID: u32 = 0x00A0_0000;
 
 /// What a sprite shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum SpriteKind {
     Avatar(Look),
     Table(OnTable),
@@ -155,11 +155,11 @@ impl Kitty {
             ));
         }
         for (i, (table, on)) in frame.tables.iter().enumerate() {
-            let Some(on) = *on else {
+            let Some(on) = on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale, camera.theme);
-            let sent = self.sprite(out, balls, || {
+            let picture = (SpriteKind::Table(on.clone()), camera.scale, camera.theme);
+            let sent = self.sprite(out, picture, || {
                 game_table::sprite(camera.theme, camera.scale, on)
             });
             let (x, y) = camera.pixel(table.anchor().0, table.anchor().1);
@@ -402,7 +402,7 @@ mod tests {
                 look,
                 x,
                 y: 150,
-                pool: None,
+                scene: None,
             }],
             tables: Vec::new(),
         };
@@ -452,7 +452,7 @@ mod tests {
                 look,
                 x: 400,
                 y: 150,
-                pool: None,
+                scene: None,
             }],
             tables: Vec::new(),
         };

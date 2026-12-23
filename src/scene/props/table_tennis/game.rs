@@ -48,7 +48,7 @@ const fn turn(gesture: Gesture, frame: u8) -> Turn {
 }
 
 /// Whether a table's player has a game to play.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Game {
     /// A player with nobody to play stands holding its paddle ready.
     Alone,

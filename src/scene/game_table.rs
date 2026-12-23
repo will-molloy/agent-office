@@ -1,12 +1,11 @@
-//! A game table's balls, drawn on each frame from the players at it. Each
-//! game works out its own balls, and this module finds the players and
-//! hands them over.
+//! A game table's picture, drawn on each frame from the players at it. Each
+//! game works out what its table shows, and this module finds the players
+//! and hands them over.
 
 use crate::scene::avatar::draw::Sprite;
 use crate::scene::camera::{SUB, Scale};
-use crate::scene::layout::{Furniture, Game, Layout, Tiles};
-use crate::scene::props::pool::balls::{self, Balls, RESTING};
-use crate::scene::props::table_tennis::ball::{self, Flight};
+use crate::scene::game::{Game, Opaque};
+use crate::scene::layout::{Furniture, Layout, Tiles};
 use crate::scene::room_frame::Drawn;
 use crate::scene::theme::Theme;
 
@@ -14,13 +13,13 @@ use crate::scene::theme::Theme;
 const PLAYER_REACH: f32 = 0.5;
 
 /// What a game table shows on one frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum OnTable {
-    Pool(Balls),
-    TableTennis(Flight),
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct OnTable {
+    game: Game,
+    scene: Opaque,
 }
 
-/// A game table, whose balls are drawn on each frame.
+/// A game table, whose picture is drawn on each frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GameTable {
     pub game: Game,
@@ -43,13 +42,13 @@ pub fn tables(layout: &Layout) -> Vec<GameTable> {
 }
 
 impl GameTable {
-    /// The point its balls are drawn about: the table's middle.
+    /// The point its picture is drawn about: the table's middle.
     pub fn anchor(&self) -> (f32, f32) {
         let Tiles { x0, x1, y0, y1 } = self.foot;
         ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
     }
 
-    /// How deep its balls are drawn, in tiles: its front, to a sixteenth.
+    /// How deep its picture is drawn, in tiles: its front, to a sixteenth.
     pub fn front(&self) -> f32 {
         (self.foot.y1 * 16.0).round() / 16.0
     }
@@ -62,25 +61,18 @@ impl GameTable {
         near(x, x0, x1) && near(y, y0, y1)
     }
 
-    /// What it shows among `agents`: a pool table the balls of the game its
-    /// players play, or at rest with none, and a table tennis table the ball
-    /// while it flies to a player.
+    /// What its game has it show among `agents`.
     pub fn shows(&self, agents: &[Drawn]) -> Option<OnTable> {
-        let players = agents.iter().filter(|a| self.seats(a));
-        match self.game {
-            Game::Pool => {
-                let balls = players.into_iter().find_map(|a| a.pool);
-                Some(OnTable::Pool(balls.unwrap_or(RESTING)))
-            }
-            Game::TableTennis => ball::in_flight(players).map(OnTable::TableTennis),
-        }
+        let players: Vec<&Drawn> = agents.iter().filter(|a| self.seats(a)).collect();
+        let scene = self.game.scene(&players)?;
+        Some(OnTable {
+            game: self.game,
+            scene,
+        })
     }
 }
 
 /// What a game table shows on one frame, its anchor at the table's `anchor`.
-pub fn sprite(theme: &Theme, scale: Scale, on: OnTable) -> Sprite {
-    match on {
-        OnTable::Pool(balls) => balls::sprite(theme, scale, balls),
-        OnTable::TableTennis(flight) => ball::sprite(theme, scale, flight),
-    }
+pub fn sprite(theme: &Theme, scale: Scale, on: &OnTable) -> Sprite {
+    on.game.picture(theme, scale, &on.scene)
 }

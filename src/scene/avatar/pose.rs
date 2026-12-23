@@ -6,8 +6,7 @@ use crate::scene::gesture::CHAT;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::forward;
 use crate::scene::gesture::{draw as draw_gesture, shape};
-use crate::scene::layout::{Drink, Facing, Game};
-use crate::scene::props::{pool, table_tennis};
+use crate::scene::layout::{Drink, Facing};
 use crate::scene::raster::{Raster, Rgb, dark};
 
 const PANTS: Rgb = (52, 60, 92);
@@ -210,10 +209,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     // A player waiting for a partner holds its paddle or cue ready.
     if let (Pose::Play(game), None) = (pose, act) {
         let at = (x, y, neck);
-        match game {
-            Game::TableTennis => table_tennis::ready(r, facing, at),
-            Game::Pool => pool::ready(r, facing, at),
-        }
+        game.ready(r, facing, at);
     }
 
     // An act may turn the head, which shifts it across.

@@ -9,8 +9,8 @@
 
 use crate::scene::desk::work;
 use crate::scene::gesture::Gesture;
-use crate::scene::layout::{Drink, Fixture, Game};
-use crate::scene::props::{couch_set, drinks, pool, table_tennis};
+use crate::scene::layout::{Drink, Fixture};
+use crate::scene::props::{couch_set, drinks};
 
 /// One agent's part in an action.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,8 +118,7 @@ pub fn uses(fixture: Fixture) -> &'static Uses {
         Fixture::DeskPair => &work::USES,
         Fixture::Drinks(Drink::Water) => &drinks::COOLER,
         Fixture::Drinks(Drink::Coffee) => &drinks::COFFEE,
-        Fixture::Game(Game::TableTennis) => &table_tennis::USES,
-        Fixture::Game(Game::Pool) => &pool::USES,
+        Fixture::Game(game) => game.uses(),
         Fixture::CouchSet => &couch_set::USES,
         Fixture::Prop(prop) => &prop.uses,
     }

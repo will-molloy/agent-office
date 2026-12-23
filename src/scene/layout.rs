@@ -11,6 +11,7 @@ mod walls;
 
 use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
+use crate::scene::game::Game;
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
 use crate::scene::props::{Prop, Side, Sided};
 use crate::scene::route::Point;
@@ -92,13 +93,6 @@ impl Piece {
             occludes: true,
         }
     }
-}
-
-/// An Idle room game table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Game {
-    TableTennis,
-    Pool,
 }
 
 /// What an Idle room guest drinks.

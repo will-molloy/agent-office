@@ -8,6 +8,7 @@ mod classic;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
+use crate::scene::game::Game;
 use crate::scene::palette::Palette;
 use crate::scene::props::Rooms;
 use crate::scene::room_shell::style::Style;
@@ -32,6 +33,10 @@ pub struct Theme {
 
     /// The props each room stands along its walls.
     pub rooms: Rooms,
+
+    /// The games the Idle room's tables play, in the order its game cells
+    /// take them, repeating.
+    pub games: &'static [Game],
 }
 
 impl PartialEq for Theme {

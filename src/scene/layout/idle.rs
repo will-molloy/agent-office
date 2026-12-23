@@ -9,13 +9,12 @@
 
 use crate::domain::room::Room;
 use crate::scene::camera::snap;
+use crate::scene::game::Game;
 use crate::scene::growth::{ACTIVITY_W, Cell, MODULE_D, cell_at};
 use crate::scene::layout::{
-    Drink, Facing, Fixture, Furniture, Game, Layout, Piece, Place, Slot, Tiles, WALL_ALONG,
+    Drink, Facing, Fixture, Furniture, Layout, Piece, Place, Slot, Tiles, WALL_ALONG,
 };
 use crate::scene::props::Side;
-use crate::scene::props::pool::game::Player;
-use crate::scene::props::pool::positions::{Stand, TABLE};
 
 /// How far out from the back wall a drinks machine's user stands, in tiles.
 const DRINKS_FRONT: f32 = 0.6;
@@ -37,7 +36,7 @@ impl Layout {
         let games: Vec<_> = games.into_iter().map(at).collect();
         let couches: Vec<_> = couches.into_iter().map(at).collect();
         self.drinks(&slots[0], false);
-        let cycle = [Game::TableTennis, Game::Pool].into_iter().cycle();
+        let cycle = self.camera.theme.games.iter().copied().cycle();
         for ((x, y), game) in games.into_iter().zip(cycle) {
             self.game(game, x, y);
         }
@@ -88,29 +87,13 @@ impl Layout {
 
     /// The table for `game` in the middle of the cell with its back-left corner at `(x, y)`.
     fn game(&mut self, game: Game, x: f32, y: f32) {
-        let (w, d) = match game {
-            Game::TableTennis => (2.5, 1.3),
-            Game::Pool => TABLE,
-        };
+        let (w, d) = game.table();
         let (x0, y0) = (x + (ACTIVITY_W - w) / 2.0, y + (MODULE_D - d) / 2.0);
         let (x1, y1) = (x0 + w, y0 + d);
         let foot = Tiles::new((x0, x1), (y0, y1));
         self.pieces
             .push(Piece::new(Furniture::Table(game), (x0, y0), foot));
-        let middle = (y0 + y1) / 2.0;
-        use Facing::{Left, Right};
-        let ends = match game {
-            Game::Pool => [Player::First, Player::Second].map(|player| {
-                let stand = Stand::Shooting(player.place());
-                let (x, y) = stand.offset();
-                ((x0 + x1) / 2.0 + x, middle + y, stand.facing(), None)
-            }),
-            Game::TableTennis => [
-                (x0 - 0.3, middle, Right, None),
-                (x1 + 0.3, middle, Left, None),
-            ],
-        };
-        self.pair(Fixture::Game(game), ends);
+        self.pair(Fixture::Game(game), game.ends(foot));
     }
 
     /// Two couches facing across a coffee table, with the set's back-left
@@ -147,15 +130,16 @@ impl Layout {
 mod tests {
     use crate::domain::room::Room;
     use crate::scene::camera::Camera;
-    use crate::scene::layout::{Drink, Fixture, Game, Layout};
+    use crate::scene::layout::{Drink, Fixture, Layout};
+    use crate::scene::props::{pool, table_tennis};
 
     #[test]
     fn the_idle_room_fills_its_drinks_then_games_then_other_drinks_then_couches() {
         let layout = Layout::new(Camera::new(Room::Idle, 20, 2000, 400));
         let fixtures: Vec<Fixture> = layout.places.iter().step_by(2).map(|p| p.fixture).collect();
 
-        let games =
-            [Game::TableTennis, Game::Pool, Game::TableTennis, Game::Pool].map(Fixture::Game);
+        let (tennis, pool) = (table_tennis::GAME, pool::GAME);
+        let games = [tennis, pool, tennis, pool].map(Fixture::Game);
         let couches = [Fixture::CouchSet; 4];
 
         assert_eq!(fixtures[0], Fixture::Drinks(Drink::Water));

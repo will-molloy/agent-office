@@ -238,7 +238,7 @@ impl Graphics {
             .iter()
             .map(|a| (a.id, a.look, a.x, a.y))
             .collect();
-        let on_tables = frame.tables.iter().map(|&(_, on)| on).collect();
+        let on_tables = frame.tables.iter().map(|(_, on)| on.clone()).collect();
         let wanted = (
             frame.fade,
             frame.layout.camera,

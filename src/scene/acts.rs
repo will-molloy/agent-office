@@ -5,17 +5,14 @@
 
 use std::time::Duration;
 
-use crate::scene::avatar::pairing::{Seated, pool_centre};
+use crate::scene::avatar::pairing::Seated;
 use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::camera::SUB;
+use crate::scene::game::{Opaque, Walk};
 use crate::scene::gesture::{Gesture, SIP};
-use crate::scene::layout::{Facing, Fixture, Game as Table, Place};
-use crate::scene::props::pool::game::{Game, Player, Turn};
-use crate::scene::props::pool::handover as pool;
-use crate::scene::props::table_tennis::game::{self as tennis, End};
-use crate::scene::props::table_tennis::handover as table_tennis;
+use crate::scene::layout::{Facing, Fixture, Place};
 use crate::scene::route::Point;
-use crate::scene::uses::{Action, Move, Play, here, uses};
+use crate::scene::uses::{Action, Move, Play, uses};
 
 /// How many beats one gesture lasts: a loop of its four frames.
 pub const LOOP: u64 = 4;
@@ -57,15 +54,18 @@ pub struct Act {
 }
 
 /// What an agent at a place does and where it stands, as `shown` works it out.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
     /// The move that places it.
     pub m: Move,
     pub act: Option<Act>,
 
-    /// For a pool player, the turn it takes, which also says where it stands
-    /// and whether it is walking about the table.
-    pub pool: Option<Turn>,
+    /// Where its game has it walk about its table, instead of standing where
+    /// its move places it.
+    pub walk: Option<Walk>,
+
+    /// What its game leaves on the table.
+    pub scene: Option<Opaque>,
 }
 
 /// `m` as it is drawn, `phase` frames into its loop on beat 0.
@@ -99,52 +99,16 @@ pub fn shown(
     seated: Option<&Seated>,
     now: Duration,
 ) -> Option<Shown> {
-    let beat = beat_of(now);
     match fixture {
-        Fixture::Game(Table::Pool) => {
-            let player = if first { Player::First } else { Player::Second };
-            let alone = || pool::Course::new(Game::practising(me.seed, me.arrived, player));
-            let course = match seated {
-                Some(Seated::Pool(table)) => table.course,
-                _ => alone(),
-            };
-            let centre = pool_centre(at, first);
-            let turn = pool::play(&course, player, centre, now);
-            let act = Act {
-                gesture: turn.gesture.played(),
-                across: 0,
-                back: 0,
-                phase: Some(turn.phase),
-            };
-            let m = here(turn.gesture.played());
+        Fixture::Game(game) => game.shown(at, me, first, seated, now),
+        _ => {
+            let (m, act) = chosen(fixture, me, partner, beat_of(now))?;
             Some(Shown {
                 m,
-                act: Some(act),
-                pool: Some(turn),
+                act,
+                walk: None,
+                scene: None,
             })
-        }
-        Fixture::Game(Table::TableTennis) => {
-            let course = match seated {
-                Some(Seated::TableTennis(table)) => table.course,
-                _ => table_tennis::Course::new(tennis::Game::Alone),
-            };
-            let end = if first { End::First } else { End::Second };
-            let t = tennis::play(course.at(beat), end, beat)?;
-            let act = Act {
-                gesture: t.gesture.played(),
-                across: 0,
-                back: 0,
-                phase: Some(((u64::from(t.frame) + LOOP - beat % LOOP) % LOOP) as u8),
-            };
-            Some(Shown {
-                m: here(act.gesture),
-                act: Some(act),
-                pool: None,
-            })
-        }
-        _ => {
-            let (m, act) = chosen(fixture, me, partner, beat)?;
-            Some(Shown { m, act, pool: None })
         }
     }
 }

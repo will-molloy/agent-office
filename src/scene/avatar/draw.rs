@@ -6,7 +6,8 @@ use image::RgbaImage;
 use crate::scene::acts::Act;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
-use crate::scene::layout::{Drink, Facing, Game};
+use crate::scene::game::Game;
+use crate::scene::layout::{Drink, Facing};
 use crate::scene::raster::{P3, Projection, Raster, Rgb};
 use crate::scene::theme::Theme;
 
