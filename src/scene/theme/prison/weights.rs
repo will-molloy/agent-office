@@ -55,8 +55,14 @@ fn front(r: &mut Raster, (x, y): (f32, f32)) {
             p.dark,
         );
     }
-    let bar = (BAR_Z - 0.02, BAR_Z + 0.02);
-    r.cuboid((x, x + 1.1), (y + 0.37, y + BAR_FRONT), bar, BAR);
+    let bar = (BAR_Z - 0.05, BAR_Z + 0.05);
+    r.cuboid((x, x + 1.1), (y + 0.37, y + BAR_FRONT), bar, light(BAR));
+    r.on_front(
+        y + BAR_FRONT,
+        (x, x + 1.1),
+        (BAR_Z - 0.05, BAR_Z),
+        dark(BAR),
+    );
     for (a, b) in [(0.0, 0.1), (0.1, 0.18), (0.92, 1.0), (1.0, 1.1)] {
         let big = if b - a > 0.09 { 0.52 } else { 0.4 };
         let zs = (BAR_Z - big, BAR_Z + big);

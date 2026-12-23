@@ -8,8 +8,17 @@ use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, Uses, act, prop};
 
 const MATTRESS: Rgb = (128, 134, 140);
-const BLANKET: [Rgb; 2] = [(86, 104, 78), (110, 98, 84)];
+const BLANKET: [Rgb; 2] = [(86, 104, 78), (72, 88, 116)];
+const STRIPE: Rgb = (206, 200, 184);
 const PILLOW: Rgb = (232, 230, 220);
+
+/// The bands across a blanket, from the pillow's end: the sheet folded over
+/// it, then two stripes at the foot.
+const BANDS: [(f32, f32, Rgb); 3] = [
+    (0.5, 0.68, PILLOW),
+    (1.46, 1.56, STRIPE),
+    (1.66, 1.76, STRIPE),
+];
 
 /// How high each mattress's top is.
 const LOW: f32 = 0.42;
@@ -63,6 +72,15 @@ fn bunk(r: &mut Raster, (x, y): (f32, f32), top: f32, blanket: Rgb, pillow: f32)
         (top + 0.01, top + 0.06),
         dark(blanket),
     );
+    for (from, to, c) in BANDS {
+        r.cuboid(
+            (x + from, x + to),
+            (y + 0.02, y + 0.78),
+            (top + 0.05, top + 0.065),
+            c,
+        );
+        r.on_front(y + 0.78, (x + from, x + to), (top, top + 0.065), dark(c));
+    }
     let (px0, px1) = (x + 0.08 + pillow, x + 0.46 + pillow);
     r.cuboid((px0, px1), (y + 0.16, y + 0.6), (top, top + 0.1), PILLOW);
     r.on_front(y + 0.6, (px0, px1), (top, top + 0.05), dark(PILLOW));
@@ -124,6 +142,15 @@ fn side(r: &mut Raster, w: Against) {
             (top, top + 0.05),
             blanket,
         );
+        for (from, to, c) in BANDS {
+            w.block(
+                r,
+                (0.02, 0.78),
+                (y0 + from, y0 + to),
+                (top + 0.05, top + 0.065),
+                c,
+            );
+        }
         w.block(
             r,
             (0.16, 0.6),
