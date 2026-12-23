@@ -9,6 +9,7 @@ mod classic;
 mod dungeon;
 #[cfg(test)]
 pub mod fixture;
+mod pink;
 mod prison;
 mod wood;
 
@@ -78,6 +79,7 @@ pub const THEMES: &[&Theme] = &[
     &wood::THEME,
     &dungeon::THEME,
     &prison::THEME,
+    &pink::THEME,
 ];
 
 /// The theme used unless a person picks another.
