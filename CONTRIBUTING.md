@@ -73,9 +73,11 @@ Also see [ARCHITECTURE.md](ARCHITECTURE.md).
   - `palette`, the colours. Start from `Palette::STANDARD` and change the ones you want.
   - `style`, the floor, walls, windows and rugs. For example, `FloorPattern::Planks` gives a wooden floor.
     - For a new kind of floor or wall, add it to `style.rs` and draw it in `src/scene/room_shell/`.
-  - The props in each room, such as bunk beds in a prison.
-  - The games in the Idle room, such as basketball.
-  - The outfits agents wear, such as orange jumpsuits.
+  - `rooms`, the props in each room, such as bunk beds in a prison.
+  - `games`, what agents play in the Idle room, such as basketball.
+  - `outfit`, what agents wear, such as orange jumpsuits.
+  - `furnishings`, the drinks machines, couches and coffee table.
+  - `glows`, small animated lights, such as a torch's flame.
 - Reuse props and games from other themes, or draw new ones in `src/scene/theme/<name>/`.
   - Give new props something for agents to do.
 - Add the theme to `THEMES` in `src/scene/theme.rs`.
