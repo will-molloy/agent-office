@@ -7,7 +7,7 @@ use crate::scene::acts::Act;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::layout::{Drink, Facing, Game};
-use crate::scene::palette::Palette;
+use crate::scene::theme::Theme;
 use crate::scene::raster::{P3, Projection, Raster, Rgb};
 
 #[rustfmt::skip]
@@ -173,7 +173,7 @@ impl Sprite {
 /// A sprite at `scale` reaching `across` either side of its anchor, `up`
 /// above it and `down` below it, in tiles, drawn about the anchor.
 pub fn canvas(
-    palette: &Palette,
+    theme: &Theme,
     scale: Scale,
     (across, up, down): (f32, f32, f32),
     draw: impl FnOnce(&mut Raster),
@@ -185,21 +185,21 @@ pub fn canvas(
     let mut image = RgbaImage::new(2 * half, up + down);
     let origin = (half as f32, up as f32);
     let projection = Projection { origin, scale };
-    draw(&mut Raster::new(&mut image, projection, palette));
+    draw(&mut Raster::new(&mut image, projection, theme));
     let anchor = (i64::from(half), i64::from(up));
     Sprite { image, anchor }
 }
 
 /// An agent's picture at `scale`, its anchor at its feet.
-pub fn sprite(palette: &Palette, scale: Scale, look: &Look) -> Sprite {
+pub fn sprite(theme: &Theme, scale: Scale, look: &Look) -> Sprite {
     let (across, up) = match look.act {
         Some(_) => (ACT_HALF, ACT_UP),
         None => (SPRITE_HALF, SPRITE_UP),
     };
-    canvas(palette, scale, (across, up, SPRITE_DOWN), |r| {
+    canvas(theme, scale, (across, up, SPRITE_DOWN), |r| {
         if look.selected {
             let (outer, inner) = (0.42, 0.33);
-            let ring = palette.highlight;
+            let ring = theme.palette.highlight;
             r.flat((-outer, outer), (-outer, -inner), 0.0, ring);
             r.flat((-outer, outer), (inner, outer), 0.0, ring);
             r.flat((-outer, -inner), (-outer, outer), 0.0, ring);
@@ -210,14 +210,14 @@ pub fn sprite(palette: &Palette, scale: Scale, look: &Look) -> Sprite {
 }
 
 /// The arrow over the selected agent, its anchor at the agent's feet.
-pub fn arrow(palette: &Palette, scale: Scale) -> Sprite {
+pub fn arrow(theme: &Theme, scale: Scale) -> Sprite {
     let t = i64::from(scale.block()).max(2);
     let mut image = RgbaImage::new((5 * t) as u32, (3 * t) as u32);
     let origin = (0.0, 0.0);
-    let mut r = Raster::new(&mut image, Projection { origin, scale }, palette);
+    let mut r = Raster::new(&mut image, Projection { origin, scale }, theme);
     for (row, width) in [5, 3, 1].into_iter().enumerate() {
         let corner = ((5 - width) * t / 2, row as i64 * t);
-        r.rect(corner, (width * t, t), palette.highlight);
+        r.rect(corner, (width * t, t), theme.palette.highlight);
     }
     let lift = ((AVATAR_Z + 0.2) * TILE_Z * scale.px()) as i64;
     let anchor = (5 * t / 2, 3 * t + lift);

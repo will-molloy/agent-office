@@ -176,7 +176,7 @@ pub fn compose(
         match item {
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
             Item::Table(t, on) => {
-                let sprite = game_table::sprite(camera.palette(), camera.scale, on);
+                let sprite = game_table::sprite(camera.theme, camera.scale, on);
                 let (x, y) = t.anchor();
                 blit(
                     &mut image,
@@ -186,7 +186,7 @@ pub fn compose(
                 );
             }
             Item::Agent(agent) => {
-                let sprite = sprite(camera.palette(), camera.scale, &agent.look);
+                let sprite = sprite(camera.theme, camera.scale, &agent.look);
                 blit(
                     &mut image,
                     &sprite.image,
@@ -196,7 +196,7 @@ pub fn compose(
             }
         }
     }
-    let marker = arrow(camera.palette(), camera.scale);
+    let marker = arrow(camera.theme, camera.scale);
     for agent in agents.iter().filter(|a| a.look.selected) {
         blit(
             &mut image,

@@ -218,7 +218,7 @@ impl Camera {
 
     /// `image` to draw on through this camera, in its palette.
     pub fn raster<'a>(&self, image: &'a mut RgbaImage) -> Raster<'a> {
-        Raster::new(image, self.projection(), self.palette())
+        Raster::new(image, self.projection(), self.theme)
     }
 
     /// Where a point on the floor lands, rounded to a pixel.

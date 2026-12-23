@@ -7,6 +7,7 @@ use image::{Rgba, RgbaImage};
 
 use crate::scene::camera::{Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::palette::Palette;
+use crate::scene::theme::Theme;
 
 pub type Rgb = (u8, u8, u8);
 
@@ -59,10 +60,13 @@ impl Projection {
     }
 }
 
-/// A picture being drawn in a palette, which remembers the pixels it wrote.
+/// A picture being drawn in a theme, which remembers the pixels it wrote.
 pub struct Raster<'a> {
     pub image: &'a mut RgbaImage,
     pub projection: Projection,
+    pub theme: &'a Theme,
+
+    /// The theme's palette.
     pub palette: &'a Palette,
 
     /// The pixels written so far: left, top, right and bottom, exclusive.
@@ -73,12 +77,13 @@ impl<'a> Raster<'a> {
     pub fn new(
         image: &'a mut RgbaImage,
         projection: Projection,
-        palette: &'a Palette,
+        theme: &'a Theme,
     ) -> Raster<'a> {
         Raster {
             image,
             projection,
-            palette,
+            theme,
+            palette: &theme.palette,
             touched: None,
         }
     }
@@ -218,7 +223,7 @@ mod tests {
             origin: (0.0, 12.0),
             scale: Scale::ONE,
         };
-        let mut r = Raster::new(&mut image, projection, &DEFAULT.palette);
+        let mut r = Raster::new(&mut image, projection, DEFAULT);
         r.cuboid((0.0, 0.25), (0.0, 0.25), (0.0, 0.25), (100, 120, 140));
 
         assert_eq!(r.touched, Some((0, 9, 4, 15)));
@@ -239,8 +244,8 @@ mod tests {
                 let mut quad = RgbaImage::new(40, 40);
                 let mut polygon = RgbaImage::new(40, 40);
                 let points = corners.map(|p| projection.project(p));
-                Raster::new(&mut quad, projection, &DEFAULT.palette).quad(corners, (9, 9, 9));
-                Raster::new(&mut polygon, projection, &DEFAULT.palette).polygon(&points, (9, 9, 9));
+                Raster::new(&mut quad, projection, DEFAULT).quad(corners, (9, 9, 9));
+                Raster::new(&mut polygon, projection, DEFAULT).polygon(&points, (9, 9, 9));
 
                 assert_eq!(quad, polygon, "{x0}..{x1} by {z0}..{z1}");
             }

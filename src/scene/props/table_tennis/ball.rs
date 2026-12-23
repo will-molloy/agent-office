@@ -4,7 +4,7 @@ use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::Facing;
-use crate::scene::palette::Palette;
+use crate::scene::theme::Theme;
 use crate::scene::props::table_tennis::{self, BALL};
 use crate::scene::room_frame::Drawn;
 
@@ -45,8 +45,8 @@ pub fn in_flight<'a>(mut players: impl Iterator<Item = &'a Drawn<'a>>) -> Option
 }
 
 /// The ball at the top of `flight`, anchored at the middle of the net.
-pub fn sprite(palette: &Palette, scale: Scale, flight: Flight) -> Sprite {
-    canvas(palette, scale, (FLIGHT.0, FLIGHT.1, 0.0), |r| {
+pub fn sprite(theme: &Theme, scale: Scale, flight: Flight) -> Sprite {
+    canvas(theme, scale, (FLIGHT.0, FLIGHT.1, 0.0), |r| {
         let x = match flight.receiver {
             Facing::Right => -PAST_NET,
             Facing::Left => PAST_NET,
