@@ -90,9 +90,6 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
 - Each room is drawn once and cached, and the agents are drawn on top.
 - `graphics` sends the pictures to the terminal.
 - The theme can be changed with `--office-theme`.
-- To create a theme, add a file to `src/scene/theme/` that sets:
-  - `name` and `about`, which `--help` shows.
-  - `palette`, the colours. Start from `Palette::STANDARD` and change the ones you want.
-  - `style`, the floor, walls, windows and rugs. For example, `FloorPattern::Planks` gives a wooden floor.
-    - For a new kind of floor or wall, add it to `style.rs` and draw it in `src/scene/room_shell/`.
-- Then add the theme to `THEMES` in `src/scene/theme.rs`, and save a screenshot for its test.
+  - A theme is one plain value that holds the colours, floors, walls, props, games and outfits.
+  - The drawing code reads them from the theme, so it never checks which theme it is drawing.
+  - `THEMES` lists every theme, and `--office-theme` takes its choices from that list.
