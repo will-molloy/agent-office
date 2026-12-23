@@ -46,19 +46,6 @@ Guidelines for both humans and coding agents.
 
 Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-### Checks
-
-CI runs these, so run them before pushing.
-
-```sh
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
-```
-
-A change to the office's look fails the screenshot tests.
-[Screenshots](#screenshots) says how to review and rewrite them.
-
 ### Tests
 
 - Tests build synthetic transcripts in code.
@@ -69,11 +56,6 @@ A change to the office's look fails the screenshot tests.
 `--snapshot WxH` prints the whole app as text, with the ASCII office, the table and the border.
 The hidden `--now` flag fixes the clock.
 `tests/ascii_office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
-Check a change at 80x24 and 160x40 before pushing:
-
-```sh
-cargo run -- --snapshot 80x24
-```
 
 ### Screenshots
 
