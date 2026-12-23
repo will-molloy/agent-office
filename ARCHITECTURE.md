@@ -30,63 +30,52 @@ flowchart TB
     main -. "Rescan::request" .-> watch
 ```
 
-## Threads
+## Overview
 
-- The watch thread reads transcripts and publishes agents.
-  - `notify` runs one more thread to deliver file events to it.
-- The input thread forwards keys, clicks and resizes.
-- The signal thread waits for a stop signal.
-- The main thread owns the terminal and the `Ui`, and draws every frame.
-- The other three send a `Wake` down one channel, so the main thread waits on one receiver.
-  - It also wakes on a redraw timer, so ages and animation stay current.
+- Data flows one way, from transcripts on disk to the frame.
+  - The watch thread turns transcripts into agents.
+  - The main (UI) thread turns agents into a frame.
+- Two more threads wait for input and for a stop signal.
+- Every thread wakes the main thread through one `Wake` channel.
 
-## Data flow
+## Domain model
 
-- Data moves one way, from transcripts to the frame.
-  - The only message back is `Rescan::request`, which carries no data.
-- The watch thread publishes each batch as a new `Arc<[Agent]>`.
-  - The main thread reads it without a lock.
-- Input becomes a `Msg`, and `update` applies it to the `Ui`.
-  - Side effects such as opening a link come back as an `Effect` for the main loop to run.
-- `frame::draw` returns `Hits`, which says where each clickable thing landed.
-  - The next input event is matched against the `Hits` of the last frame.
+- An agent is a coding session or one of its subagents, and each has one transcript.
+- `AgentState::apply` folds each transcript line into the agent's state.
+  - `classify` picks the room for each tool call.
+  - `tool_summary` shortens the call to its tool name and a short target.
+- `Agent::from` builds an `Agent` from the state.
+- `Presence::of` says where the agent is: at its desk, in the Idle room or gone home.
+- `Attention::of` says what the agent needs from the person.
+- `classify` and `attention` each have a `RULES` table, where the first match wins.
 
-## Modules
+## Watch thread
 
-| Module | Job |
-| --- | --- |
-| `source` | Finds transcripts, reads appended lines, publishes agents |
-| `domain` | Decides an agent's room, presence and attention |
-| `ui` | Holds the `Ui` state, applies input, lays out the frame |
-| `scene` | Draws the pixel office: rooms, furniture, moving agents |
-| `graphics` | Sends the pixel office to the terminal |
-| `aidlc` | Optional adapter that takes a room from `aidlc-state.md` |
+- It wakes on file events and reads only the lines appended since the last read.
+- It rescans every folder now and then, in case it missed an event.
+- It polls when file events don't work, such as on some network drives.
+- It publishes all the agents as one immutable `Arc<[Agent]>`, so the main thread needs no lock.
 
-## Transcripts to agents
+## Main (UI) thread
 
-- File events trigger reads, and a full rescan every `FULL_SCAN_EVERY` catches missed events.
-  - Without file events (for example on some network drives), the thread polls.
-- After the first read, only appended bytes are read, so cost follows new activity and not history.
-- `AgentState::apply` folds each `Line` into the state of its agent.
-- `Agent::from` builds an immutable `Agent` from that state.
-- `classify` picks the room for a tool call, and `Attention::of` picks what the person needs to do.
-  - Both walk a `RULES` table, and the first match wins.
+- It sleeps until there is input, new agents or a redraw due.
+- It draws each frame from scratch.
+  - `Ui::rows` sorts the agents into rows, with the ones that need attention first.
+  - `frame::draw` draws the border, the office and the table.
+- It turns input into a `Msg`, and `update` applies that to the `Ui`.
 
-## Clock
+## Office art
 
-- `Agent` holds nothing that depends on the time.
-- `Presence::of` and `Attention::of` take the time as an argument.
-  - They run on the main thread, in `Ui::rows`.
-- `--snapshot` skips the threads and prints one frame at `--now`, so it is reproducible.
+- `pixel_office` draws the office when the terminal shows pictures and there is room.
+- `ascii_office` draws it otherwise.
 
-## Office
+### ASCII office
 
-- `frame::draw` picks pixel art when the terminal draws pictures and the office fits.
-  - `Pictures::detect` asks the terminal at startup, and `--art` overrides it.
-  - Otherwise it draws `ascii_office`.
-- `scene` turns agents into avatars, each with a position that persists between frames.
-  - An avatar walks to a new place instead of jumping.
-  - A hash of the transcript path seeds its look, desk and gestures.
-- A room's background is drawn once per camera and reused.
-  - With Kitty, an unchanged room sends no pixels.
-  - Zoom and pan change the camera, so they redraw the background.
+- Each room is a box, with a small text sprite for each agent.
+- When a room is too full for sprites, each agent gets one line.
+
+### Pixel office
+
+- `scene` draws the rooms and moves the agents, and `graphics` sends the pictures to the terminal.
+- Each room is drawn once and cached, and the agents are drawn on top.
+- Agents walk between places instead of jumping.
