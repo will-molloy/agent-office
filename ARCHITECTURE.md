@@ -86,7 +86,7 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
   - It moves back down after enough agents leave.
   - Resizing the terminal refits every room to its panel.
 - Each room has its own props, such as server racks in Dev and a jukebox in the Idle room.
-  - Some are interactive. For example, agents write on the whiteboard and play pool.
+  - Most are interactive. For example, agents write on the whiteboard and play pool.
 - Each room is drawn once and cached, and the agents are drawn on top.
 - `graphics` sends the pictures to the terminal.
 - The theme can be changed with `--office-theme`.
