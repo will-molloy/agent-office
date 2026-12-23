@@ -52,32 +52,29 @@ Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Snapshots
 
-`--snapshot WxH` prints the whole app as text, with the ASCII office, the table and the border.
-The hidden `--now` flag fixes the clock.
-`tests/ascii_office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
+- `--snapshot WxH` prints the whole app as text, with the ASCII office, the table and the border.
+- `--now` fixes the clock.
+- `tests/ascii_office.rs` compares the text with the expected frames.
 
 ### Screenshots
 
-`--snapshot WxH --screenshot PATH` saves the pixel office as a PNG instead, without the table and the border.
-The `--screenshot` flag is hidden.
-`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with `tests/screenshots/<theme>.png`.
-Every new theme needs a screenshot test.
-A mismatch saves the actual screenshot under `target/tmp/screenshots/` and names both files.
-After a change that should alter the office, look at the new screenshots at full size, then rewrite the saved ones:
+- `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG, without the table and the border.
+- `tests/pixel_office.rs` compares the PNG with `tests/screenshots/<theme>.png`.
+- Every new theme needs a screenshot test.
+- A failed test saves the new screenshot in `target/tmp/screenshots/`.
+- To update the saved screenshots:
 
-```sh
-UPDATE_SCREENSHOTS=1 cargo test --locked
-```
-
-The screenshots must be the same on every platform, so nothing they depend on may vary with the platform, the clock, the time zone or the folder the transcripts are in.
+  ```sh
+  UPDATE_SCREENSHOTS=1 cargo test --locked
+  ```
 
 ### Benchmark
 
-For changes to reading transcripts, run the benchmark and put the results in the PR.
+- For changes to reading transcripts, run the benchmark and put the results in the PR:
 
-```sh
-cargo test --release scan_bench -- --ignored --nocapture
-```
+  ```sh
+  cargo test --release scan_bench -- --ignored --nocapture
+  ```
 
 ### Commits
 
