@@ -9,6 +9,7 @@ mod classic;
 mod dungeon;
 #[cfg(test)]
 pub mod fixture;
+mod prison;
 mod wood;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
@@ -76,6 +77,7 @@ pub const THEMES: &[&Theme] = &[
     &carpet::THEME,
     &wood::THEME,
     &dungeon::THEME,
+    &prison::THEME,
 ];
 
 /// The theme used unless a person picks another.
