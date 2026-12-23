@@ -65,7 +65,7 @@ flowchart TB
 
 ## Office art
 
-- `pixel_office` draws the office when the terminal shows pictures and there is room.
+- `pixel_office` draws the office when the terminal is capable of showing pictures and there is room.
 - `ascii_office` draws it otherwise.
 
 ### ASCII office
