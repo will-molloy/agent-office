@@ -52,29 +52,25 @@ Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Snapshots
 
-- `--snapshot WxH` prints the whole app as text, with the ASCII office, the table and the border.
-- `--now` fixes the clock.
+- `--snapshot WxH` prints the whole app as text.
+  - It includes the ASCII office, the table and the border.
+  - `--now` fixes the clock.
 - `tests/ascii_office.rs` compares the text with the expected frames.
 
 ### Screenshots
 
-- `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG, without the table and the border.
+- `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG.
+  - It leaves out the table and the border.
 - `tests/pixel_office.rs` compares the PNG with `tests/screenshots/<theme>.png`.
-- Every new theme needs a screenshot test.
-- A failed test saves the new screenshot in `target/tmp/screenshots/`.
-- To update the saved screenshots:
-
-  ```sh
-  UPDATE_SCREENSHOTS=1 cargo test --locked
-  ```
+  - Every new theme needs a screenshot test.
+  - A failed test saves the new screenshot in `target/tmp/screenshots/`.
+  - `UPDATE_SCREENSHOTS=1 cargo test --locked` updates the saved screenshots.
 
 ### Benchmark
 
-- For changes to reading transcripts, run the benchmark and put the results in the PR:
-
-  ```sh
-  cargo test --release scan_bench -- --ignored --nocapture
-  ```
+- For changes to reading transcripts:
+  - Run `cargo test --release scan_bench -- --ignored --nocapture`.
+  - Put the results in the PR.
 
 ### Commits
 
