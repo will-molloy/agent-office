@@ -9,6 +9,7 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
+use image::RgbaImage;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Modifier, Style};
@@ -53,6 +54,21 @@ impl Pictures {
     pub fn detect() -> Option<Pictures> {
         let floor = Floor::default();
         Graphics::detect().map(|graphics| Pictures { graphics, floor })
+    }
+
+    /// Pictures with cells `font` pixels big, kept for `captured` instead of
+    /// sent to a terminal.
+    pub fn capture(font: (u16, u16)) -> Pictures {
+        let graphics = Graphics::capture(font);
+        Pictures {
+            graphics,
+            floor: Floor::default(),
+        }
+    }
+
+    /// The last frame's six rooms as one picture, or `None` when it didn't draw them.
+    pub fn captured(&self) -> Option<RgbaImage> {
+        self.graphics.captured()
     }
 
     /// Takes on the cell size the terminal reports, which changes with the

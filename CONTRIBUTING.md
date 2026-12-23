@@ -17,7 +17,6 @@ Guidelines for both humans and coding agents.
   - Startup cost grows with recent sessions, not total history.
   - Polls read only appended bytes.
   - The UI never blocks on I/O, and redraws only changed regions.
-  - Changes that touch discovery, tailing or rendering include benchmark numbers.
 - **High quality.**
   - The bar for quality is as high as the bar for performance and weight.
   - What the office shows looks right and behaves believably.
@@ -46,16 +45,6 @@ Guidelines for both humans and coding agents.
 
 Also see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-### Checks
-
-CI runs these, so run them before pushing.
-
-```sh
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
-```
-
 ### Tests
 
 - Tests build synthetic transcripts in code.
@@ -63,22 +52,25 @@ cargo test --locked
 
 ### Snapshots
 
-`--snapshot WxH` prints one frame and exits, and the hidden `--now` flag fixes the clock.
-`tests/office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
-Check a change at 80x24 and 160x40 before pushing:
+- `--snapshot WxH` prints the whole app as text.
+  - It includes the ASCII office, the table and the border.
+  - `--now` fixes the clock.
+- `tests/ascii_office.rs` compares the text with the expected frames.
 
-```sh
-cargo run -- --snapshot 80x24
-```
+### Screenshots
+
+- `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG.
+  - It leaves out the table and the border, because it can't capture the terminal's font.
+- `tests/pixel_office.rs` compares the PNG with `tests/screenshots/<theme>.png`.
+  - Every new theme needs a screenshot test.
+  - A failed test saves the new screenshot in `target/tmp/screenshots/`.
+  - `UPDATE_SCREENSHOTS=1 cargo test --locked` updates the saved screenshots.
 
 ### Benchmark
 
-Changes to discovery or tailing include benchmark numbers.
-`scan_bench` times the watch on 100 recent and 5,000 older synthetic transcripts.
-
-```sh
-cargo test --release scan_bench -- --ignored --nocapture
-```
+- For changes to reading transcripts:
+  - Run `cargo test --release scan_bench -- --ignored --nocapture`.
+  - Put the results in the PR.
 
 ### Commits
 

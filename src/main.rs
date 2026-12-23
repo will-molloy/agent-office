@@ -71,6 +71,10 @@ struct Args {
     #[arg(long, value_name = "WxH", value_parser = parse_size)]
     snapshot: Option<(u16, u16)>,
 
+    /// With --snapshot, save the pixel office as a PNG here instead of printing the frame
+    #[arg(long, hide = true, value_name = "PATH", requires = "snapshot")]
+    screenshot: Option<PathBuf>,
+
     /// Pretend it is always this time (RFC 3339), for reproducible snapshots and screenshots
     #[arg(long, hide = true)]
     now: Option<DateTime<Utc>>,
@@ -106,8 +110,20 @@ fn main() -> ExitCode {
         },
     };
     if let Some(size) = args.snapshot {
-        print!("{}", run::snapshot(&config, size));
-        return ExitCode::SUCCESS;
+        let Some(path) = args.screenshot else {
+            print!("{}", run::snapshot(&config, size));
+            return ExitCode::SUCCESS;
+        };
+        let saved = run::screenshot(&config, size)
+            .ok_or_else(|| "the office does not fit that size".to_owned())
+            .and_then(|screenshot| screenshot.save(&path).map_err(|e| e.to_string()));
+        return match saved {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("agent-office: {error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     match run::interactive(&config) {
         Ok(()) => ExitCode::SUCCESS,
