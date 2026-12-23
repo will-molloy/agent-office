@@ -17,7 +17,6 @@ Guidelines for both humans and coding agents.
   - Startup cost grows with recent sessions, not total history.
   - Polls read only appended bytes.
   - The UI never blocks on I/O, and redraws only changed regions.
-  - Changes that touch discovery, tailing or rendering include benchmark numbers.
 - **High quality.**
   - The bar for quality is as high as the bar for performance and weight.
   - What the office shows looks right and behaves believably.
@@ -74,8 +73,7 @@ The screenshots must be the same on every platform, so nothing they depend on ma
 
 ### Benchmark
 
-Changes to discovery or tailing include benchmark numbers.
-`scan_bench` times the watch on 100 recent and 5,000 older synthetic transcripts.
+If you change how transcripts are found or read, run the benchmark before and after, and put both results in the PR description.
 
 ```sh
 cargo test --release scan_bench -- --ignored --nocapture
