@@ -154,6 +154,26 @@ pub struct Walls {
     pub sides: &'static [Sided],
 }
 
+/// How a theme draws the Idle room's drinks machines and couch sets. Each
+/// stands in the same place and has the same size and uses in every theme.
+#[derive(Debug)]
+pub struct Furnishings {
+    /// The water cooler, from its back-left corner.
+    pub cooler: fn(&mut Raster, (f32, f32)),
+
+    /// The coffee machine, from its back-left corner.
+    pub coffee: fn(&mut Raster, (f32, f32)),
+
+    /// A two-seat couch on one side of its set, from its back-left corner.
+    pub couch: fn(&mut Raster, (f32, f32), Side),
+
+    /// The couch arm nearest the viewer, from its back-left corner.
+    pub arm: fn(&mut Raster, (f32, f32)),
+
+    /// The coffee table between the couches, from its back-left corner.
+    pub coffee_table: fn(&mut Raster, (f32, f32)),
+}
+
 /// The props of every room.
 #[derive(Debug)]
 pub struct Rooms {
@@ -211,11 +231,11 @@ pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
         Furniture::Chair(facing) => chair(r, at, facing),
         Furniture::Prop(prop) => (prop.front)(r, at),
         Furniture::Side(prop, side) => (prop.view().draw)(r, Against { side, foot }),
-        Furniture::Cooler => drinks::cooler(r, at),
-        Furniture::Coffee => drinks::coffee(r, at),
+        Furniture::Cooler => (r.theme.furnishings.cooler)(r, at),
+        Furniture::Coffee => (r.theme.furnishings.coffee)(r, at),
         Furniture::Table(game) => game.draw_table(r, foot),
-        Furniture::Couch(side) => couch_set::couch(r, at, side),
-        Furniture::CouchArm => couch_set::arm(r, at),
-        Furniture::CoffeeTable => couch_set::coffee_table(r, at),
+        Furniture::Couch(side) => (r.theme.furnishings.couch)(r, at, side),
+        Furniture::CouchArm => (r.theme.furnishings.arm)(r, at),
+        Furniture::CoffeeTable => (r.theme.furnishings.coffee_table)(r, at),
     }
 }

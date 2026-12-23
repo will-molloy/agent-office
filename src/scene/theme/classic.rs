@@ -3,9 +3,9 @@
 
 use crate::scene::palette::Palette;
 use crate::scene::props::{
-    Rooms, Sided, Walls, arcade, big_screen, bookshelf, bug_board, cabinets, dartboard, easel,
-    fish_tank, jukebox, lab_bench, pinboard, plant, pool, printer, rack, reading_table, screens,
-    table_tennis, test_rack, vending, whiteboard,
+    Furnishings, Rooms, Sided, Walls, arcade, big_screen, bookshelf, bug_board, cabinets,
+    couch_set, dartboard, drinks, easel, fish_tank, jukebox, lab_bench, pinboard, plant, pool,
+    printer, rack, reading_table, screens, table_tennis, test_rack, vending, whiteboard,
 };
 use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
 use crate::scene::theme::Theme;
@@ -18,6 +18,13 @@ pub static THEME: Theme = Theme {
         floor: FloorPattern::Checker,
         wall: WallFinish::Plain,
         openings: Openings::Windows,
+    },
+    furnishings: Furnishings {
+        cooler: drinks::cooler,
+        coffee: drinks::coffee,
+        couch: couch_set::couch,
+        arm: couch_set::arm,
+        coffee_table: couch_set::coffee_table,
     },
     games: &[table_tennis::GAME, pool::GAME],
     rooms: Rooms {

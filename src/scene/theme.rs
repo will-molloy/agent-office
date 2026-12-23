@@ -10,7 +10,7 @@ use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
 use crate::scene::game::Game;
 use crate::scene::palette::Palette;
-use crate::scene::props::Rooms;
+use crate::scene::props::{Furnishings, Rooms};
 use crate::scene::room_shell::style::Style;
 
 /// A look for the whole office.
@@ -33,6 +33,9 @@ pub struct Theme {
 
     /// The props each room stands along its walls.
     pub rooms: Rooms,
+
+    /// The Idle room's drinks machines and couch sets.
+    pub furnishings: Furnishings,
 
     /// The games the Idle room's tables play, in the order its game cells
     /// take them, repeating.
