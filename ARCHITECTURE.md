@@ -30,54 +30,63 @@ flowchart TB
     main -. "Rescan::request" .-> watch
 ```
 
-Data flows one way, from transcripts on disk to the frame.
-This file covers the shape of the app and the rules that hold it together.
-The doc comments in each module cover how it works.
-
 ## Threads
 
-- The **watch thread** reads the transcripts and publishes the agents.
-- The **input thread** forwards keys, clicks and resizes.
-- The **signal thread** waits for a stop signal.
-- The **main thread** owns the terminal and the UI state, and draws every frame.
+- The watch thread reads transcripts and publishes agents.
+  - `notify` runs one more thread to deliver file events to it.
+- The input thread forwards keys, clicks and resizes.
+- The signal thread waits for a stop signal.
+- The main thread owns the terminal and the `Ui`, and draws every frame.
+- The other three send a `Wake` down one channel, so the main thread waits on one receiver.
+  - It also wakes on a redraw timer, so ages and animation stay current.
 
-The first three send a `Wake` down one channel, so the main thread sleeps until something happens or a redraw is due.
-Agents are published as a new immutable slice, so no thread takes a lock to read them.
+## Data flow
+
+- Data moves one way, from transcripts to the frame.
+  - The only message back is `Rescan::request`, which carries no data.
+- The watch thread publishes each batch as a new `Arc<[Agent]>`.
+  - The main thread reads it without a lock.
+- Input becomes a `Msg`, and `update` applies it to the `Ui`.
+  - Side effects such as opening a link come back as an `Effect` for the main loop to run.
+- `frame::draw` returns `Hits`, which says where each clickable thing landed.
+  - The next input event is matched against the `Hits` of the last frame.
 
 ## Modules
 
 | Module | Job |
 | --- | --- |
-| `source` | Finds transcripts, reads the lines appended to them and publishes agents |
-| `domain` | Decides what an agent is doing, which room it is in and whether it needs attention |
-| `ui` | Lays out the frame, holds the UI state and applies input to it |
-| `scene` | Draws the pixel office: rooms, furniture and moving agents |
-| `graphics` | Sends the pixel office to the terminal over Kitty, iTerm2 or Sixel |
-| `aidlc` | Optional adapter that takes a session's room from its AI-DLC state file |
+| `source` | Finds transcripts, reads appended lines, publishes agents |
+| `domain` | Decides an agent's room, presence and attention |
+| `ui` | Holds the `Ui` state, applies input, lays out the frame |
+| `scene` | Draws the pixel office: rooms, furniture, moving agents |
+| `graphics` | Sends the pixel office to the terminal |
+| `aidlc` | Optional adapter that takes a room from `aidlc-state.md` |
 
 ## Transcripts to agents
 
-- File events trigger reads, and a slow timer catches the events that go missing.
-  Without file events, such as on some network drives, the watch thread polls.
-- Only appended lines are read, so the cost follows new activity and not total history.
-- Each line folds into the state of its agent, and the state builds an immutable `Agent`.
-- Two `RULES` tables hold the decisions, and the first match wins.
-  `classify` picks the room for a tool call, and `attention` picks what an agent needs from the person.
-- An `Agent` holds nothing that depends on the time.
-  Only `Presence::of` and `Attention::of` do, and they take the time as an argument, so the same transcripts and `--now` always give the same frame.
+- File events trigger reads, and a full rescan every `FULL_SCAN_EVERY` catches missed events.
+  - Without file events (for example on some network drives), the thread polls.
+- After the first read, only appended bytes are read, so cost follows new activity and not history.
+- `AgentState::apply` folds each `Line` into the state of its agent.
+- `Agent::from` builds an immutable `Agent` from that state.
+- `classify` picks the room for a tool call, and `Attention::of` picks what the person needs to do.
+  - Both walk a `RULES` table, and the first match wins.
 
-## Agents to a frame
+## Clock
 
-- Each pass draws the whole frame from the agents and the UI state.
-- Drawing returns where everything clickable landed, and the next input event is matched against that.
-- Input becomes a message, and `update` applies it to the UI state.
-  Side effects, such as opening a link, come back as values for the main loop to run.
-- `--snapshot` skips the threads and prints one frame as text.
+- `Agent` holds nothing that depends on the time.
+- `Presence::of` and `Attention::of` take the time as an argument.
+  - They run on the main thread, in `Ui::rows`.
+- `--snapshot` skips the threads and prints one frame at `--now`, so it is reproducible.
 
 ## Office
 
-The office is pixel art when the terminal can show pictures and there is room for it, and ASCII art otherwise.
-
-- The room behind the agents is drawn once and cached, and only what moves is drawn again.
-- An agent's look, desk and gestures come from a hash of its transcript's path and the time.
-  `scene` keeps only where each agent is, so it walks to a new place instead of jumping.
+- `frame::draw` picks pixel art when the terminal draws pictures and the office fits.
+  - `Pictures::detect` asks the terminal at startup, and `--art` overrides it.
+  - Otherwise it draws `ascii_office`.
+- `scene` turns agents into avatars, each with a position that persists between frames.
+  - An avatar walks to a new place instead of jumping.
+  - A hash of the transcript path seeds its look, desk and gestures.
+- A room's background is drawn once per camera and reused.
+  - With Kitty, an unchanged room sends no pixels.
+  - Zoom and pan change the camera, so they redraw the background.
