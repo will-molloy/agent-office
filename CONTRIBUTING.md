@@ -66,7 +66,8 @@ A change to the office's look fails the screenshot tests.
 
 ### Snapshots
 
-`--snapshot WxH` prints one frame and exits, and the hidden `--now` flag fixes the clock.
+`--snapshot WxH` prints the whole app as text, with the ASCII office, the table and the border.
+The hidden `--now` flag fixes the clock.
 `tests/ascii_office.rs` builds a synthetic transcript tree and asserts whole frames, so a layout change shows up as a frame diff.
 Check a change at 80x24 and 160x40 before pushing:
 
@@ -76,7 +77,8 @@ cargo run -- --snapshot 80x24
 
 ### Screenshots
 
-The hidden `--screenshot PATH` flag, with `--snapshot`, saves the pixel office as a PNG instead of printing the frame.
+`--snapshot WxH --screenshot PATH` saves the pixel office as a PNG instead, without the table and the border.
+The `--screenshot` flag is hidden.
 `tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with the screenshots saved in `tests/screenshots/<theme>/`.
 A mismatch saves the actual screenshot under `target/tmp/screenshots/` and names both files.
 After a change that should alter the office, look at the new screenshots at full size, then rewrite the saved ones:
