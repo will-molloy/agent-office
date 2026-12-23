@@ -5,7 +5,7 @@
 
 Watch your agents working in a lightweight TUI.
 
-![The pixel office and the agent table](docs/office.png)
+![The pixel office, with agents working in five rooms and playing games in the Idle room, above the agent table](docs/office.png)
 
 ## How it works
 
