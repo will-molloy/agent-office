@@ -43,13 +43,12 @@ flowchart TB
 - An agent is a coding session or one of its subagents, and each has one transcript.
 - `AgentState` is mutable, and only the watch thread uses it.
   - `AgentState::apply` updates it with each transcript line.
-  - `classify` picks the room for each tool call.
+  - `classify` picks the room for each tool call, using the first match in its `RULES` table.
   - `tool_summary` shortens the call to its tool name and a short target.
 - `Agent` is immutable, and the main thread draws from it.
   - `Agent::from` builds a new one whenever the state changes.
 - `Presence::of` says where the agent is at a given time: at its desk, in the Idle room or gone home.
-- `Attention::of` says what the agent needs from the person.
-- `classify` and `attention` each have a `RULES` table, where the first match wins.
+- `Attention::of` says what the agent needs from the person, using the first match in its `RULES` table.
 
 ## Watch thread
 
