@@ -77,7 +77,7 @@ cargo run -- --snapshot 80x24
 ### Pictures
 
 The hidden `--picture PATH` flag, with `--snapshot`, saves the pixel office as a PNG instead of printing the frame.
-`tests/classic_office.rs` draws the same synthetic office and compares its decoded pixels with the pictures saved in `tests/pictures/<theme>/`.
+`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with the pictures saved in `tests/pictures/<theme>/`.
 A mismatch saves the actual picture under `target/tmp/pictures/` and names both files.
 After a change that should alter the office, look at the new pictures at full size, then rewrite the saved ones:
 
