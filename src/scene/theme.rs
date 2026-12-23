@@ -5,6 +5,8 @@
 //! command line reads its choices from the list.
 
 mod classic;
+#[cfg(test)]
+mod fixture;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
