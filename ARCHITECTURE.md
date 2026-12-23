@@ -37,7 +37,7 @@ Data flows one way, from transcripts on disk to the frame, across four threads:
 - The watch thread reads transcripts and publishes agents.
 - The input thread forwards keys, clicks and resizes.
 - The signal thread waits for a stop signal.
-- The main (UI) thread draws the frame. The other three wake it through one channel.
+- The main (UI) thread draws the frame.
 
 ## Domain model
 
