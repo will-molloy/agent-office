@@ -66,6 +66,21 @@ Also see [ARCHITECTURE.md](ARCHITECTURE.md).
   - A failed test saves the new screenshot in `target/tmp/screenshots/`.
   - `UPDATE_SCREENSHOTS=1 cargo test --locked` updates the saved screenshots.
 
+### Adding a theme
+
+- Add `src/scene/theme/<name>.rs`, which sets:
+  - `name` and `about`, which `--help` shows.
+  - `palette`, the colours. Start from `Palette::STANDARD` and change the ones you want.
+  - `style`, the floor, walls, windows and rugs. For example, `FloorPattern::Planks` gives a wooden floor.
+    - For a new kind of floor or wall, add it to `style.rs` and draw it in `src/scene/room_shell/`.
+  - The props in each room, such as bunk beds in a prison.
+  - The games in the Idle room, such as basketball.
+  - The outfits agents wear, such as orange jumpsuits.
+- Reuse props and games from other themes, or draw new ones in `src/scene/theme/<name>/`.
+  - Give new props something for agents to do.
+- Add the theme to `THEMES` in `src/scene/theme.rs`.
+- Save a [screenshot](#screenshots) for its test.
+
 ### Benchmark
 
 - For changes to reading transcripts:
