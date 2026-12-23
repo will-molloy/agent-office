@@ -5,6 +5,7 @@
 //! small module of its own.
 
 mod floor;
+mod grain;
 mod openings;
 mod rugs;
 pub mod style;
@@ -20,6 +21,7 @@ pub fn draw(r: &mut Raster, layout: &Layout) {
     let style = camera.theme.style;
     let (w, d) = (camera.floor_w, camera.depth);
     floor::draw(r, &camera, style.floor);
+    rugs::desks(r, layout, style.rugs);
     rugs::couches(r, &layout.rugs);
     r.on_front(d, (0.0, w), (-SLAB, 0.0), dark(r.palette.floor));
     wall::body(r, w, style.wall);

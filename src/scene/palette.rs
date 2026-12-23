@@ -18,6 +18,7 @@ pub struct Palette {
     /// What each room's floor leans towards.
     pub accents: Accents,
     pub wall: Rgb,
+    pub shell: Shell,
 
     /// The Idle room's rugs, blended with its accent.
     pub mat: Rgb,
@@ -77,6 +78,16 @@ impl Palette {
             idle: (220, 140, 90),
         },
         wall: (176, 180, 200),
+        shell: Shell {
+            tint: 3,
+            floor_alt: (150, 132, 112),
+            seam: (120, 106, 90),
+            dado: (126, 130, 150),
+            trim: (70, 74, 96),
+            wall_alt: (168, 172, 192),
+            rug: (200, 190, 170),
+            rug_edge: (120, 110, 100),
+        },
         mat: (150, 60, 56),
         frame: (70, 74, 96),
         glass: (126, 176, 222),
@@ -120,6 +131,29 @@ impl Palette {
         lit: (255, 230, 90),
         highlight: (96, 224, 72),
     };
+}
+
+/// The colours a room's floor, back wall and rugs are built from, beyond the
+/// floor's and wall's base colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shell {
+    /// How many tenths the floor leans towards its room's accent.
+    pub tint: u16,
+
+    /// The floor's second tone, beside the base one.
+    pub floor_alt: Rgb,
+
+    /// The gaps between planks, and a carpet's darker threads.
+    pub seam: Rgb,
+
+    /// The wall's lower panelling, its rails and skirting, and its stripes.
+    pub dado: Rgb,
+    pub trim: Rgb,
+    pub wall_alt: Rgb,
+
+    /// A rug under a desk pair, blended with its room's accent, and its border.
+    pub rug: Rgb,
+    pub rug_edge: Rgb,
 }
 
 /// A colour for each room.

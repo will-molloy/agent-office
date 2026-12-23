@@ -4,6 +4,7 @@
 //! own. Nothing else names a theme, so drawing never branches on one, and the
 //! command line reads its choices from the list.
 
+mod carpet;
 mod classic;
 #[cfg(test)]
 pub mod fixture;
@@ -68,7 +69,7 @@ impl std::hash::Hash for Theme {
 }
 
 /// Every theme, in the order they are listed.
-pub const THEMES: &[&Theme] = &[&classic::THEME];
+pub const THEMES: &[&Theme] = &[&classic::THEME, &carpet::THEME];
 
 /// The theme used unless a person picks another.
 pub const DEFAULT: &Theme = &classic::THEME;
