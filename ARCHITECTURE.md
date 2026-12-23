@@ -32,7 +32,9 @@ flowchart TB
 
 ## Overview
 
-Data flows one way, from transcripts on disk to the frame, across four threads:
+Data flows one way, from transcripts on disk to the frame.
+
+The app runs on four threads, plus the one `notify` runs to deliver file events.
 
 - The watch thread reads transcripts and publishes agents.
 - The input thread forwards keys, clicks and resizes.
