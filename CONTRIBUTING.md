@@ -73,7 +73,7 @@ The screenshots must be the same on every platform, so nothing they depend on ma
 
 ### Benchmark
 
-If you change how transcripts are found or read, run the benchmark before and after, and put both results in the PR description.
+Run the benchmark and put the results in the PR.
 
 ```sh
 cargo test --release scan_bench -- --ignored --nocapture
