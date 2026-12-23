@@ -144,8 +144,6 @@ If the process is still running `STOP_GRACE` later, the signal thread exits it.
 
 `--snapshot` skips the threads.
 `run::snapshot` rescans once on the calling thread, places the agents at `--now` or the current time, and prints one frame as text.
-With the hidden `--picture`, `run::snapshot_picture` draws the same frame with `Pictures::capture`, whose `Graphics` keep each room's composed picture instead of encoding it, and the six rooms are saved as one PNG.
-The first frame puts every agent at its place, so the picture shows no one mid-walk.
 
 ## Office art
 
