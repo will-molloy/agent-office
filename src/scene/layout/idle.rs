@@ -91,8 +91,11 @@ impl Layout {
         let (x0, y0) = (x + (ACTIVITY_W - w) / 2.0, y + (MODULE_D - d) / 2.0);
         let (x1, y1) = (x0 + w, y0 + d);
         let foot = Tiles::new((x0, x1), (y0, y1));
-        self.pieces
-            .push(Piece::new(Furniture::Table(game), (x0, y0), foot));
+        let table = Piece::new(Furniture::Table(game), (x0, y0), foot);
+        self.pieces.push(Piece {
+            occludes: game.occludes(),
+            ..table
+        });
         self.pair(Fixture::Game(game), game.ends(foot));
     }
 

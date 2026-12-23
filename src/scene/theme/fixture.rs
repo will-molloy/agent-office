@@ -89,6 +89,10 @@ impl Rules for Skittles {
         r.cuboid((x0, x1), (y0, y1), (0.0, 0.1), (120, 200, 90));
     }
 
+    fn occludes(&self) -> bool {
+        false
+    }
+
     fn ends(&self, foot: Tiles) -> [End; 2] {
         let middle = (foot.y0 + foot.y1) / 2.0;
         [
@@ -289,6 +293,21 @@ mod tests {
 
         assert!(!tables.is_empty());
         assert!(tables.iter().all(|&g| g == SKITTLES));
+    }
+
+    #[test]
+    fn a_game_says_whether_its_table_hides_the_agents_behind_it() {
+        let occludes = |theme: &'static Theme| {
+            let layout = Layout::new(camera(Room::Idle, theme));
+            let tables = layout
+                .pieces
+                .iter()
+                .filter(|p| matches!(p.furniture, Furniture::Table(_)));
+            tables.map(|p| p.occludes).collect::<Vec<_>>()
+        };
+
+        assert!(occludes(&THEME).iter().all(|&o| !o));
+        assert!(occludes(DEFAULT).iter().all(|&o| o));
     }
 
     #[test]

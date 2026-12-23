@@ -78,6 +78,13 @@ pub trait Rules: Sync + 'static {
     /// Draws the table standing on `foot`.
     fn draw_table(&self, r: &mut Raster, foot: Tiles);
 
+    /// Whether the table is drawn again over the agents behind it. A flat
+    /// one that players stand on, such as a court, says no. So does one they
+    /// reach over, whose `table` size then includes the floor it hides.
+    fn occludes(&self) -> bool {
+        true
+    }
+
     /// The first and second player's places for a table standing on `foot`.
     fn ends(&self, foot: Tiles) -> [End; 2];
 
@@ -182,6 +189,7 @@ trait Erased: Sync {
     fn name(&self) -> &'static str;
     fn table(&self) -> (f32, f32);
     fn draw_table(&self, r: &mut Raster, foot: Tiles);
+    fn occludes(&self) -> bool;
     fn ends(&self, foot: Tiles) -> [End; 2];
     fn uses(&self) -> &'static Uses;
     fn ready(&self, r: &mut Raster, facing: Facing, at: (f32, f32, f32));
@@ -223,6 +231,10 @@ impl<R: Rules> Erased for R {
 
     fn draw_table(&self, r: &mut Raster, foot: Tiles) {
         Rules::draw_table(self, r, foot);
+    }
+
+    fn occludes(&self) -> bool {
+        Rules::occludes(self)
     }
 
     fn ends(&self, foot: Tiles) -> [End; 2] {
@@ -308,6 +320,11 @@ impl Game {
 
     pub fn draw_table(self, r: &mut Raster, foot: Tiles) {
         self.0.draw_table(r, foot);
+    }
+
+    /// Whether the table hides the agents behind it.
+    pub fn occludes(self) -> bool {
+        self.0.occludes()
     }
 
     /// The first and second player's places for a table standing on `foot`.
