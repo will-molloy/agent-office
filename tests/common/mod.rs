@@ -153,7 +153,7 @@ pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
 /// Asserts that the office drawn in the theme called `theme` matches its saved
 /// screenshot.
 pub fn assert_office_screenshots(theme: &str) {
-    let screenshot = office_screenshot(&office(), &[]);
+    let screenshot = office_screenshot(&office(), &["--office-theme", theme]);
 
     assert_screenshot(theme, &screenshot);
 }
