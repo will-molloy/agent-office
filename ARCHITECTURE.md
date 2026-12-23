@@ -41,12 +41,10 @@ flowchart TB
 ## Domain model
 
 - An agent is a coding session or one of its subagents, and each has one transcript.
-- `AgentState` is mutable, and only the watch thread uses it.
-  - `AgentState::apply` updates it with each transcript line.
+- `AgentState::apply` folds each transcript line into the agent's mutable state.
   - `classify` picks the room for each tool call, using the first match in its `RULES` table.
   - `tool_summary` shortens the call to its tool name and a short target.
-- `Agent` is immutable, and the main thread draws from it.
-  - `Agent::from` builds a new one whenever the state changes.
+- `Agent::from` builds an immutable `Agent` from the state.
 - `Presence::of` says where the agent is at a given time: at its desk, in the Idle room or gone home.
 - `Attention::of` says what the agent needs from the person, using the first match in its `RULES` table.
 
