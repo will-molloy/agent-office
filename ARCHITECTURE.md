@@ -78,3 +78,4 @@ flowchart TB
 - `scene` draws the rooms and moves the agents, and `graphics` sends the pictures to the terminal.
 - Each room is drawn once and cached, and the agents are drawn on top.
 - Agents walk between places instead of jumping.
+- The theme can be changed with `--office-theme`.
