@@ -2,6 +2,7 @@
 
 pub mod draw;
 pub mod motion;
+pub mod outfit;
 pub mod pairing;
 pub mod pose;
 pub mod retier;

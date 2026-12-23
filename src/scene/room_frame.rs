@@ -171,7 +171,7 @@ pub fn of<'a>(
             }
         };
         let look = Look {
-            colours: Colours::of(id, want.robot),
+            colours: Colours::of(&layout.camera.theme.outfit, id, want.robot),
             pose,
             facing,
             frame,

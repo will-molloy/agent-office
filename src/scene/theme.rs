@@ -8,6 +8,7 @@ mod classic;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
+use crate::scene::avatar::outfit::Outfit;
 use crate::scene::game::Game;
 use crate::scene::palette::Palette;
 use crate::scene::props::{Furnishings, Rooms};
@@ -33,6 +34,9 @@ pub struct Theme {
 
     /// The props each room stands along its walls.
     pub rooms: Rooms,
+
+    /// What every agent wears, robots included.
+    pub outfit: Outfit,
 
     /// The Idle room's drinks machines and couch sets.
     pub furnishings: Furnishings,

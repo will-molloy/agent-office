@@ -1,6 +1,7 @@
 //! The classic office: cool blue-grey walls over a checkered floor in each
 //! room's accent, and warm wood furniture.
 
+use crate::scene::avatar::outfit::Outfit;
 use crate::scene::palette::Palette;
 use crate::scene::props::{
     Furnishings, Rooms, Sided, Walls, arcade, big_screen, bookshelf, bug_board, cabinets,
@@ -18,6 +19,19 @@ pub static THEME: Theme = Theme {
         floor: FloorPattern::Checker,
         wall: WallFinish::Plain,
         openings: Openings::Windows,
+    },
+    outfit: Outfit {
+        shirts: &[
+            (74, 140, 255),
+            (224, 72, 72),
+            (60, 179, 113),
+            (155, 89, 182),
+            (255, 159, 64),
+            (32, 178, 170),
+        ],
+        trousers: (52, 60, 92),
+        over: None,
+        headwear: None,
     },
     furnishings: Furnishings {
         cooler: drinks::cooler,

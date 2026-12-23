@@ -4,6 +4,7 @@
 use image::RgbaImage;
 
 use crate::scene::acts::Act;
+use crate::scene::avatar::outfit::{Head, Outfit};
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::game::Game;
@@ -13,8 +14,6 @@ use crate::scene::theme::Theme;
 
 #[rustfmt::skip]
 const HAIR: [Rgb; 6] = [(90, 58, 26), (34, 34, 40), (232, 192, 80), (200, 96, 42), (160, 160, 168), (59, 36, 18)];
-#[rustfmt::skip]
-const SHIRTS: [Rgb; 6] = [(74, 140, 255), (224, 72, 72), (60, 179, 113), (155, 89, 182), (255, 159, 64), (32, 178, 170)];
 const SKINS: [Rgb; 4] = [
     (242, 192, 154),
     (198, 134, 66),
@@ -47,9 +46,10 @@ pub struct Colours {
 }
 
 impl Colours {
-    pub fn of(seed: u64, robot: bool) -> Colours {
+    /// The colours `seed` picks for an agent wearing `outfit`.
+    pub fn of(outfit: &Outfit, seed: u64, robot: bool) -> Colours {
         let pick = |n: usize, shift: u32| (seed >> shift) as usize % n;
-        let shirt = SHIRTS[pick(SHIRTS.len(), 0)];
+        let shirt = outfit.shirts[pick(outfit.shirts.len(), 0)];
         let (hair, skin) = match robot {
             true => (ROBOT_HAIR, ROBOT_SKIN),
             false => (HAIR[pick(HAIR.len(), 8)], SKINS[pick(SKINS.len(), 16)]),
@@ -90,7 +90,16 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
         Facing::Left | Facing::Right => eye(x + 0.08 * toward),
         Facing::Up => {}
     }
+    let worn = Head {
+        facing,
+        at: (x, y, neck),
+        hair: colours.hair,
+        robot: colours.robot,
+    };
     if colours.robot {
+        if let Some(headwear) = r.theme.outfit.headwear {
+            headwear(r, &worn);
+        }
         let stalk = (h1, h1 + 0.14);
         r.cuboid((x - 0.02, x + 0.02), (y - 0.02, y + 0.02), stalk, p.metal);
         let tip = (h1 + 0.14, h1 + 0.2);
@@ -115,6 +124,9 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
     };
     if let Some((xs, z)) = back {
         r.on_front(face + 0.01, xs, (z, h1 - 0.07), colours.hair);
+    }
+    if let Some(headwear) = r.theme.outfit.headwear {
+        headwear(r, &worn);
     }
 }
 
@@ -240,9 +252,10 @@ mod tests {
 
     #[test]
     fn robots_have_robot_skin_and_hair() {
-        let robot = Colours::of(7, true);
+        let outfit = &crate::scene::theme::DEFAULT.outfit;
+        let robot = Colours::of(outfit, 7, true);
 
         assert_eq!((robot.hair, robot.skin), (ROBOT_HAIR, ROBOT_SKIN));
-        assert_eq!(Colours::of(0x0102_0304, false).hair, HAIR[3]);
+        assert_eq!(Colours::of(outfit, 0x0102_0304, false).hair, HAIR[3]);
     }
 }

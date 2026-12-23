@@ -383,7 +383,7 @@ mod tests {
         let room = Room::Department(Department::Dev);
         let layout = Layout::new(Camera::new(room, 2, 600, 300));
         let look = Look {
-            colours: Colours::of(1, false),
+            colours: Colours::of(&crate::scene::theme::DEFAULT.outfit, 1, false),
             pose: Pose::Desk,
             facing: Facing::Down,
             frame: 0,
@@ -433,7 +433,7 @@ mod tests {
         let room = Room::Department(Department::Dev);
         let fit = Camera::new(room, 2, 600, 300);
         let look = Look {
-            colours: Colours::of(1, false),
+            colours: Colours::of(&crate::scene::theme::DEFAULT.outfit, 1, false),
             pose: Pose::Desk,
             facing: Facing::Down,
             frame: 0,
