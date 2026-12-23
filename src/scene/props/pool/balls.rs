@@ -5,6 +5,7 @@ use crate::scene::camera::Scale;
 use crate::scene::desk::DESK_TOP;
 use crate::scene::props::pool::positions::{Along, Edge, Position, TABLE};
 use crate::scene::raster::{Raster, Rgb};
+use crate::scene::theme::Theme;
 
 /// How far across, up and down from the table's middle its balls reach, in tiles.
 const RACK: (f32, f32, f32) = (TABLE.0 / 2.0, 1.5, 0.7);
@@ -66,8 +67,8 @@ const COLOURS: [Rgb; 4] = [
 ];
 
 /// A pool table's balls as a sprite anchored at the table's middle.
-pub fn sprite(scale: Scale, balls: Balls) -> Sprite {
-    canvas(scale, RACK, |r| rack(r, balls))
+pub fn sprite(theme: &Theme, scale: Scale, balls: Balls) -> Sprite {
+    canvas(theme, scale, RACK, |r| rack(r, balls))
 }
 
 /// A pool table's balls. The cue ball meets the object ball nearest it

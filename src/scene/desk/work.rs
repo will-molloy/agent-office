@@ -16,25 +16,31 @@ pub enum Gesture {
     LeanBack,
 }
 
-const fn desk(g: Gesture) -> gesture::Gesture {
-    gesture::Gesture::Desk(g)
-}
+/// Typing, which gives the arms their typing bob and holds nothing.
+pub const TYPE: gesture::Gesture =
+    gesture::Gesture::bare("desk: type", |m| shape(Gesture::Type, m));
+
+const READ_SCREEN: gesture::Gesture =
+    gesture::Gesture::bare("desk: read screen", |m| shape(Gesture::ReadScreen, m));
+
+const USE_MOUSE: gesture::Gesture =
+    gesture::Gesture::bare("desk: use mouse", |m| shape(Gesture::UseMouse, m));
+
+const LEAN_BACK: gesture::Gesture =
+    gesture::Gesture::bare("desk: lean back", |m| shape(Gesture::LeanBack, m));
 
 pub const USES: Uses = Uses {
     stops: &[],
     actions: &[
-        Action::Solo(here(desk(Gesture::ReadScreen))),
-        Action::Solo(here(desk(Gesture::UseMouse))),
-        Action::Solo(here(gesture::Gesture::Sip)),
-        Action::Solo(here(desk(Gesture::LeanBack))),
-        Action::Paired(
-            here(gesture::Gesture::Chat),
-            after(2, here(gesture::Gesture::Chat)),
-        ),
+        Action::Solo(here(READ_SCREEN)),
+        Action::Solo(here(USE_MOUSE)),
+        Action::Solo(here(gesture::SIP)),
+        Action::Solo(here(LEAN_BACK)),
+        Action::Paired(here(gesture::CHAT), after(2, here(gesture::CHAT))),
     ],
     pair_every: 5,
     play: Play::Sometimes {
-        rest: Some(desk(Gesture::Type)),
+        rest: Some(TYPE),
         first: None,
     },
 };

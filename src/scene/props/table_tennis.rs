@@ -3,22 +3,26 @@
 pub mod ball;
 pub mod game;
 pub mod handover;
+pub mod rules;
+
+pub use rules::GAME;
 
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::layout::{Facing, Tiles};
-use crate::scene::raster::{METAL, PAPER, Raster, Rgb, WOOD, light};
+use crate::scene::raster::{Raster, Rgb, light};
 use crate::scene::uses::{Action, Play, Uses, here};
 
 /// The table side on, standing on `foot`.
 pub fn table(r: &mut Raster, foot: Tiles) {
     let Tiles { x0, x1, y0, y1 } = foot;
+    let p = r.palette;
     let centre = (x0 + x1) / 2.0;
     for lx in [x0 + 0.2, x1 - 0.28] {
         let leg = (0.0, DESK_TOP - 0.08);
-        r.cuboid((lx, lx + 0.08), (y1 - 0.15, y1 - 0.07), leg, METAL);
+        r.cuboid((lx, lx + 0.08), (y1 - 0.15, y1 - 0.07), leg, p.metal);
     }
     r.cuboid(
         (x0, x1),
@@ -27,9 +31,9 @@ pub fn table(r: &mut Raster, foot: Tiles) {
         (40, 120, 80),
     );
     let middle = (y0 + y1) / 2.0;
-    r.flat((x0, x1), (middle - 0.03, middle + 0.03), DESK_TOP, PAPER);
+    r.flat((x0, x1), (middle - 0.03, middle + 0.03), DESK_TOP, p.paper);
     let net = ((centre - 0.05, centre + 0.05), (y0 - 0.05, y1 + 0.05));
-    r.cuboid(net.0, net.1, (DESK_TOP, DESK_TOP + 0.16), light(METAL));
+    r.cuboid(net.0, net.1, (DESK_TOP, DESK_TOP + 0.16), light(p.metal));
 }
 
 pub const BALL: Rgb = (250, 250, 244);
@@ -85,18 +89,54 @@ pub enum Gesture {
     Fetch,
 }
 
-const fn tt(g: Gesture) -> gesture::Gesture {
-    gesture::Gesture::TableTennis(g)
+const SERVE: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: serve",
+    |m| shape(Gesture::Serve, m),
+    |a, r, layer| draw(Gesture::Serve, a, r, layer),
+);
+
+const HIT_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: hit",
+    |m| shape(Gesture::Hit, m),
+    |a, r, layer| draw(Gesture::Hit, a, r, layer),
+);
+
+const READY_TO_HIT: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: ready",
+    |m| shape(Gesture::Ready, m),
+    |a, r, layer| draw(Gesture::Ready, a, r, layer),
+);
+
+const MISS_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: miss",
+    |m| shape(Gesture::Miss, m),
+    |a, r, layer| draw(Gesture::Miss, a, r, layer),
+);
+
+const FETCH_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: fetch",
+    |m| shape(Gesture::Fetch, m),
+    |a, r, layer| draw(Gesture::Fetch, a, r, layer),
+);
+
+impl Gesture {
+    /// The gesture as agents play it.
+    pub const fn played(self) -> gesture::Gesture {
+        match self {
+            Gesture::Serve => SERVE,
+            Gesture::Hit => HIT_BALL,
+            Gesture::Ready => READY_TO_HIT,
+            Gesture::Miss => MISS_BALL,
+            Gesture::Fetch => FETCH_BALL,
+        }
+    }
 }
 
 /// A game's actions say only that its two players stand at their places and
 /// play together. The game picks each beat's gesture.
 pub const USES: Uses = Uses {
     stops: &[],
-    actions: &[Action::Paired(
-        here(tt(Gesture::Ready)),
-        here(tt(Gesture::Ready)),
-    )],
+    actions: &[Action::Paired(here(READY_TO_HIT), here(READY_TO_HIT))],
     pair_every: 1,
     play: Play::Always,
 };
@@ -145,7 +185,8 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
 /// A paddle in `hand`, its face to the viewer.
 fn paddle(r: &mut Raster, a: &Actor, hand: Fuz) {
     let (pf, pu, pz) = (hand.0 + 0.03, hand.1, hand.2);
-    a.card(r, (pf, pu), (0.04, 0.03), (pz - 0.04, pz + 0.04), WOOD);
+    let wood = r.palette.wood;
+    a.card(r, (pf, pu), (0.04, 0.03), (pz - 0.04, pz + 0.04), wood);
     let face = (pz + 0.02, pz + 0.18);
     a.card(r, (pf + 0.03, pu), (0.12, 0.04), face, PADDLE);
 }

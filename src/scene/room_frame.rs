@@ -15,10 +15,10 @@ use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::avatar::whereabouts::{Rooms, Seen};
 use crate::scene::camera::{Camera, SUB};
 use crate::scene::floor::Wanted;
+use crate::scene::game::{Opaque, Walk};
 use crate::scene::game_table::{GameTable, OnTable, tables};
+use crate::scene::glow;
 use crate::scene::layout::{Facing, Fixture, Layout, Place};
-use crate::scene::props::pool::balls::Balls;
-use crate::scene::props::pool::game::Turn;
 use crate::scene::route::Point;
 use crate::scene::settled::{Settled, Spot, index, partner, settled};
 use crate::scene::tiers::Crossfade;
@@ -34,8 +34,8 @@ pub struct Drawn<'a> {
     pub x: i32,
     pub y: i32,
 
-    /// The balls the pool game it plays leaves on its table.
-    pub pool: Option<Balls>,
+    /// What the game it plays leaves on its table.
+    pub scene: Option<Opaque>,
 }
 
 impl Drawn<'_> {
@@ -59,6 +59,9 @@ pub struct RoomFrame<'a> {
 
     /// Each of the layout's game tables, with what it shows this frame.
     pub tables: Vec<(GameTable, Option<OnTable>)>,
+
+    /// The beat the room's glows are on, which stays 0 for a room with none.
+    pub glow_beat: u8,
 }
 
 /// Where the settled avatar `me` at `place`, in `spot`, stands and what it
@@ -71,18 +74,19 @@ fn act_at(
     others: &HashMap<Spot, Settled>,
     seated: Option<&Seated>,
     now: Duration,
-) -> (Point, Option<Act>, Option<Turn>) {
+) -> (Point, Option<Act>, Option<Walk>, Option<Opaque>) {
     let partner = partner(place, spot, me, others).map(|(p, _)| p);
     let first = place.partner.is_none_or(|p| index(spot) < p);
     let at = (place.x, place.y);
     match shown(place.fixture, at, me.stay, first, partner, seated, now) {
         Some(Shown {
-            pool: Some(turn),
+            walk: Some(walk),
             act,
+            scene,
             ..
-        }) => (turn.at, act, Some(turn)),
-        Some(Shown { m, act, pool: None }) => (acting(place, m), act, None),
-        None => (at, None, None),
+        }) => (walk.at, act, Some(walk), scene),
+        Some(Shown { m, act, scene, .. }) => (acting(place, m), act, None, scene),
+        None => (at, None, None, None),
     }
 }
 
@@ -112,6 +116,10 @@ pub fn of<'a>(
         more: 0,
         agents: Vec::new(),
         tables: Vec::new(),
+        glow_beat: match shown.layout.glows.is_empty() {
+            true => 0,
+            false => (beat % u64::from(glow::BEATS)) as u8,
+        },
     });
     let working: HashMap<&Path, bool> = wanted.iter().map(|w| (w.id, w.working)).collect();
     let settled =
@@ -127,35 +135,27 @@ pub fn of<'a>(
         let layout = &rooms[avatar.room.index()].layout;
         let here = &settled[avatar.room.index()];
         let placed = |place: &Place, spot: Spot| {
-            let (at, act, turn) = match here.get(&spot) {
+            let (at, act, walk, scene) = match here.get(&spot) {
                 Some(&me) => act_at(place, spot, me, here, avatar.seated.as_ref(), now),
-                None => ((place.x, place.y), None, None),
+                None => ((place.x, place.y), None, None, None),
             };
             let start = act.and_then(|a| a.phase).map_or(id, u64::from);
             let beat = if act.is_some() { beat_of(now) } else { beat };
             let frame = (beat.wrapping_add(start) % 4) as u8;
 
-            // A pool player walking about its table steps through the walk cycle.
-            let (pose, facing, frame) = match turn {
-                Some(Turn {
+            // A player its game walks about its table steps through the walk cycle.
+            let (pose, facing, frame) = match walk {
+                Some(Walk {
                     stride: Some(stride),
                     facing,
                     ..
                 }) => (Pose::Walk, facing, stride),
-                Some(Turn { facing, .. }) => (pose(place.fixture), facing, frame),
+                Some(Walk { facing, .. }) => (pose(place.fixture), facing, frame),
                 None => (pose(place.fixture), place.facing, frame),
             };
-            (
-                avatar.room,
-                pose,
-                facing,
-                frame,
-                act,
-                at,
-                turn.and_then(|t| t.balls),
-            )
+            (avatar.room, pose, facing, frame, act, at, scene)
         };
-        let (room, pose, facing, frame, act, (x, y), pool) = match avatar.seen(now, rooms) {
+        let (room, pose, facing, frame, act, (x, y), scene) = match avatar.seen(now, rooms) {
             Some(Seen::At { seat, .. }) => {
                 placed(&layout.places[seat.place], Spot::Place(seat.place))
             }
@@ -179,7 +179,7 @@ pub fn of<'a>(
             }
         };
         let look = Look {
-            colours: Colours::of(id, want.robot),
+            colours: Colours::of(&layout.camera.theme.outfit, id, want.robot),
             pose,
             facing,
             frame,
@@ -196,7 +196,7 @@ pub fn of<'a>(
             look,
             x,
             y,
-            pool,
+            scene,
         });
     }
     for frame in &mut frames {

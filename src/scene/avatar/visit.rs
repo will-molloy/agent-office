@@ -128,7 +128,7 @@ impl Avatar {
             return None;
         }
         let props = layout.props.iter().enumerate();
-        let free: Vec<(usize, Prop)> = props
+        let free: Vec<(usize, &'static Prop)> = props
             .filter_map(|(i, p)| match p.fixture {
                 Fixture::Prop(prop) if !taken.contains(&i) => Some((i, prop)),
                 _ => None,

@@ -2,6 +2,7 @@
 
 pub mod draw;
 pub mod motion;
+pub mod outfit;
 pub mod pairing;
 pub mod pose;
 pub mod retier;
@@ -18,7 +19,7 @@ use crate::scene::avatar::whereabouts::{
     Entrance, Exit, Goal, Rooms, Seat, Seen, Spot, Visit, Whereabouts,
 };
 use crate::scene::floor::Shown;
-use crate::scene::layout::{Drink, Facing};
+use crate::scene::layout::{Drink, Facing, Fixture};
 use crate::scene::route::Point;
 use crate::scene::walk::Walk;
 
@@ -107,7 +108,12 @@ impl Avatar {
     fn standing(&self, shown: &Shown, seat: Seat, now: Duration) -> Spot {
         let place = &shown.layout.places[seat.place];
         let first = place.partner.is_none_or(|p| seat.place < p);
-        let feet = self.seated.as_ref().and_then(|s| s.feet(place, first, now));
+        let feet = match (place.fixture, self.seated.as_ref()) {
+            (Fixture::Game(game), Some(seated)) => {
+                game.feet(seated, (place.x, place.y), first, now)
+            }
+            _ => None,
+        };
         match feet {
             Some(at) => (at, place.piece),
             None => self.at_seat(shown, seat),

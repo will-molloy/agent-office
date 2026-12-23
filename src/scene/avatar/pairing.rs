@@ -15,13 +15,8 @@ use crate::scene::avatar::Avatar;
 use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::avatar::whereabouts::Rooms;
 use crate::scene::floor::Wanted;
-use crate::scene::layout::{Fixture, Game, Place};
-use crate::scene::props::pool::game::{Game as PoolGame, Player};
-use crate::scene::props::pool::handover as pool;
-use crate::scene::props::pool::positions::Stand;
-use crate::scene::props::table_tennis::game::{End, Game as TableTennisGame};
-use crate::scene::props::table_tennis::handover as table_tennis;
-use crate::scene::route::Point;
+use crate::scene::game::{Game, Opaque, Rules};
+use crate::scene::layout::Fixture;
 use crate::scene::settled::{Settled, Spot, partner, settled};
 
 /// An avatar's record at a game table.
@@ -35,131 +30,61 @@ pub struct Table<C> {
     pub course: C,
 }
 
-/// An avatar's record, by the game it plays.
+/// An avatar's record, with the game it is for. Only that game can read its
+/// course.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Seated {
-    Pool(Table<pool::Course>),
-    TableTennis(Table<table_tennis::Course>),
+pub struct Seated {
+    game: Game,
+    table: Table<Opaque>,
 }
 
 impl Seated {
-    /// Where the avatar at `place` stands at `now`, when its game says.
-    pub fn feet(&self, place: &Place, first: bool, now: Duration) -> Option<Point> {
-        let Seated::Pool(table) = self else {
+    fn new<R: Rules>(game: Game, table: Table<R::Course>) -> Seated {
+        Seated {
+            game,
+            table: Table {
+                stay: table.stay,
+                with: table.with,
+                course: Opaque::new(table.course),
+            },
+        }
+    }
+
+    /// The record as `rules` read it, when it is for their game.
+    fn of<R: Rules>(&self, rules: &R) -> Option<Table<R::Course>> {
+        if self.game.name() != rules.name() {
             return None;
-        };
-        let centre = pool_centre((place.x, place.y), first);
-        Some(pool::play(&table.course, player(first), centre, now).at)
-    }
-}
-
-/// The middle of the pool table whose player at the first or second place
-/// arrives at `at`.
-pub fn pool_centre(at: Point, first: bool) -> Point {
-    let (x, y) = Stand::Shooting(player(first).place()).offset();
-    (at.0 - x, at.1 - y)
-}
-
-fn player(first: bool) -> Player {
-    match first {
-        true => Player::First,
-        false => Player::Second,
-    }
-}
-
-fn end(first: bool) -> End {
-    match first {
-        true => End::First,
-        false => End::Second,
-    }
-}
-
-/// A game's course, as a table keeps it.
-trait Followed: Copy + Sized {
-    /// The course of a player at its place, alone, for `stay`.
-    fn alone(stay: Stay, first: bool) -> Self;
-
-    /// Whether the player is finishing an earlier game on `beat`.
-    fn finishing(&self, beat: u64) -> bool;
-
-    /// The course after the partner leaves on `beat`.
-    fn part(self, first: bool, beat: u64) -> Self;
-
-    /// The courses of the older and newer player after they meet on `beat`.
-    fn join(older: (Self, bool), newer: (Self, bool), shared: u64, beat: u64) -> [Self; 2];
-
-    fn seen(seated: &Seated) -> Option<&Table<Self>>;
-    fn seat(table: Table<Self>) -> Seated;
-}
-
-impl Followed for pool::Course {
-    fn alone(stay: Stay, first: bool) -> Self {
-        pool::Course::new(PoolGame::practising(stay.seed, stay.arrived, player(first)))
-    }
-
-    fn finishing(&self, beat: u64) -> bool {
-        self.leading(beat)
-    }
-
-    fn part(self, first: bool, beat: u64) -> Self {
-        pool::part(self, player(first), beat)
-    }
-
-    fn join(older: (Self, bool), newer: (Self, bool), shared: u64, beat: u64) -> [Self; 2] {
-        let players = |(course, first): (Self, bool)| (course, player(first));
-        pool::join(players(older), players(newer), shared, beat)
-    }
-
-    fn seen(seated: &Seated) -> Option<&Table<Self>> {
-        match seated {
-            Seated::Pool(table) => Some(table),
-            Seated::TableTennis(_) => None,
         }
+        let course = *self.table.course.get::<R::Course>()?;
+        Some(Table {
+            stay: self.table.stay,
+            with: self.table.with,
+            course,
+        })
     }
 
-    fn seat(table: Table<Self>) -> Seated {
-        Seated::Pool(table)
-    }
-}
-
-impl Followed for table_tennis::Course {
-    fn alone(_: Stay, _: bool) -> Self {
-        table_tennis::Course::new(TableTennisGame::Alone)
-    }
-
-    fn finishing(&self, beat: u64) -> bool {
-        self.leading(beat)
-    }
-
-    fn part(self, first: bool, beat: u64) -> Self {
-        table_tennis::part(self, end(first), beat)
-    }
-
-    fn join(_: (Self, bool), _: (Self, bool), shared: u64, beat: u64) -> [Self; 2] {
-        [table_tennis::join(shared, beat); 2]
-    }
-
-    fn seen(seated: &Seated) -> Option<&Table<Self>> {
-        match seated {
-            Seated::TableTennis(table) => Some(table),
-            Seated::Pool(_) => None,
-        }
-    }
-
-    fn seat(table: Table<Self>) -> Seated {
-        Seated::TableTennis(table)
+    /// The course `rules` follow, when the record is for their game.
+    pub fn course<R: Rules>(&self, rules: &R) -> Option<R::Course> {
+        self.of(rules).map(|table| table.course)
     }
 }
 
 /// An avatar's table for `stay`, from its record when that is for the stay.
-fn recorded<C: Followed>(avatar: Option<&Avatar>, stay: Stay, first: bool) -> Table<C> {
-    let record = avatar.and_then(|a| a.seated.as_ref()).and_then(C::seen);
+fn recorded<R: Rules>(
+    rules: &R,
+    avatar: Option<&Avatar>,
+    stay: Stay,
+    first: bool,
+) -> Table<R::Course> {
+    let record = avatar
+        .and_then(|a| a.seated.as_ref())
+        .and_then(|s| s.of(rules));
     match record {
-        Some(table) if table.stay == stay => table.clone(),
+        Some(table) if table.stay == stay => table,
         _ => Table {
             stay,
             with: None,
-            course: C::alone(stay, first),
+            course: rules.alone(stay, first),
         },
     }
 }
@@ -172,20 +97,21 @@ struct Side<C> {
 
 /// Both sides brought up to `beat`: a side whose partner changed finishes
 /// its game with the old one, and two sides free of old games begin a game.
-fn advance<C: Followed>(
-    sides: (Side<C>, Option<Side<C>>),
+fn advance<R: Rules>(
+    rules: &R,
+    sides: (Side<R::Course>, Option<Side<R::Course>>),
     shared: Option<u64>,
     beat: u64,
-) -> (Table<C>, Option<Table<C>>) {
+) -> (Table<R::Course>, Option<Table<R::Course>>) {
     let (mine, theirs) = sides;
     let agreed = shared.is_some()
         && mine.table.with == shared
         && theirs.as_ref().is_none_or(|t| t.table.with == shared);
-    let parted = |side: Side<C>| match (agreed, side.table.with) {
+    let parted = |side: Side<R::Course>| match (agreed, side.table.with) {
         (false, Some(_)) => Side {
             table: Table {
                 with: None,
-                course: side.table.course.part(side.first, beat),
+                course: rules.part(side.table.course, side.first, beat),
                 ..side.table
             },
             ..side
@@ -196,17 +122,18 @@ fn advance<C: Followed>(
     let Some(theirs) = theirs else {
         return (mine.table, None);
     };
-    let free = |s: &Side<C>| s.table.with.is_none() && !s.table.course.finishing(beat);
+    let free =
+        |s: &Side<R::Course>| s.table.with.is_none() && !rules.finishing(&s.table.course, beat);
     let Some(shared) = shared.filter(|_| free(&mine) && free(&theirs)) else {
         return (mine.table, Some(theirs.table));
     };
-    let rank = |s: &Side<C>| (s.table.stay.arrived, s.table.stay.seed);
+    let rank = |s: &Side<R::Course>| (s.table.stay.arrived, s.table.stay.seed);
     let mine_older = rank(&mine) <= rank(&theirs);
     let (older, newer) = match mine_older {
         true => (&mine, &theirs),
         false => (&theirs, &mine),
     };
-    let joined = C::join(
+    let joined = rules.join(
         (older.table.course, older.first),
         (newer.table.course, newer.first),
         shared,
@@ -255,13 +182,7 @@ pub fn track(
                 continue;
             }
             let theirs = other.map(|(p, o)| (p.shared, o));
-            let found = match game {
-                Game::Pool => advance_at::<pool::Course>(avatars, me, first, theirs, now),
-                Game::TableTennis => {
-                    advance_at::<table_tennis::Course>(avatars, me, first, theirs, now)
-                }
-            };
-            changes.extend(found);
+            changes.extend(game.advance(avatars, me, first, theirs, now));
         }
     }
     for (path, seated) in changes {
@@ -274,7 +195,9 @@ pub fn track(
 /// The records `me` and its partner `theirs`, with what they share, have
 /// at `now`, when they differ from what the avatars hold. `first` says
 /// whether `me` is at the lower-numbered place.
-fn advance_at<C: Followed>(
+pub fn advance_at<R: Rules>(
+    rules: &R,
+    game: Game,
     avatars: &BTreeMap<PathBuf, Avatar>,
     me: Settled,
     first: bool,
@@ -282,15 +205,15 @@ fn advance_at<C: Followed>(
     now: Duration,
 ) -> Vec<(PathBuf, Seated)> {
     let side = |s: Settled, first| Side {
-        table: recorded::<C>(avatars.get(s.path), s.stay, first),
+        table: recorded(rules, avatars.get(s.path), s.stay, first),
         first,
     };
     let sides = (side(me, first), theirs.map(|(_, o)| side(o, !first)));
     let shared = theirs.map(|(shared, _)| shared);
-    let (mine, others) = advance(sides, shared, beat_of(now));
+    let (mine, others) = advance(rules, sides, shared, beat_of(now));
     let mut changed = Vec::new();
-    let mut keep = |s: Settled, table: Table<C>| {
-        let seated = C::seat(table);
+    let mut keep = |s: Settled, table: Table<R::Course>| {
+        let seated = Seated::new::<R>(game, table);
         let held = avatars.get(s.path).and_then(|a| a.seated.as_ref());
         if held != Some(&seated) {
             changed.push((s.path.to_path_buf(), seated));
@@ -308,6 +231,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::scene::floor::Floor;
+    use crate::scene::route::Point;
     use crate::scene::view::View;
 
     use super::*;

@@ -5,13 +5,16 @@ pub mod game;
 pub mod handover;
 pub mod positions;
 pub mod rest;
+pub mod rules;
+
+pub use rules::GAME;
 
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
 use crate::scene::layout::{Facing, Tiles};
-use crate::scene::raster::{Raster, Rgb, WOOD, dark};
+use crate::scene::raster::{Raster, Rgb, dark};
 use crate::scene::uses::{Action, Play, Uses, here};
 
 const FELT: Rgb = (50, 150, 90);
@@ -19,9 +22,15 @@ const FELT: Rgb = (50, 150, 90);
 /// The table side on, standing on `foot`.
 pub fn table(r: &mut Raster, foot: Tiles) {
     let Tiles { x0, x1, y0, y1 } = foot;
+    let p = r.palette;
     let base = (0.0, DESK_TOP - 0.17);
-    r.cuboid((x0 + 0.2, x1 - 0.2), (y1 - 0.3, y1 - 0.2), base, WOOD);
-    r.cuboid((x0, x1), (y0, y1), (DESK_TOP - 0.17, DESK_TOP), dark(WOOD));
+    r.cuboid((x0 + 0.2, x1 - 0.2), (y1 - 0.3, y1 - 0.2), base, p.wood);
+    r.cuboid(
+        (x0, x1),
+        (y0, y1),
+        (DESK_TOP - 0.17, DESK_TOP),
+        dark(p.wood),
+    );
     r.flat(
         (x0 + 0.12, x1 - 0.12),
         (y0 + 0.12, y1 - 0.12),
@@ -61,16 +70,56 @@ pub enum Gesture {
     Chalk,
 }
 
-const POOL_CHALK: gesture::Gesture = gesture::Gesture::Pool(Gesture::Chalk);
-const POOL_WAIT: gesture::Gesture = gesture::Gesture::Pool(Gesture::Wait);
+const SHOOT: gesture::Gesture = gesture::Gesture::new(
+    "pool: shoot",
+    |m| shape(Gesture::Shoot, m),
+    |a, r, layer| draw(Gesture::Shoot, a, r, layer),
+);
+
+const LINE_UP: gesture::Gesture = gesture::Gesture::new(
+    "pool: line up",
+    |m| shape(Gesture::LineUp, m),
+    |a, r, layer| draw(Gesture::LineUp, a, r, layer),
+);
+
+const AIM: gesture::Gesture = gesture::Gesture::new(
+    "pool: aim",
+    |m| shape(Gesture::Aim, m),
+    |a, r, layer| draw(Gesture::Aim, a, r, layer),
+);
+
+const WAIT: gesture::Gesture = gesture::Gesture::new(
+    "pool: wait",
+    |m| shape(Gesture::Wait, m),
+    |a, r, layer| draw(Gesture::Wait, a, r, layer),
+);
+
+const CHALK_CUE: gesture::Gesture = gesture::Gesture::new(
+    "pool: chalk",
+    |m| shape(Gesture::Chalk, m),
+    |a, r, layer| draw(Gesture::Chalk, a, r, layer),
+);
+
+impl Gesture {
+    /// The gesture as agents play it.
+    pub const fn played(self) -> gesture::Gesture {
+        match self {
+            Gesture::Shoot => SHOOT,
+            Gesture::LineUp => LINE_UP,
+            Gesture::Aim => AIM,
+            Gesture::Wait => WAIT,
+            Gesture::Chalk => CHALK_CUE,
+        }
+    }
+}
 
 /// A game's actions say only where its players stand and whether one
 /// practises or two play. The game picks each loop's gesture.
 pub const USES: Uses = Uses {
     stops: &[],
     actions: &[
-        Action::Solo(here(POOL_CHALK)),
-        Action::Paired(here(POOL_WAIT), here(POOL_WAIT)),
+        Action::Solo(here(CHALK_CUE)),
+        Action::Paired(here(WAIT), here(WAIT)),
     ],
     pair_every: 1,
     play: Play::Always,
@@ -143,6 +192,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
         return;
     }
     let hand = a.hand();
+    let wood = r.palette.wood;
     match g {
         Gesture::Chalk => {
             a.line(r, (0.06, -0.26, 0.02), (0.06, -0.26, 1.5), CUE);
@@ -157,7 +207,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
             stroke => {
                 let (butt, tip) = cue_line(stroke, a.facing);
                 a.line(r, butt, tip, CUE);
-                a.line(r, butt, along((butt, tip), 0.2), dark(WOOD));
+                a.line(r, butt, along((butt, tip), 0.2), dark(wood));
             }
         },
     }

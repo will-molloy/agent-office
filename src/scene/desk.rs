@@ -10,9 +10,7 @@ use crate::domain::room::Room;
 use crate::scene::growth::DESK_W;
 use crate::scene::layout::Facing;
 use crate::scene::layout::department::DESK_D;
-use crate::scene::raster::{
-    BOOKS, CODE, DARK, FLASKS, METAL, ON, PAPER, PRINT, Raster, Rgb, SCREEN, WOOD, dark, light,
-};
+use crate::scene::raster::{Raster, dark, light};
 
 /// How high a desk's top is, in tiles. Every table and counter agents use is this high.
 pub const DESK_TOP: f32 = 0.8;
@@ -21,11 +19,6 @@ pub const DESK_TOP: f32 = 0.8;
 /// to the agent's right of its seat the mouse is, in tiles.
 const SIDE_SLOT: f32 = 0.66;
 pub const MOUSE_ACROSS: f32 = 0.36;
-
-const LEDS: [Rgb; 3] = [ON, ON, (240, 80, 70)];
-const TABLET: Rgb = (90, 120, 200);
-const MUG: Rgb = (210, 80, 70);
-const COFFEE: Rgb = (90, 60, 40);
 
 /// Something on or under a desk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +104,7 @@ impl Desk {
 
 /// A desk with its back-left corner at `(x, y)`, for an agent facing `facing`.
 pub fn desk(r: &mut Raster, room: Room, (x, y): (f32, f32), facing: Facing) {
+    let p = r.palette;
     let (x0, x1, y0, y1) = (x + 0.04, x + DESK_W - 0.04, y, y + DESK_D);
     let top = DESK_TOP - 0.08;
     let shown = facing == Facing::Up;
@@ -132,10 +126,10 @@ pub fn desk(r: &mut Raster, room: Room, (x, y): (f32, f32), facing: Facing) {
     }
     for lx in [x0, x1 - 0.08] {
         for ly in [y0, y1 - 0.08] {
-            r.cuboid((lx, lx + 0.08), (ly, ly + 0.08), (0.0, top), dark(WOOD));
+            r.cuboid((lx, lx + 0.08), (ly, ly + 0.08), (0.0, top), p.leg);
         }
     }
-    r.cuboid((x0, x1), (y0, y1), (top, top + 0.08), WOOD);
+    r.cuboid((x0, x1), (y0, y1), (top, top + 0.08), p.desk);
     let mut free = [middle - right * SIDE_SLOT, middle + right * SIDE_SLOT].into_iter();
     for &item in items {
         match item {
@@ -154,6 +148,7 @@ pub fn desk(r: &mut Raster, room: Room, (x, y): (f32, f32), facing: Facing) {
 /// front edge when the agent faces away, and just behind the desk when it
 /// faces the viewer, so the desk top hides only its foot.
 fn tower(r: &mut Raster, desk: &Desk) {
+    let p = r.palette;
     let tx = desk.middle - desk.right * 0.6;
     let ys = if desk.shown {
         desk.band(0.05, 0.35)
@@ -161,20 +156,21 @@ fn tower(r: &mut Raster, desk: &Desk) {
         desk.band(-0.5, -0.2)
     };
     let h = 0.6;
-    r.cuboid((tx - 0.1, tx + 0.1), ys, (0.0, h), DARK);
-    r.on_front(ys.1, (tx - 0.06, tx + 0.06), (0.06, h - 0.2), light(DARK));
-    r.on_front(ys.1, (tx - 0.03, tx + 0.03), (h - 0.12, h - 0.07), ON);
+    r.cuboid((tx - 0.1, tx + 0.1), ys, (0.0, h), p.dark);
+    r.on_front(ys.1, (tx - 0.06, tx + 0.06), (0.06, h - 0.2), light(p.dark));
+    r.on_front(ys.1, (tx - 0.03, tx + 0.03), (h - 0.12, h - 0.07), p.on);
 }
 
 /// A screen's face towards the viewer: its picture when it faces them, its back otherwise.
 fn screen(r: &mut Raster, face: f32, xs: (f32, f32), zs: (f32, f32), shown: bool) {
+    let p = r.palette;
     let inner = ((xs.0 + 0.04, xs.1 - 0.04), (zs.0 + 0.04, zs.1 - 0.04));
     if !shown {
-        r.on_front(face, inner.0, inner.1, light(DARK));
+        r.on_front(face, inner.0, inner.1, light(p.dark));
         return;
     }
-    r.on_front(face, inner.0, inner.1, SCREEN);
-    for (i, code) in CODE.into_iter().enumerate() {
+    r.on_front(face, inner.0, inner.1, p.screen);
+    for (i, code) in p.code.into_iter().enumerate() {
         let lz = zs.1 - 0.1 - i as f32 * 0.08;
         if lz - 0.03 < zs.0 + 0.06 {
             break;
@@ -186,33 +182,35 @@ fn screen(r: &mut Raster, face: f32, xs: (f32, f32), zs: (f32, f32), shown: bool
 
 /// A monitor on a stand at the far side of the desk.
 fn monitor(r: &mut Raster, mx: f32, desk: &Desk) {
+    let p = r.palette;
     let z = desk.z;
     r.cuboid(
         (mx + 0.2, mx + 0.32),
         desk.band(0.42, 0.5),
         (z, z + 0.22),
-        DARK,
+        p.dark,
     );
     let ys = desk.band(0.47, 0.55);
-    r.cuboid((mx, mx + 0.52), ys, (z + 0.22, z + 0.62), DARK);
+    r.cuboid((mx, mx + 0.52), ys, (z + 0.22, z + 0.62), p.dark);
     screen(r, ys.1, (mx, mx + 0.52), (z + 0.22, z + 0.62), desk.shown);
 }
 
 /// One thing on a desk, in the slot whose middle is `at` tiles across.
 fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
+    let p = r.palette;
     let z = desk.z;
     let band = |t0, t1| desk.band(t0, t1);
     match item {
         Laptop => {
             let (sx, w) = (at - 0.3, 0.6);
-            r.cuboid((sx, sx + w), band(0.04, 0.32), (z, z + 0.03), METAL);
+            r.cuboid((sx, sx + w), band(0.04, 0.32), (z, z + 0.03), p.metal);
             let keys = (sx + 0.06, sx + w - 0.06);
-            r.flat(keys, band(0.08, 0.24), z + 0.03, dark(METAL));
+            r.flat(keys, band(0.08, 0.24), z + 0.03, dark(p.metal));
             let lid = band(0.32, 0.37);
-            r.cuboid((sx, sx + w), lid, (z + 0.03, z + 0.36), light(METAL));
+            r.cuboid((sx, sx + w), lid, (z + 0.03, z + 0.36), light(p.metal));
             match desk.shown {
                 true => screen(r, lid.1, (sx, sx + w), (z + 0.03, z + 0.36), true),
-                false => r.on_front(lid.1, (at - 0.05, at + 0.05), (z + 0.17, z + 0.25), PAPER),
+                false => r.on_front(lid.1, (at - 0.05, at + 0.05), (z + 0.17, z + 0.25), p.paper),
             }
         }
         Monitor => monitor(r, at - 0.26, desk),
@@ -225,11 +223,11 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
                 (at - 0.24, at + 0.24),
                 band(0.06, 0.2),
                 (z, z + 0.025),
-                DARK,
+                p.dark,
             );
             for row in 0..2 {
                 let ys = band(0.08 + row as f32 * 0.06, 0.12 + row as f32 * 0.06);
-                r.flat((at - 0.21, at + 0.21), ys, z + 0.025, light(DARK));
+                r.flat((at - 0.21, at + 0.21), ys, z + 0.025, light(p.dark));
             }
         }
         Mouse => {
@@ -238,35 +236,35 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
                 (mx - 0.04, mx + 0.04),
                 band(0.08, 0.18),
                 (z, z + 0.035),
-                light(METAL),
+                light(p.metal),
             );
         }
         Tower => {}
         Mug => {
             let (m0, m1) = band(0.12, 0.26);
             let mx = at - 0.08;
-            r.cuboid((mx, mx + 0.14), (m0, m1), (z, z + 0.16), MUG);
+            r.cuboid((mx, mx + 0.14), (m0, m1), (z, z + 0.16), p.mug);
             let handle = (m0 + 0.04, m1 - 0.04);
-            r.cuboid((mx + 0.14, mx + 0.18), handle, (z + 0.04, z + 0.12), MUG);
+            r.cuboid((mx + 0.14, mx + 0.18), handle, (z + 0.04, z + 0.12), p.mug);
             r.flat(
                 (mx + 0.02, mx + 0.12),
                 (m0 + 0.02, m1 - 0.02),
                 z + 0.16,
-                COFFEE,
+                p.coffee,
             );
         }
         Papers => {
             for (i, height) in [0.12, 0.22].into_iter().enumerate() {
                 let ys = band(0.1, 0.4);
                 let px = at - 0.19 + i as f32 * 0.2;
-                r.cuboid((px, px + 0.18), ys, (z, z + height), PAPER);
+                r.cuboid((px, px + 0.18), ys, (z, z + height), p.paper);
                 let line = (z + height * 0.5, z + height * 0.5 + 0.02);
-                r.on_front(ys.1, (px, px + 0.18), line, PRINT);
+                r.on_front(ys.1, (px, px + 0.18), line, p.print);
             }
         }
         Books => {
             let ys = band(0.12, 0.42);
-            for (i, &cover) in BOOKS[..3].iter().enumerate() {
+            for (i, &cover) in p.books[..3].iter().enumerate() {
                 let bz = z + i as f32 * 0.07;
                 let shift = (i % 2) as f32 * 0.04;
                 let xs = (at - 0.17 + shift, at + 0.13 + shift);
@@ -274,28 +272,28 @@ fn thing(r: &mut Raster, item: Item, at: f32, desk: &Desk) {
             }
         }
         Flasks => {
-            for (i, &liquid) in FLASKS[..2].iter().enumerate() {
+            for (i, &liquid) in p.flasks[..2].iter().enumerate() {
                 let (f0, f1) = band(0.15, 0.31);
                 let fx = at - 0.17 + i as f32 * 0.2;
                 r.cuboid((fx, fx + 0.14), (f0, f1), (z, z + 0.16), liquid);
                 let neck = (f0 + 0.04, f1 - 0.04);
-                r.cuboid((fx + 0.03, fx + 0.11), neck, (z + 0.16, z + 0.3), PAPER);
+                r.cuboid((fx + 0.03, fx + 0.11), neck, (z + 0.16, z + 0.3), p.paper);
             }
         }
         Tablet => {
             let (t0, t1) = band(0.08, 0.4);
-            r.cuboid((at - 0.2, at + 0.2), (t0, t1), (z, z + 0.03), DARK);
+            r.cuboid((at - 0.2, at + 0.2), (t0, t1), (z, z + 0.03), p.dark);
             r.flat(
                 (at - 0.16, at + 0.16),
                 (t0 + 0.04, t1 - 0.04),
                 z + 0.03,
-                TABLET,
+                p.tablet,
             );
         }
         Device => {
             let ys = band(0.12, 0.42);
-            r.cuboid((at - 0.18, at + 0.18), ys, (z, z + 0.2), DARK);
-            for (i, led) in LEDS.into_iter().enumerate() {
+            r.cuboid((at - 0.18, at + 0.18), ys, (z, z + 0.2), p.dark);
+            for (i, led) in [p.on, p.on, p.alert].into_iter().enumerate() {
                 let lx = at - 0.12 + i as f32 * 0.09;
                 r.on_front(ys.1, (lx, lx + 0.06), (z + 0.08, z + 0.14), led);
             }

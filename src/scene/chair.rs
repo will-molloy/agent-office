@@ -3,9 +3,7 @@
 use std::f32::consts::TAU;
 
 use crate::scene::layout::Facing;
-use crate::scene::raster::{DARK, METAL, Raster, Rgb, dark};
-
-const UPHOLSTERY: Rgb = (60, 64, 80);
+use crate::scene::raster::{Raster, dark};
 
 /// How far ahead of the sitter's feet the gas lift stands, in tiles. Negative is behind them.
 const LIFT_AT: f32 = -0.05;
@@ -22,6 +20,7 @@ const SEAT_Z: (f32, f32) = (0.37, 0.45);
 
 /// An office chair at `(x, y)` whose sitter faces `facing`, so its back is behind them.
 pub fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
+    let p = r.palette;
     let ahead = if facing == Facing::Up { -1.0 } else { 1.0 };
 
     // The floor depth `s` tiles ahead of the sitter's feet.
@@ -44,13 +43,13 @@ pub fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
         (x - 0.05, x + 0.05),
         hub_y,
         (SPOKE_Z - 0.04, SPOKE_Z + 0.02),
-        DARK,
+        p.dark,
     );
     r.cuboid(
         (x - 0.025, x + 0.025),
         lift_y,
         (SPOKE_Z + 0.02, SEAT_Z.0),
-        METAL,
+        p.metal,
     );
     near.iter().for_each(|&caster| spoke(r, hub, caster));
 
@@ -64,24 +63,25 @@ pub fn chair(r: &mut Raster, (x, y): (f32, f32), facing: Facing) {
         _ => [(back, 0.19), (neck, 0.07), (seat, 0.22)],
     };
     for ((ys, zs), half) in parts {
-        r.cuboid((x - half, x + half), ys, zs, UPHOLSTERY);
+        r.cuboid((x - half, x + half), ys, zs, p.upholstery);
     }
 }
 
 /// One arm of the base, from the hub to a caster standing at its end.
 fn spoke(r: &mut Raster, (hx, hy): (f32, f32), (cx, cy): (f32, f32)) {
+    let p = r.palette;
     let width = (r.projection.scale.px() * 0.75).round().max(1.0);
     let centre = |(px, py): (f32, f32)| (px - width / 2.0, py - width / 2.0);
     let from = centre(r.projection.project((hx, hy, SPOKE_Z)));
     let to = centre(r.projection.project((cx, cy, SPOKE_Z)));
-    r.line(from, to, width as i64, DARK);
+    r.line(from, to, width as i64, p.dark);
     if r.projection.scale.px() >= CASTERS_FROM {
         let (x, y) = (cx, cy);
         r.cuboid(
             (x - 0.03, x + 0.03),
             (y - 0.03, y + 0.03),
             (0.0, SPOKE_Z),
-            dark(METAL),
+            dark(p.metal),
         );
     }
 }

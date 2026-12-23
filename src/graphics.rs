@@ -41,14 +41,15 @@ pub enum Protocol {
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 
-/// A composed picture's camera, agents, what its game tables show and its
-/// size, which decide its pixels.
+/// A composed picture's camera, agents, what its game tables show, its size
+/// and its glows' beat, which decide its pixels.
 type ComposedKey = (
     Option<Crossfade>,
     Camera,
     Vec<(u64, Look, i32, i32)>,
     Vec<Option<OnTable>>,
     Size,
+    u8,
 );
 
 enum Encoder {
@@ -225,7 +226,8 @@ impl Graphics {
             Encoder::Capture(rooms) => {
                 let layers = render::layers(frame.layout, frame.fade);
                 let camera = &frame.layout.camera;
-                let image = render::compose(&layers, camera, &frame.agents, &frame.tables);
+                let glows = (frame.layout.glows.as_slice(), frame.glow_beat);
+                let image = render::compose(&layers, camera, &frame.agents, &frame.tables, glows);
                 rooms[room.index()] = Some((area, image));
                 return true;
             }
@@ -238,13 +240,14 @@ impl Graphics {
             .iter()
             .map(|a| (a.id, a.look, a.x, a.y))
             .collect();
-        let on_tables = frame.tables.iter().map(|&(_, on)| on).collect();
+        let on_tables = frame.tables.iter().map(|(_, on)| on.clone()).collect();
         let wanted = (
             frame.fade,
             frame.layout.camera,
             agents,
             on_tables,
             area.as_size(),
+            frame.glow_beat,
         );
         let fresh = shown.on_screen != Some(area);
         shown.on_screen = Some(area);
@@ -259,7 +262,8 @@ impl Graphics {
         }
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
         let camera = &frame.layout.camera;
-        let image = render::compose(layers, camera, &frame.agents, &frame.tables);
+        let glows = (frame.layout.glows.as_slice(), frame.glow_beat);
+        let image = render::compose(layers, camera, &frame.agents, &frame.tables, glows);
         let fit = Resize::Fit(None);
         let Ok(mut encoded) =
             self.picker
@@ -331,6 +335,7 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
     use crate::scene::layout::Layout;
+    use crate::scene::theme::THEMES;
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -365,6 +370,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            glow_beat: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());
@@ -382,5 +388,41 @@ mod tests {
         assert_eq!(kept(&graphics), 1);
         graphics.draw(&mut buf, area, room, &frame(&layouts[1]));
         assert_eq!(kept(&graphics), 2);
+    }
+
+    #[test]
+    fn a_composed_picture_is_not_reused_across_themes() {
+        let room = Room::Department(Department::Dev);
+        let fit = Camera::new(room, 2, 600, 300);
+        let layouts: Vec<Layout> = THEMES
+            .iter()
+            .map(|theme| Layout::new(fit.themed(theme)))
+            .collect();
+        let frame = |layout| RoomFrame {
+            layout,
+            fade: None,
+            count: 0,
+            more: 0,
+            agents: Vec::new(),
+            tables: Vec::new(),
+            glow_beat: 0,
+        };
+        #[allow(deprecated)]
+        let mut picker = Picker::from_fontsize((10, 20).into());
+        picker.set_protocol_type(ProtocolType::Sixel);
+        let mut graphics = Graphics::new(picker).expect("sixel");
+        let area = Rect::new(0, 0, 60, 15);
+        let mut buf = Buffer::empty(area);
+
+        // Each room keeps its last two pictures, so two themes show whether
+        // one is served for the other.
+        for layout in layouts.iter().take(2) {
+            graphics.draw(&mut buf, area, room, &frame(layout));
+        }
+
+        let Encoder::Composed(rooms, _) = &graphics.encoder else {
+            unreachable!()
+        };
+        assert_eq!(rooms[room.index()].kept.len(), THEMES.len().min(2));
     }
 }

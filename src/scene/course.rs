@@ -2,7 +2,7 @@
 //! company changes.
 
 /// A game a player finishes before the next one takes over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Lead<G> {
     pub game: G,
 
@@ -12,7 +12,7 @@ pub struct Lead<G> {
 
 /// What a player follows: the `game` it plays now or next, and the game it is
 /// still finishing, if any.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Course<G> {
     pub lead: Option<Lead<G>>,
     pub game: G,

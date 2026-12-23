@@ -3,8 +3,8 @@
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::{Against, SHARED_Z};
-use crate::scene::raster::{DARK, MARQUEE, METAL, Raster, Rgb, dark};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
+use crate::scene::raster::{Raster, Rgb, dark};
 use crate::scene::uses::{Action, Uses, act, prop};
 
 const BUTTONS: [Rgb; 3] = [(240, 200, 60), (90, 170, 250), (230, 70, 70)];
@@ -15,11 +15,12 @@ const CABINET: Rgb = (88, 60, 150);
 /// An arcade cabinet: a lit marquee over the screen, and the controls on a
 /// panel standing out in front at desk height.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
+    let p = r.palette;
     let face = y + 0.5;
     r.cuboid((x, x + 0.8), (y, face), (0.0, SHARED_Z), CABINET);
-    r.on_front(face, (x + 0.06, x + 0.74), (1.4, 1.54), MARQUEE);
+    r.on_front(face, (x + 0.06, x + 0.74), (1.4, 1.54), p.marquee);
     r.on_front(face, (x + 0.16, x + 0.64), (1.44, 1.5), (230, 90, 60));
-    r.on_front(face, (x + 0.08, x + 0.72), (0.9, 1.34), DARK);
+    r.on_front(face, (x + 0.08, x + 0.72), (0.9, 1.34), p.dark);
     r.on_front(face, (x + 0.12, x + 0.68), (0.94, 1.3), ARCADE_SCREEN);
     for (sx, sz, colour) in [
         (0.2, 1.16, (250, 230, 90)),
@@ -32,14 +33,14 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
     r.on_front(face, (x + 0.3, x + 0.5), (0.25, 0.5), dark(CABINET));
     r.on_front(face, (x + 0.36, x + 0.44), (0.4, 0.45), (250, 160, 60));
     let panel = (DESK_TOP - 0.1, DESK_TOP);
-    r.cuboid((x + 0.02, x + 0.78), (face, y + 0.7), panel, DARK);
+    r.cuboid((x + 0.02, x + 0.78), (face, y + 0.7), panel, p.dark);
     let (jx, jy) = (x + 0.24, y + 0.6);
     let stick = (DESK_TOP, DESK_TOP + 0.08);
     r.cuboid(
         (jx - 0.015, jx + 0.015),
         (jy - 0.015, jy + 0.015),
         stick,
-        METAL,
+        p.metal,
     );
     let knob = (DESK_TOP + 0.06, DESK_TOP + 0.12);
     r.cuboid((jx - 0.04, jx + 0.04), (jy - 0.04, jy + 0.04), knob, STICK);
@@ -51,13 +52,20 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
 }
 
 pub fn side(r: &mut Raster, w: Against) {
+    let p = r.palette;
     let (y0, y1) = (w.foot.y0, w.foot.y1);
     w.block(r, (0.0, 0.5), (y0, y1), (0.0, SHARED_Z), CABINET);
     let (a0, a1) = w.out(0.06, 0.44);
     r.on_front(y1, (a0, a1), (0.1, 0.7), dark(CABINET));
     r.on_front(y1, (a0, a1), (0.95, 1.3), (240, 100, 200));
-    r.on_front(y1, (a0, a1), (1.02, 1.08), MARQUEE);
-    w.block(r, (0.3, 0.56), (y0 + 0.06, y1 - 0.06), (1.4, 1.54), MARQUEE);
+    r.on_front(y1, (a0, a1), (1.02, 1.08), p.marquee);
+    w.block(
+        r,
+        (0.3, 0.56),
+        (y0 + 0.06, y1 - 0.06),
+        (1.4, 1.54),
+        p.marquee,
+    );
     w.block(
         r,
         (0.5, 0.54),
@@ -70,11 +78,11 @@ pub fn side(r: &mut Raster, w: Against) {
         (0.5, 0.7),
         (y0 + 0.02, y1 - 0.02),
         (DESK_TOP - 0.1, DESK_TOP),
-        DARK,
+        p.dark,
     );
     let jy = y0 + 0.24;
     let stick = (DESK_TOP, DESK_TOP + 0.08);
-    w.block(r, (0.585, 0.615), (jy - 0.015, jy + 0.015), stick, METAL);
+    w.block(r, (0.585, 0.615), (jy - 0.015, jy + 0.015), stick, p.metal);
     let knob = (DESK_TOP + 0.06, DESK_TOP + 0.12);
     w.block(r, (0.56, 0.64), (jy - 0.04, jy + 0.04), knob, STICK);
     for (i, colour) in BUTTONS.into_iter().enumerate() {
@@ -83,6 +91,18 @@ pub fn side(r: &mut Raster, w: Against) {
         w.block(r, (0.58, 0.64), (by, by + 0.06), button, colour);
     }
 }
+
+pub static PROP: Prop = Prop {
+    name: "arcade",
+    size: (0.8, 0.7),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.8, 0.7),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 /// How far an arcade player leans in over the controls, in tiles.
 const ARCADE_LEAN: f32 = 0.06;
@@ -93,14 +113,9 @@ pub enum Gesture {
     Play,
 }
 
-pub const USES: Uses = prop(
-    &[0.4],
-    &[Action::Solo(act(
-        gesture::Gesture::Arcade(Gesture::Play),
-        0.0,
-        0.2,
-    ))],
-);
+const PLAY: gesture::Gesture = gesture::Gesture::bare("arcade: play", |m| shape(Gesture::Play, m));
+
+pub const USES: Uses = prop(&[0.4], &[Action::Solo(act(PLAY, 0.0, 0.2))]);
 
 /// How `g` holds the body at `m`.
 pub fn shape(g: Gesture, m: &Moment) -> Shape {

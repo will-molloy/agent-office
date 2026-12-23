@@ -4,7 +4,7 @@ use crate::scene::acts::Act;
 use crate::scene::camera::SUB;
 use crate::scene::gesture::shape::{Fuz, Shape, forward};
 use crate::scene::layout::{Drink, Facing};
-use crate::scene::raster::{P3, PAPER, Raster, Rgb};
+use crate::scene::raster::{P3, Raster, Rgb};
 
 const SLEEVE: Rgb = (160, 110, 64);
 const COFFEE: Rgb = (110, 70, 40);
@@ -127,14 +127,15 @@ impl Actor {
     /// A cup held at `(f, u, z)`, its bottom at `z`.
     pub fn cup(&self, r: &mut Raster, (f, u, z): Fuz, drink: Drink) {
         let (x, y, _) = self.at(f, u, 0.0);
+        let paper = r.palette.paper;
         match drink {
             Drink::Coffee => {
-                self.card(r, (f, u), (0.1, 0.1), (z, z + 0.12), PAPER);
+                self.card(r, (f, u), (0.1, 0.1), (z, z + 0.12), paper);
                 self.card(r, (f, u), (0.11, 0.1), (z + 0.03, z + 0.07), SLEEVE);
                 r.flat((x - 0.04, x + 0.04), (y - 0.04, y + 0.04), z + 0.12, COFFEE);
             }
             Drink::Water => {
-                self.card(r, (f, u), (0.09, 0.09), (z, z + 0.13), PAPER);
+                self.card(r, (f, u), (0.09, 0.09), (z, z + 0.13), paper);
                 r.flat((x - 0.03, x + 0.03), (y - 0.03, y + 0.03), z + 0.13, WATER);
             }
         }

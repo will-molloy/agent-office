@@ -3,17 +3,23 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::SHARED_Z;
-use crate::scene::raster::{DARK, FRAME, INK, METAL, PAPER, Raster, Rgb};
+use crate::scene::props::{Origin, Prop, SHARED_Z};
+use crate::scene::raster::{Raster, Rgb};
 use crate::scene::uses::{Action, ONLOOKER_BACK, Uses, act, prop};
 
 /// A whiteboard on legs, with sticky notes and a line of marker.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
+    let p = r.palette;
     for lx in [x + 0.1, x + 1.84] {
-        r.cuboid((lx, lx + 0.06), (y + 0.1, y + 0.16), (0.0, SHARED_Z), METAL);
+        r.cuboid(
+            (lx, lx + 0.06),
+            (y + 0.1, y + 0.16),
+            (0.0, SHARED_Z),
+            p.metal,
+        );
     }
-    r.cuboid((x, x + 2.0), (y + 0.16, y + 0.22), (0.55, 1.55), FRAME);
-    r.on_front(y + 0.22, (x + 0.05, x + 1.95), (0.6, 1.5), PAPER);
+    r.cuboid((x, x + 2.0), (y + 0.16, y + 0.22), (0.55, 1.55), p.frame);
+    r.on_front(y + 0.22, (x + 0.05, x + 1.95), (0.6, 1.5), p.paper);
     let notes = [
         (250, 220, 90),
         (250, 150, 190),
@@ -25,7 +31,7 @@ pub fn front(r: &mut Raster, (x, y): (f32, f32)) {
         let nz = 1.05 + (i % 2) as f32 * 0.15;
         r.on_front(y + 0.22, (nx, nx + 0.3), (nz, nz + 0.25), note);
     }
-    r.on_front(y + 0.22, (x + 0.25, x + 1.6), (0.85, 0.9), INK[0]);
+    r.on_front(y + 0.22, (x + 0.25, x + 1.6), (0.85, 0.9), p.ink[0]);
 }
 
 const PEN: Rgb = (40, 70, 170);
@@ -36,16 +42,29 @@ pub enum Gesture {
     Write,
 }
 
-const WRITE: gesture::Gesture = gesture::Gesture::Whiteboard(Gesture::Write);
+const WRITE: gesture::Gesture = gesture::Gesture::new(
+    "whiteboard: write",
+    |m| shape(Gesture::Write, m),
+    |a, r, layer| draw(Gesture::Write, a, r, layer),
+);
+
+pub static PROP: Prop = Prop {
+    name: "whiteboard",
+    size: (2.0, 0.25),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.35, 1.05],
     &[
         Action::Solo(act(WRITE, 0.0, 0.3)),
-        Action::Solo(act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK)),
+        Action::Solo(act(gesture::WATCH, 0.0, ONLOOKER_BACK)),
         Action::Paired(
             act(WRITE, 0.0, 0.3),
-            act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK),
+            act(gesture::WATCH, 0.0, ONLOOKER_BACK),
         ),
     ],
 );
@@ -65,6 +84,7 @@ pub fn shape(g: Gesture, m: &Moment) -> Shape {
 /// Draws what `g` holds that belongs in `layer`.
 pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
     let (hand, back) = (a.hand(), a.back());
+    let dark = r.palette.dark;
     match (g, layer) {
         (Gesture::Write, Layer::Behind) => {
             // The line being written grows towards the pen.
@@ -73,7 +93,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
         }
         (Gesture::Write, Layer::Body) => {
             let pen = (hand.0, hand.1, hand.2 + 0.02);
-            a.rod(r, pen, (back + 0.03 - 0.01, hand.1, 1.22), 0.025, DARK);
+            a.rod(r, pen, (back + 0.03 - 0.01, hand.1, 1.22), 0.025, dark);
         }
         (Gesture::Write, Layer::Front) => {}
     }

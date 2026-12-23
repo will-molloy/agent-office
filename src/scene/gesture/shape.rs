@@ -60,14 +60,18 @@ impl Shape {
 }
 
 /// The frame a gesture's shape is worked out for: its frame of the loop, the
-/// way the agent faces, how high its neck is, and how far it stands from its
-/// fixture's face, in tiles.
+/// way the agent faces, how high its neck is, how far it stands from its
+/// fixture's face, and how far along it, in tiles.
+///
+/// A game that moves its players gives `back` and `across` as the point its
+/// gesture reaches for instead, in the player's own frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Moment {
     pub f: usize,
     pub facing: Facing,
     pub neck: f32,
     pub back: f32,
+    pub across: f32,
 }
 
 impl Moment {

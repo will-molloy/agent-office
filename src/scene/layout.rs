@@ -11,8 +11,10 @@ mod walls;
 
 use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
+use crate::scene::game::Game;
+use crate::scene::glow::Glow;
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
-use crate::scene::props::{Prop, Side, SideProp};
+use crate::scene::props::{Prop, Side, Sided};
 use crate::scene::route::Point;
 use walls::{back_wall, prop_stops, side_walls};
 
@@ -54,8 +56,10 @@ pub enum Furniture {
 
     /// An office chair whose sitter faces this way.
     Chair(Facing),
-    Prop(Prop),
-    Side(SideProp, Side),
+    Prop(&'static Prop),
+
+    /// A prop standing side on against this wall.
+    Side(Sided, Side),
     Cooler,
     Coffee,
     Table(Game),
@@ -92,13 +96,6 @@ impl Piece {
     }
 }
 
-/// An Idle room game table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Game {
-    TableTennis,
-    Pool,
-}
-
 /// What an Idle room guest drinks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Drink {
@@ -116,7 +113,7 @@ pub enum Fixture {
     Drinks(Drink),
     Game(Game),
     CouchSet,
-    Prop(Prop),
+    Prop(&'static Prop),
 }
 
 /// Somewhere an agent sits or stands, facing its fixture. At a prop it is
@@ -156,6 +153,9 @@ pub struct Layout {
 
     /// Each Idle room couch set's back-left corner, where its rug lies.
     pub rugs: Vec<(f32, f32)>,
+
+    /// The pictures that change from beat to beat over the room's layers.
+    pub glows: Vec<Glow>,
 }
 
 /// One column's stretch of back wall: the span its prop stands in the middle
@@ -179,6 +179,7 @@ impl Layout {
             stations: Vec::new(),
             windows: slots.iter().map(|s| s.window).collect(),
             rugs: Vec::new(),
+            glows: Vec::new(),
         };
         let cells = Growth::new(camera.room, camera.width, camera.height).cells(camera.tier);
         match camera.room {
@@ -186,6 +187,7 @@ impl Layout {
             Room::Department(_) => cells.into_iter().for_each(|cell| layout.desk_pair(cell)),
         }
         layout.props = prop_stops(&layout, &wall);
+        layout.glows = (camera.theme.glows)(&layout);
         layout
     }
 

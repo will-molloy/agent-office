@@ -6,13 +6,13 @@
 //! side wall at every row, from the props of its list that read side on. The
 //! right wall starts half the list on, so a row's two walls differ.
 
-use crate::domain::room::{Department, Room};
+use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
 use crate::scene::growth::{MODULE_D, cell_at, module};
 use crate::scene::layout::{
     End, Facing, Fixture, Furniture, Layout, Piece, Place, Slot, Tiles, WALL_ALONG, pair,
 };
-use crate::scene::props::{Prop, Side, SideProp};
+use crate::scene::props::{Prop, Side};
 use crate::scene::uses::uses;
 
 /// From how many rows deep a room stands props along its side walls.
@@ -21,38 +21,17 @@ const SIDE_ROWS: usize = 3;
 /// How far a back-wall prop's stops keep left of the desks below it, in tiles.
 const BESIDE_SEAT: f32 = 0.6;
 
-/// `room`'s back-wall props, in the order its columns take them.
-fn wall_props(room: Room) -> &'static [Prop] {
-    use Prop::*;
-    match room {
-        Room::Department(Department::Research) => &[LabBench, Bookshelf, Plant],
-        Room::Department(Department::Design) => &[Whiteboard, Pinboard, Easel, Plant],
-        Room::Department(Department::Dev) => &[BigScreen, Rack, Printer, Plant],
-        Room::Department(Department::Test) => &[TestRack, BugBoard, Screens, Plant],
-        Room::Department(Department::Review) => &[ReadingTable, Cabinets, Bookshelf, Plant],
-        Room::Idle => &[
-            Arcade, FishTank, Plant, Dartboard, Vending, Jukebox, Bookshelf,
-        ],
-    }
-}
-
-/// `room`'s side-wall props, in the order its rows take them.
-fn side_props(room: Room) -> &'static [SideProp] {
-    use SideProp::*;
-    match room {
-        Room::Department(Department::Research) => &[LabBench, Plant],
-        Room::Department(Department::Design) => &[Plant],
-        Room::Department(Department::Dev) => &[Rack, Printer, Plant],
-        Room::Department(Department::Test) => &[TestRack, Plant],
-        Room::Department(Department::Review) => &[ReadingTable, Cabinets, Plant],
-        Room::Idle => &[Arcade, FishTank, Plant, Vending, Jukebox],
-    }
-}
-
 /// The props along `camera`'s back wall with their columns, each in the middle
 /// of its column's span in `slots`, skipping the Idle room's drinks columns.
 pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<(usize, Piece)> {
-    let mut list = wall_props(camera.room).iter().copied().cycle();
+    let mut list = camera
+        .theme
+        .rooms
+        .of(camera.room)
+        .back
+        .iter()
+        .copied()
+        .cycle();
     let last = camera.grid.cols - 1;
     let drinks = |col| col == 0 || col == last && camera.grid.drinks_stations() == 2;
     let columns = slots.iter().enumerate();
@@ -61,15 +40,10 @@ pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<(usize, Piece)> {
     columns
         .zip(&mut list)
         .map(|((col, slot), prop)| {
-            let (w, d) = prop.size();
+            let (w, d) = prop.size;
             let x = snap((slot.prop.0 + slot.prop.1 - w) / 2.0);
             let foot = Tiles::new((x, x + w), (along, along + d));
-            let at = match prop {
-                Prop::Easel => (x + w / 2.0, along + 0.2),
-                Prop::Plant => ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0),
-                _ => (x, along),
-            };
-            (col, Piece::new(Furniture::Prop(prop), at, foot))
+            (col, Piece::new(Furniture::Prop(prop), prop.at(foot), foot))
         })
         .collect()
 }
@@ -82,7 +56,7 @@ pub fn back_wall(camera: &Camera, slots: &[Slot]) -> Vec<(usize, Piece)> {
 pub fn prop_stops(layout: &Layout, wall: &[(usize, Piece)]) -> Vec<Place> {
     let camera = &layout.camera;
     let mut out = Vec::new();
-    let mut add = |prop: Prop, at: &dyn Fn(f32) -> Option<End>| {
+    let mut add = |prop: &'static Prop, at: &dyn Fn(f32) -> Option<End>| {
         let fixture = Fixture::Prop(prop);
         let found: Vec<End> = uses(fixture).stops.iter().filter_map(|&s| at(s)).collect();
         match <[End; 2]>::try_from(found) {
@@ -109,7 +83,7 @@ pub fn prop_stops(layout: &Layout, wall: &[(usize, Piece)]) -> Vec<Place> {
         let left = camera.left + cell_at(camera.room, (col, 0)).0;
         let right = left + module(camera.room).0;
         let seat = seats.iter().copied().find(|&s| left <= s && s <= right);
-        let face = snap(WALL_ALONG + prop.size().1);
+        let face = snap(WALL_ALONG + prop.size.1);
         add(prop, &|stop| {
             let x = snap(piece.foot.x0 + stop);
             let clear = seat.is_none_or(|seat| x <= seat - BESIDE_SEAT);
@@ -135,17 +109,17 @@ pub fn prop_stops(layout: &Layout, wall: &[(usize, Piece)]) -> Vec<Place> {
 /// The props against `camera`'s side walls, row by row, left then right, each
 /// level with the middle of its row.
 pub fn side_walls(camera: &Camera) -> Vec<Piece> {
-    if camera.grid.rows < SIDE_ROWS {
+    let list = camera.theme.rooms.of(camera.room).sides;
+    if camera.grid.rows < SIDE_ROWS || list.is_empty() {
         return Vec::new();
     }
-    let list = side_props(camera.room);
     let half = list.len() / 2;
     let mut pieces = Vec::new();
     for row in 0..camera.grid.rows {
         let middle = camera.top + cell_at(camera.room, (0, row)).1 + MODULE_D / 2.0;
         for (side, n) in [(Side::Left, 0), (Side::Right, half)] {
             let prop = list[(row + n) % list.len()];
-            let (along, out) = prop.size();
+            let (along, out) = prop.view().size;
             let xs = match side {
                 Side::Left => (0.0, out),
                 Side::Right => (camera.floor_w - out, camera.floor_w),
@@ -161,6 +135,11 @@ pub fn side_walls(camera: &Camera) -> Vec<Piece> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::room::Department;
+    use crate::scene::props::{
+        Sided, arcade, big_screen, cabinets, dartboard, fish_tank, plant, printer, rack,
+        reading_table,
+    };
 
     fn furniture(room: Room, tier: usize, (w, h): (u32, u32)) -> Vec<Furniture> {
         let camera = Camera::new(room, tier, w, h);
@@ -176,13 +155,21 @@ mod tests {
         let dev = furniture(Room::Department(Department::Dev), 20, (3000, 300));
         let idle = furniture(Room::Idle, 28, (3000, 300));
 
-        use Prop::*;
-        let dev_props = [BigScreen, Rack, Printer, Plant, BigScreen].map(Furniture::Prop);
-        assert_eq!(dev, dev_props);
-        assert_eq!(
-            idle,
-            [Arcade, FishTank, Plant, Dartboard].map(Furniture::Prop)
-        );
+        let dev_props = [
+            &big_screen::PROP,
+            &rack::PROP,
+            &printer::PROP,
+            &plant::PROP,
+            &big_screen::PROP,
+        ];
+        assert_eq!(dev, dev_props.map(Furniture::Prop));
+        let idle_props = [
+            &arcade::PROP,
+            &fish_tank::PROP,
+            &plant::PROP,
+            &dartboard::PROP,
+        ];
+        assert_eq!(idle, idle_props.map(Furniture::Prop));
     }
 
     #[test]
@@ -193,15 +180,15 @@ mod tests {
             .filter(|f| matches!(f, Furniture::Side(..)))
             .collect();
 
-        use SideProp::*;
         let rows = [
-            (ReadingTable, Side::Left),
-            (Cabinets, Side::Right),
-            (Cabinets, Side::Left),
-            (Plant, Side::Right),
-            (Plant, Side::Left),
-            (ReadingTable, Side::Right),
+            (&reading_table::PROP, Side::Left),
+            (&cabinets::PROP, Side::Right),
+            (&cabinets::PROP, Side::Left),
+            (&plant::PROP, Side::Right),
+            (&plant::PROP, Side::Left),
+            (&reading_table::PROP, Side::Right),
         ];
-        assert_eq!(sides, rows.map(|(prop, side)| Furniture::Side(prop, side)));
+        let rows = rows.map(|(prop, side)| Furniture::Side(Sided::new(prop), side));
+        assert_eq!(sides, rows);
     }
 }

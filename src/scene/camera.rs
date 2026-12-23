@@ -5,10 +5,14 @@
 //! the tier's least floor fits the panel, then widens and deepens the floor
 //! to fill it, so a room's picture changes only when its tier or panel does.
 
+use image::RgbaImage;
+
 use crate::domain::room::Room;
 use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
-use crate::scene::raster::Projection;
+use crate::scene::palette::Palette;
+use crate::scene::raster::{P3, Projection, Raster};
+use crate::scene::theme::{self, Theme};
 use crate::scene::view::View;
 
 /// A tile's size in pixels at scale 1: across, front to back, and per tile of height.
@@ -88,6 +92,9 @@ pub struct Camera {
     /// is when not zoomed.
     fit: Scale,
     pub view: View,
+
+    /// The look the room is drawn in.
+    pub theme: &'static Theme,
     pub width: u32,
     pub height: u32,
 
@@ -140,6 +147,7 @@ impl Camera {
             scale,
             fit: scale,
             view: View::FIT,
+            theme: theme::DEFAULT,
             width,
             height,
             floor_w,
@@ -183,6 +191,11 @@ impl Camera {
         }
     }
 
+    /// This camera drawing in `theme`, over the same floor, grid and view.
+    pub fn themed(self, theme: &'static Theme) -> Camera {
+        Camera { theme, ..self }
+    }
+
     /// Whether a panel `width` by `height` pixels shows a desk pair at full size.
     pub fn fits(width: u32, height: u32) -> bool {
         let dev = Room::Department(crate::domain::room::Department::Dev);
@@ -198,9 +211,24 @@ impl Camera {
         }
     }
 
+    /// The colours the room is drawn in.
+    pub fn palette(&self) -> &'static Palette {
+        &self.theme.palette
+    }
+
+    /// `image` to draw on through this camera, in its palette.
+    pub fn raster<'a>(&self, image: &'a mut RgbaImage) -> Raster<'a> {
+        Raster::new(image, self.projection(), self.theme)
+    }
+
     /// Where a point on the floor lands, rounded to a pixel.
     pub fn pixel(&self, x: f32, y: f32) -> (i64, i64) {
-        let (px, py) = self.projection().project((x, y, 0.0));
+        self.pixel_at((x, y, 0.0))
+    }
+
+    /// Where a point in space lands, rounded to a pixel.
+    pub fn pixel_at(&self, point: P3) -> (i64, i64) {
+        let (px, py) = self.projection().project(point);
         (px.round() as i64, py.round() as i64)
     }
 

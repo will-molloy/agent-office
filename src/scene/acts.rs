@@ -5,17 +5,14 @@
 
 use std::time::Duration;
 
-use crate::scene::avatar::pairing::{Seated, pool_centre};
+use crate::scene::avatar::pairing::Seated;
 use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::camera::SUB;
-use crate::scene::gesture::Gesture;
-use crate::scene::layout::{Facing, Fixture, Game as Table, Place};
-use crate::scene::props::pool::game::{Game, Player, Turn};
-use crate::scene::props::pool::handover as pool;
-use crate::scene::props::table_tennis::game::{self as tennis, End};
-use crate::scene::props::table_tennis::handover as table_tennis;
+use crate::scene::game::{Opaque, Walk};
+use crate::scene::gesture::{Gesture, SIP};
+use crate::scene::layout::{Facing, Fixture, Place};
 use crate::scene::route::Point;
-use crate::scene::uses::{Action, Move, Play, here, uses};
+use crate::scene::uses::{Action, Move, Play, uses};
 
 /// How many beats one gesture lasts: a loop of its four frames.
 pub const LOOP: u64 = 4;
@@ -57,15 +54,18 @@ pub struct Act {
 }
 
 /// What an agent at a place does and where it stands, as `shown` works it out.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
     /// The move that places it.
     pub m: Move,
     pub act: Option<Act>,
 
-    /// For a pool player, the turn it takes, which also says where it stands
-    /// and whether it is walking about the table.
-    pub pool: Option<Turn>,
+    /// Where its game has it walk about its table, instead of standing where
+    /// its move places it.
+    pub walk: Option<Walk>,
+
+    /// What its game leaves on the table.
+    pub scene: Option<Opaque>,
 }
 
 /// `m` as it is drawn, `phase` frames into its loop on beat 0.
@@ -99,52 +99,16 @@ pub fn shown(
     seated: Option<&Seated>,
     now: Duration,
 ) -> Option<Shown> {
-    let beat = beat_of(now);
     match fixture {
-        Fixture::Game(Table::Pool) => {
-            let player = if first { Player::First } else { Player::Second };
-            let alone = || pool::Course::new(Game::practising(me.seed, me.arrived, player));
-            let course = match seated {
-                Some(Seated::Pool(table)) => table.course,
-                _ => alone(),
-            };
-            let centre = pool_centre(at, first);
-            let turn = pool::play(&course, player, centre, now);
-            let act = Act {
-                gesture: Gesture::Pool(turn.gesture),
-                across: 0,
-                back: 0,
-                phase: Some(turn.phase),
-            };
-            let m = here(Gesture::Pool(turn.gesture));
+        Fixture::Game(game) => game.shown(at, me, first, seated, now),
+        _ => {
+            let (m, act) = chosen(fixture, me, partner, beat_of(now))?;
             Some(Shown {
                 m,
-                act: Some(act),
-                pool: Some(turn),
+                act,
+                walk: None,
+                scene: None,
             })
-        }
-        Fixture::Game(Table::TableTennis) => {
-            let course = match seated {
-                Some(Seated::TableTennis(table)) => table.course,
-                _ => table_tennis::Course::new(tennis::Game::Alone),
-            };
-            let end = if first { End::First } else { End::Second };
-            let t = tennis::play(course.at(beat), end, beat)?;
-            let act = Act {
-                gesture: Gesture::TableTennis(t.gesture),
-                across: 0,
-                back: 0,
-                phase: Some(((u64::from(t.frame) + LOOP - beat % LOOP) % LOOP) as u8),
-            };
-            Some(Shown {
-                m: here(act.gesture),
-                act: Some(act),
-                pool: None,
-            })
-        }
-        _ => {
-            let (m, act) = chosen(fixture, me, partner, beat)?;
-            Some(Shown { m, act, pool: None })
         }
     }
 }
@@ -240,7 +204,7 @@ fn solos(fixture: Fixture, keep: impl Fn(&Move) -> bool) -> Vec<Move> {
 /// comes up a third as often as the others.
 fn gesture_at(fixture: Fixture, at: Move, roll: u64) -> Option<Move> {
     let there = solos(fixture, |m| (m.across, m.back) == (at.across, at.back));
-    let weight = |m: &Move| if m.gesture == Gesture::Sip { 1 } else { 3 };
+    let weight = |m: &Move| if m.gesture == SIP { 1 } else { 3 };
     let total: u64 = there.iter().map(weight).sum();
     let mut left = roll % total.max(1);
     there.into_iter().find(|m| {
@@ -292,11 +256,10 @@ pub fn acting(place: &Place, m: Move) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::gesture::WATCH;
     use crate::scene::layout::Drink;
-    use crate::scene::props::{Prop, drinks};
-    use Gesture::*;
-
-    const FILL_CUP: Gesture = Drinks(drinks::Gesture::FillCup);
+    use crate::scene::props::drinks::FILL_CUP;
+    use crate::scene::props::whiteboard;
 
     #[test]
     fn window_plays_one_whole_loop_in_each_block() {
@@ -317,7 +280,7 @@ mod tests {
                 solos(Fixture::DeskPair, |_| true)[0],
                 roll,
             );
-            sips += usize::from(m.map(|m| m.gesture) == Some(Sip));
+            sips += usize::from(m.map(|m| m.gesture) == Some(SIP));
         }
 
         assert_eq!(sips, 100);
@@ -325,13 +288,13 @@ mod tests {
 
     #[test]
     fn roles_pair_only_agents_already_standing_where_the_moves_do() {
-        let board = Fixture::Prop(Prop::Whiteboard);
+        let board = Fixture::Prop(&whiteboard::PROP);
         let [writer, onlooker] = [0, 1].map(|i| solos(board, |_| true)[i]);
         let gestures = |m: Option<Vec<Move>>| m.map(|v| v.iter().map(|m| m.gesture).collect());
 
         assert_eq!(
             gestures(roles(board, true, Some(onlooker), Some(writer))),
-            Some(vec![Watch])
+            Some(vec![WATCH])
         );
         assert_eq!(
             gestures(roles(board, true, Some(writer), Some(writer))),
@@ -359,6 +322,6 @@ mod tests {
             at(11).map(|a| (a.gesture, a.phase)),
             Some((FILL_CUP, Some(2)))
         );
-        assert_eq!((count(FILL_CUP), count(Sip)), (4, 40));
+        assert_eq!((count(FILL_CUP), count(SIP)), (4, 40));
     }
 }

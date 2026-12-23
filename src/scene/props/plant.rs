@@ -1,11 +1,31 @@
 //! A potted plant.
 
-use crate::scene::props::SHARED_Z;
+use crate::scene::layout::Tiles;
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, Rgb, dark, light};
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "plant",
+    size: (1.1, 0.5),
+    origin: Origin::Centre,
+    front: draw,
+    side: Some(SideView {
+        size: (0.7, 0.9),
+        draw: side,
+    }),
+    uses: uses::NONE,
+};
 
 const FROND: Rgb = (104, 178, 82);
 const LEAF: Rgb = (52, 124, 66);
 const POT: Rgb = (186, 98, 64);
+
+/// A potted plant in the middle of the floor `w` stands on.
+pub fn side(r: &mut Raster, w: Against) {
+    let Tiles { x0, x1, y0, y1 } = w.foot;
+    draw(r, ((x0 + x1) / 2.0, (y0 + y1) / 2.0));
+}
 
 /// A potted plant with its middle at `(cx, cy)`: a clay pot with fronds
 /// fanning up out of it. It looks the same from any side.

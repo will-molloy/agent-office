@@ -52,7 +52,7 @@ mod tests {
     use super::*;
     use crate::domain::room::{Department, Room};
     use crate::scene::camera::Camera;
-    use crate::scene::props::Prop;
+    use crate::scene::props::big_screen;
 
     #[test]
     fn a_work_room_seats_a_facing_pair_at_each_desk_pair() {
@@ -71,7 +71,7 @@ mod tests {
         assert_eq!(
             furniture,
             [
-                Furniture::Prop(Prop::BigScreen),
+                Furniture::Prop(&big_screen::PROP),
                 Furniture::Chair(Facing::Down),
                 Furniture::Desk(Facing::Down),
                 Furniture::Chair(Facing::Up),

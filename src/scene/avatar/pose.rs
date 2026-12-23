@@ -1,16 +1,14 @@
 //! An avatar drawn as boxes about its feet, doing its act.
 
 use crate::scene::avatar::draw::{Look, Pose, head};
+use crate::scene::avatar::outfit::Body;
 use crate::scene::desk::work;
-use crate::scene::gesture::Gesture;
+use crate::scene::gesture::CHAT;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::forward;
 use crate::scene::gesture::{draw as draw_gesture, shape};
-use crate::scene::layout::{Drink, Facing, Game};
-use crate::scene::props::{pool, table_tennis};
-use crate::scene::raster::{DARK, PAPER, Raster, Rgb, dark};
-
-const PANTS: Rgb = (52, 60, 92);
+use crate::scene::layout::{Drink, Facing};
+use crate::scene::raster::{Raster, Rgb, dark};
 
 /// How far a typing agent's forearms reach towards its desk, in tiles.
 const TYPING_REACH: f32 = 0.45;
@@ -31,6 +29,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     } = *look;
     let side = matches!(facing, Facing::Left | Facing::Right);
     let toward = if facing == Facing::Left { -1.0 } else { 1.0 };
+    let pants = r.theme.outfit.trousers;
 
     // A couch sitter's feet are at the seat's front edge, and it sits further back.
     let couch = pose == Pose::Couch;
@@ -50,16 +49,16 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         (Pose::Couch, _) => {
             let span = |a: f32, b: f32| (x + a * toward).min(x + b * toward);
             let (t0, s0) = (span(-0.1, 0.36), span(0.24, 0.38));
-            r.cuboid((t0, t0 + 0.46), (y - 0.16, y + 0.16), thighs, PANTS);
-            r.cuboid((s0, s0 + 0.14), (y - 0.15, y + 0.15), (0.0, hips), PANTS);
+            r.cuboid((t0, t0 + 0.46), (y - 0.16, y + 0.16), thighs, pants);
+            r.cuboid((s0, s0 + 0.14), (y - 0.15, y + 0.15), (0.0, hips), pants);
         }
 
         // Thighs towards the desk.
         (Pose::Desk, Facing::Up) => {
-            r.cuboid((x - 0.16, x + 0.16), (y - 0.22, y + 0.1), thighs, PANTS)
+            r.cuboid((x - 0.16, x + 0.16), (y - 0.22, y + 0.1), thighs, pants)
         }
-        (Pose::Desk, _) => r.cuboid((x - 0.16, x + 0.16), (y - 0.1, y + 0.22), thighs, PANTS),
-        _ if crouch > 0.0 => kneel(r, facing, hips),
+        (Pose::Desk, _) => r.cuboid((x - 0.16, x + 0.16), (y - 0.1, y + 0.22), thighs, pants),
+        _ if crouch > 0.0 => kneel(r, facing, hips, pants),
         _ if side => {
             let stride = match (walking, frame) {
                 (true, 0) => 0.09,
@@ -67,9 +66,9 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
                 _ => 0.0,
             };
             let far = (x - 0.08 - stride, x + 0.05 - stride);
-            r.cuboid(far, (y - 0.05, y + 0.05), (0.0, hips), dark(PANTS));
+            r.cuboid(far, (y - 0.05, y + 0.05), (0.0, hips), dark(pants));
             let near = (x - 0.05 + stride, x + 0.08 + stride);
-            r.cuboid(near, (y - 0.02, y + 0.08), (0.0, hips), PANTS);
+            r.cuboid(near, (y - 0.02, y + 0.08), (0.0, hips), pants);
         }
         _ => {
             let lift = |leg: u8| if walking && frame == leg { 0.06 } else { 0.0 };
@@ -77,13 +76,13 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
                 (x - 0.15, x - 0.02),
                 (y - 0.07, y + 0.07),
                 (lift(0), hips),
-                PANTS,
+                pants,
             );
             r.cuboid(
                 (x + 0.02, x + 0.15),
                 (y - 0.07, y + 0.07),
                 (lift(2), hips),
-                PANTS,
+                pants,
             );
         }
     }
@@ -106,6 +105,20 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         skin: colours.skin,
         sleeve,
     });
+    let dress = |r: &mut Raster, at: (f32, f32), half: (f32, f32)| {
+        if let Some(over) = r.theme.outfit.over {
+            let body = Body {
+                facing,
+                at,
+                chest,
+                neck,
+                half,
+                shirt: colours.shirt,
+                robot: colours.robot,
+            };
+            over(r, &body);
+        }
+    };
     let hand = |i: usize| ctx.as_ref().and_then(|c| Some((c, c.shape.hands[i]?)));
     if let Some(c) = &ctx {
         draw_gesture(c, r, Layer::Behind);
@@ -116,8 +129,8 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         _ => 0.0,
     };
     let typing = match (act.map(|a| a.gesture), frame) {
-        (Some(Gesture::Desk(work::Gesture::Type)), 1) => 0.03,
-        (Some(Gesture::Desk(work::Gesture::Type)), 3) => -0.03,
+        (Some(g), 1) if g == work::TYPE => 0.03,
+        (Some(g), 3) if g == work::TYPE => -0.03,
         _ => 0.0,
     };
     let reaching = if matches!(frame, 1 | 2) { 0.2 } else { 0.08 };
@@ -148,6 +161,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
             (chest, neck),
             colours.shirt,
         );
+        dress(r, (x, y), (0.14, 0.1));
         match hand(0) {
             Some((c, h)) => c.arm(r, 0, h),
             None => {
@@ -171,6 +185,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
             (chest, neck),
             colours.shirt,
         );
+        dress(r, (x, y), (0.18, 0.1));
         for &(i, left, lift) in &sides {
             match hand(i) {
                 Some((c, h)) => c.arm(r, i, h),
@@ -182,7 +197,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     if let Some(c) = &ctx {
         draw_gesture(c, r, Layer::Body);
     }
-    let shows_drink = act.is_none_or(|a| a.gesture == Gesture::Chat);
+    let shows_drink = act.is_none_or(|a| a.gesture == CHAT);
     if let Some(drink) = drink.filter(|_| shows_drink) {
         let (hx, hy) = match facing {
             Facing::Left | Facing::Right => (x + 0.1 * toward, y + 0.16),
@@ -194,7 +209,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         match drink {
             Drink::Coffee => {
                 let (xs, ys) = around(0.05);
-                r.cuboid(xs, ys, (z, z + 0.13), PAPER);
+                r.cuboid(xs, ys, (z, z + 0.13), r.palette.paper);
                 let (xs, ys) = around(0.04);
                 r.flat(xs, ys, z + 0.13, (110, 70, 40));
             }
@@ -210,10 +225,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     // A player waiting for a partner holds its paddle or cue ready.
     if let (Pose::Play(game), None) = (pose, act) {
         let at = (x, y, neck);
-        match game {
-            Game::TableTennis => table_tennis::ready(r, facing, at),
-            Game::Pool => pool::ready(r, facing, at),
-        }
+        game.ready(r, facing, at);
     }
 
     // An act may turn the head, which shifts it across.
@@ -226,9 +238,10 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
 
 /// The legs of an agent facing `facing` with its feet at the origin,
 /// kneeling with its hips at `hips`: thighs upright, shins flat behind.
-fn kneel(r: &mut Raster, facing: Facing, hips: f32) {
+fn kneel(r: &mut Raster, facing: Facing, hips: f32, pants: Rgb) {
     let (fx, fy) = forward(facing);
     let (ux, uy) = (fy.abs(), fx.abs());
+    let shoe = r.palette.dark;
 
     // A box from `a` to `b` along the facing, `c` to `d` across it.
     let mut leg = |(a, b): (f32, f32), (c, d): (f32, f32), z: (f32, f32), colour| {
@@ -242,8 +255,8 @@ fn kneel(r: &mut Raster, facing: Facing, hips: f32) {
         );
     };
     for across in [(-0.15, -0.02), (0.02, 0.15)] {
-        leg((-0.07, 0.07), across, (0.08, hips), PANTS);
-        leg((-SHIN, 0.0), across, (0.0, 0.08), dark(PANTS));
-        leg((-SHIN, 0.05 - SHIN), across, (0.0, 0.1), DARK);
+        leg((-0.07, 0.07), across, (0.08, hips), pants);
+        leg((-SHIN, 0.0), across, (0.0, 0.08), dark(pants));
+        leg((-SHIN, 0.05 - SHIN), across, (0.0, 0.1), shoe);
     }
 }

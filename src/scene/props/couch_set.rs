@@ -6,7 +6,7 @@ use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::layout::idle::{COUCH_D, COUCH_L};
 use crate::scene::props::Side;
-use crate::scene::raster::{DARK, PAPER, Raster, Rgb, WOOD, dark, light};
+use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, STILL, Uses, after, here};
 
 const COUCH: Rgb = (70, 150, 170);
@@ -35,22 +35,23 @@ pub fn arm(r: &mut Raster, (x, y): (f32, f32)) {
 
 /// A coffee table with a paper cup on it, its back-left corner at `(x, y)`.
 pub fn coffee_table(r: &mut Raster, (x, y): (f32, f32)) {
+    let p = r.palette;
     for (lx, ly) in [(x + 0.05, y + 0.95), (x + 0.47, y + 0.95)] {
         r.cuboid(
             (lx, lx + 0.08),
             (ly, ly + 0.08),
             (0.0, DESK_TOP - 0.08),
-            dark(WOOD),
+            dark(p.wood),
         );
     }
     r.cuboid(
         (x, x + 0.6),
         (y, y + 1.1),
         (DESK_TOP - 0.08, DESK_TOP),
-        WOOD,
+        p.wood,
     );
     let cup = (DESK_TOP, DESK_TOP + 0.12);
-    r.cuboid((x + 0.2, x + 0.32), (y + 0.25, y + 0.37), cup, PAPER);
+    r.cuboid((x + 0.2, x + 0.32), (y + 0.25, y + 0.37), cup, p.paper);
 }
 
 const PHONE_SCREEN: Rgb = (110, 190, 240);
@@ -61,15 +62,18 @@ pub enum Gesture {
     Phone,
 }
 
+const PHONE: gesture::Gesture = gesture::Gesture::new(
+    "couch: phone",
+    |m| shape(Gesture::Phone, m),
+    |a, r, layer| draw(Gesture::Phone, a, r, layer),
+);
+
 pub const USES: Uses = Uses {
     stops: &[],
     actions: &[
-        Action::Solo(here(gesture::Gesture::CouchSet(Gesture::Phone))),
-        Action::Solo(here(gesture::Gesture::Sip)),
-        Action::Paired(
-            here(gesture::Gesture::Chat),
-            after(2, here(gesture::Gesture::Chat)),
-        ),
+        Action::Solo(here(PHONE)),
+        Action::Solo(here(gesture::SIP)),
+        Action::Paired(here(gesture::CHAT), after(2, here(gesture::CHAT))),
     ],
     pair_every: 4,
     play: STILL,
@@ -88,7 +92,7 @@ pub fn draw(g: Gesture, a: &Actor, r: &mut Raster, layer: Layer) {
     match (g, layer) {
         (Gesture::Phone, Layer::Front) => {
             let (pf, pu, pz) = (hand.0 + 0.03, hand.1 + 0.02, hand.2 + 0.02);
-            a.card(r, (pf, pu), (0.08, 0.03), (pz, pz + 0.14), DARK);
+            a.card(r, (pf, pu), (0.08, 0.03), (pz, pz + 0.14), r.palette.dark);
             let glow = if f == 1 {
                 light(PHONE_SCREEN)
             } else {
