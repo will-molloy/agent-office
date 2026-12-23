@@ -1,13 +1,13 @@
-//! The pixel office, drawn by `--snapshot --picture` for a synthetic office and
-//! compared with the pictures saved under `tests/pictures`.
+//! The pixel office, drawn by `--snapshot --screenshot` for a synthetic office and
+//! compared with the screenshots saved under `tests/screenshots`.
 
 mod common;
 
-use common::{assert_picture, office, office_picture};
+use common::{assert_screenshot, office, office_screenshot};
 
 #[test]
-fn classic_office_matches_the_saved_picture() {
-    let picture = office_picture(&office(), &[]);
+fn classic_office_matches_the_saved_screenshot() {
+    let screenshot = office_screenshot(&office(), &[]);
 
-    assert_picture("classic", "plain", &picture);
+    assert_screenshot("classic", "plain", &screenshot);
 }

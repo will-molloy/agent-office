@@ -73,7 +73,7 @@ struct Args {
 
     /// With --snapshot, save the pixel office as a PNG here instead of printing the frame
     #[arg(long, hide = true, value_name = "PATH", requires = "snapshot")]
-    picture: Option<PathBuf>,
+    screenshot: Option<PathBuf>,
 
     /// Pretend it is always this time (RFC 3339), for reproducible snapshots and screenshots
     #[arg(long, hide = true)]
@@ -110,13 +110,13 @@ fn main() -> ExitCode {
         },
     };
     if let Some(size) = args.snapshot {
-        let Some(path) = args.picture else {
+        let Some(path) = args.screenshot else {
             print!("{}", run::snapshot(&config, size));
             return ExitCode::SUCCESS;
         };
-        let saved = run::snapshot_picture(&config, size)
+        let saved = run::screenshot(&config, size)
             .ok_or_else(|| "the office does not fit that size".to_owned())
-            .and_then(|picture| picture.save(&path).map_err(|e| e.to_string()));
+            .and_then(|screenshot| screenshot.save(&path).map_err(|e| e.to_string()));
         return match saved {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

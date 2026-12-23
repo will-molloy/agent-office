@@ -131,44 +131,44 @@ pub fn office() -> PathBuf {
     root
 }
 
-/// The size in cells of the terminal the pictures are drawn for.
-pub const PICTURE_SIZE: &str = "240x80";
+/// The size in cells of the terminal the screenshots are drawn for.
+pub const SCREENSHOT_SIZE: &str = "240x80";
 
 /// The pixel office as the binary draws it at `NOW`, with `args` after the
 /// common ones.
-pub fn office_picture(root: &Path, args: &[&str]) -> RgbaImage {
+pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
     let path = root.with_extension("png");
     let mut args = args.to_vec();
     args.extend([
         "--snapshot",
-        PICTURE_SIZE,
-        "--picture",
+        SCREENSHOT_SIZE,
+        "--screenshot",
         path.to_str().unwrap(),
     ]);
     run(root, &args);
     image::open(path).unwrap().into_rgba8()
 }
 
-/// Asserts that `actual` has the pixels of `tests/pictures/<theme>/<name>.png`.
+/// Asserts that `actual` has the pixels of `tests/screenshots/<theme>/<name>.png`.
 ///
 /// A mismatch saves `actual` under the target directory and names both files.
-/// With `UPDATE_PICTURES` set, it rewrites the saved picture instead.
-pub fn assert_picture(theme: &str, name: &str, actual: &RgbaImage) {
+/// With `UPDATE_SCREENSHOTS` set, it rewrites the saved screenshot instead.
+pub fn assert_screenshot(theme: &str, name: &str, actual: &RgbaImage) {
     let saved = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/pictures")
+        .join("tests/screenshots")
         .join(theme)
         .join(format!("{name}.png"));
     let expected = image::open(&saved).ok().map(DynamicImage::into_rgba8);
     if expected.as_ref() == Some(actual) {
         return;
     }
-    if std::env::var_os("UPDATE_PICTURES").is_some() {
+    if std::env::var_os("UPDATE_SCREENSHOTS").is_some() {
         fs::create_dir_all(saved.parent().unwrap()).unwrap();
         actual.save(&saved).unwrap();
         return;
     }
     let failed = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("pictures")
+        .join("screenshots")
         .join(theme)
         .join(format!("{name}.png"));
     fs::create_dir_all(failed.parent().unwrap()).unwrap();
@@ -188,7 +188,7 @@ pub fn assert_picture(theme: &str, name: &str, actual: &RgbaImage) {
         }
     };
     panic!(
-        "the saved picture {} {why}\nthe actual picture is {}\nrun UPDATE_PICTURES=1 cargo test --locked to save it",
+        "the saved screenshot {} {why}\nthe actual screenshot is {}\nrun UPDATE_SCREENSHOTS=1 cargo test --locked to save it",
         saved.display(),
         failed.display(),
     );

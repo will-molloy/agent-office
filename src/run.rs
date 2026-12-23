@@ -68,7 +68,7 @@ pub enum Art {
     Ascii,
 }
 
-/// The cell size in pixels of the pictures `snapshot_picture` draws.
+/// The cell size in pixels of the screenshots `screenshot` draws.
 const SNAPSHOT_FONT: (u16, u16) = (10, 20);
 
 /// One frame `width` by `height` as text, with transcripts found at the real
@@ -79,13 +79,13 @@ pub fn snapshot(config: &Config, size: (u16, u16)) -> String {
 
 /// The pixel office of a frame `size` cells big, drawn as `snapshot` does at
 /// the cell size `SNAPSHOT_FONT`. `None` when the office doesn't fit.
-pub fn snapshot_picture(config: &Config, size: (u16, u16)) -> Option<RgbaImage> {
+pub fn screenshot(config: &Config, size: (u16, u16)) -> Option<RgbaImage> {
     let mut pictures = Pictures::capture(SNAPSHOT_FONT);
     snapshot_buffer(config, size, Some(&mut pictures));
     pictures.captured()
 }
 
-/// The frame `snapshot` and `snapshot_picture` draw.
+/// The frame `snapshot` and `screenshot` draw.
 fn snapshot_buffer(
     config: &Config,
     (width, height): (u16, u16),

@@ -56,8 +56,8 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
-A change to the office's look fails the picture tests.
-[Pictures](#pictures) says how to review and rewrite them.
+A change to the office's look fails the screenshot tests.
+[Screenshots](#screenshots) says how to review and rewrite them.
 
 ### Tests
 
@@ -74,18 +74,18 @@ Check a change at 80x24 and 160x40 before pushing:
 cargo run -- --snapshot 80x24
 ```
 
-### Pictures
+### Screenshots
 
-The hidden `--picture PATH` flag, with `--snapshot`, saves the pixel office as a PNG instead of printing the frame.
-`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with the pictures saved in `tests/pictures/<theme>/`.
-A mismatch saves the actual picture under `target/tmp/pictures/` and names both files.
-After a change that should alter the office, look at the new pictures at full size, then rewrite the saved ones:
+The hidden `--screenshot PATH` flag, with `--snapshot`, saves the pixel office as a PNG instead of printing the frame.
+`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with the screenshots saved in `tests/screenshots/<theme>/`.
+A mismatch saves the actual screenshot under `target/tmp/screenshots/` and names both files.
+After a change that should alter the office, look at the new screenshots at full size, then rewrite the saved ones:
 
 ```sh
-UPDATE_PICTURES=1 cargo test --locked
+UPDATE_SCREENSHOTS=1 cargo test --locked
 ```
 
-The pictures must be the same on every platform, so nothing they depend on may vary with the platform, the clock, the time zone or the folder the transcripts are in.
+The screenshots must be the same on every platform, so nothing they depend on may vary with the platform, the clock, the time zone or the folder the transcripts are in.
 
 ### Benchmark
 
