@@ -56,7 +56,7 @@ pub struct Seat {
 pub struct Visit {
     /// Its stop, in the room's layout's props, and the prop that stood there.
     pub stop: usize,
-    pub prop: Prop,
+    pub prop: &'static Prop,
 
     /// When it set off, which seeds where it stands; when it gets there;
     /// and when it sets off back.

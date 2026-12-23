@@ -9,6 +9,7 @@ mod classic;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
 use crate::scene::palette::Palette;
+use crate::scene::props::Rooms;
 use crate::scene::room_shell::style::Style;
 
 /// A look for the whole office.
@@ -28,6 +29,9 @@ pub struct Theme {
 
     /// How each room's shell is built.
     pub style: Style,
+
+    /// The props each room stands along its walls.
+    pub rooms: Rooms,
 }
 
 impl PartialEq for Theme {

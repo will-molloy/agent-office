@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Fuz, Moment, Shape};
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
@@ -98,6 +98,15 @@ pub enum Gesture {
     Throw,
     PullDarts,
 }
+
+pub static PROP: Prop = Prop {
+    name: "dartboard",
+    size: (0.9, 0.15),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.45],

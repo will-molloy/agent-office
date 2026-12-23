@@ -3,6 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
+use crate::scene::props::{Origin, Prop};
 use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, Play, REACH_BACK, Uses, act, prop};
 
@@ -31,6 +32,15 @@ pub enum Gesture {
     PullBook,
     ReadBook,
 }
+
+pub static PROP: Prop = Prop {
+    name: "bookshelf",
+    size: (1.6, 0.4),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: USES,
+};
 
 pub const USES: Uses = Uses {
     play: Play::Sometimes {

@@ -1,7 +1,17 @@
 //! Test screens.
 
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::{Raster, Rgb};
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "screens",
+    size: (1.8, 0.3),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: uses::NONE,
+};
 
 const PASS: Rgb = (90, 210, 110);
 

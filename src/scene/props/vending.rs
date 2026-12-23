@@ -3,7 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
@@ -78,6 +78,18 @@ const SNACK_LEAN: f32 = 0.04;
 pub enum Gesture {
     BuySnack,
 }
+
+pub static PROP: Prop = Prop {
+    name: "vending machine",
+    size: (0.9, 0.6),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.9, 0.6),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.6],

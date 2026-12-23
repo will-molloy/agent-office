@@ -3,7 +3,7 @@
 use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, Rgb, dark};
 use crate::scene::uses::{Action, Uses, act, prop};
 
@@ -91,6 +91,18 @@ pub fn side(r: &mut Raster, w: Against) {
         w.block(r, (0.58, 0.64), (by, by + 0.06), button, colour);
     }
 }
+
+pub static PROP: Prop = Prop {
+    name: "arcade",
+    size: (0.8, 0.7),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.8, 0.7),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 /// How far an arcade player leans in over the controls, in tiles.
 const ARCADE_LEAN: f32 = 0.06;

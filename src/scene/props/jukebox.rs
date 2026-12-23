@@ -4,7 +4,7 @@ use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::Against;
+use crate::scene::props::{Against, Origin, Prop, SideView};
 use crate::scene::raster::{Raster, Rgb, dark};
 use crate::scene::uses::{Action, Play, REACH_BACK, Uses, act, prop};
 
@@ -102,6 +102,18 @@ pub enum Gesture {
     PickSong,
     Nod,
 }
+
+pub static PROP: Prop = Prop {
+    name: "jukebox",
+    size: (0.9, 0.55),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.9, 0.55),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = Uses {
     play: Play::Sometimes {

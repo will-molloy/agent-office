@@ -4,9 +4,9 @@ use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::Facing;
-use crate::scene::theme::Theme;
 use crate::scene::props::table_tennis::{self, BALL};
 use crate::scene::room_frame::Drawn;
+use crate::scene::theme::Theme;
 
 /// How far from the middle of the net, and how high, the ball in flight is
 /// anchored, in tiles.

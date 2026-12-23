@@ -1,7 +1,17 @@
 //! A bug board.
 
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::Raster;
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "bug board",
+    size: (1.4, 0.2),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: uses::NONE,
+};
 
 /// A board of bug cards in three columns: open, in progress and fixed.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {

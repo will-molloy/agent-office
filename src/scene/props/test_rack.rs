@@ -3,7 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::Against;
+use crate::scene::props::{Against, Origin, Prop, SideView};
 use crate::scene::raster::{Raster, Rgb, light};
 use crate::scene::uses::{Action, Uses, act, prop};
 
@@ -77,6 +77,18 @@ pub enum Gesture {
     PressButtons,
     SwapDevice,
 }
+
+pub static PROP: Prop = Prop {
+    name: "test rack",
+    size: (1.2, 0.5),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (1.2, 0.5),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.32, 0.88],

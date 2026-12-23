@@ -293,7 +293,7 @@ pub fn acting(place: &Place, m: Move) -> Point {
 mod tests {
     use super::*;
     use crate::scene::layout::Drink;
-    use crate::scene::props::{Prop, drinks};
+    use crate::scene::props::{drinks, whiteboard};
     use Gesture::*;
 
     const FILL_CUP: Gesture = Drinks(drinks::Gesture::FillCup);
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn roles_pair_only_agents_already_standing_where_the_moves_do() {
-        let board = Fixture::Prop(Prop::Whiteboard);
+        let board = Fixture::Prop(&whiteboard::PROP);
         let [writer, onlooker] = [0, 1].map(|i| solos(board, |_| true)[i]);
         let gestures = |m: Option<Vec<Move>>| m.map(|v| v.iter().map(|m| m.gesture).collect());
 

@@ -3,9 +3,9 @@
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::desk::DESK_TOP;
-use crate::scene::theme::Theme;
 use crate::scene::props::pool::positions::{Along, Edge, Position, TABLE};
 use crate::scene::raster::{Raster, Rgb};
+use crate::scene::theme::Theme;
 
 /// How far across, up and down from the table's middle its balls reach, in tiles.
 const RACK: (f32, f32, f32) = (TABLE.0 / 2.0, 1.5, 0.7);

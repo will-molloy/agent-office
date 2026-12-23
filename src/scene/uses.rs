@@ -10,10 +10,7 @@
 use crate::scene::desk::work;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::{Drink, Fixture, Game};
-use crate::scene::props::{
-    Prop, arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank,
-    jukebox, lab_bench, pool, rack, table_tennis, test_rack, vending, whiteboard,
-};
+use crate::scene::props::{couch_set, drinks, pool, table_tennis};
 
 /// One agent's part in an action.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,7 +110,7 @@ pub const REACH_BACK: f32 = 0.25;
 pub const ONLOOKER_BACK: f32 = 1.0;
 
 /// A prop nobody uses, which has no places.
-const UNUSED: Uses = prop(&[], &[]);
+pub const NONE: Uses = prop(&[], &[]);
 
 /// `fixture`'s uses.
 pub fn uses(fixture: Fixture) -> &'static Uses {
@@ -124,26 +121,6 @@ pub fn uses(fixture: Fixture) -> &'static Uses {
         Fixture::Game(Game::TableTennis) => &table_tennis::USES,
         Fixture::Game(Game::Pool) => &pool::USES,
         Fixture::CouchSet => &couch_set::USES,
-        Fixture::Prop(prop) => match prop {
-            Prop::LabBench => &lab_bench::USES,
-            Prop::Whiteboard => &whiteboard::USES,
-            Prop::BigScreen => &big_screen::USES,
-            Prop::Rack => &rack::USES,
-            Prop::TestRack => &test_rack::USES,
-            Prop::Cabinets => &cabinets::USES,
-            Prop::Arcade => &arcade::USES,
-            Prop::Dartboard => &dartboard::USES,
-            Prop::Vending => &vending::USES,
-            Prop::FishTank => &fish_tank::USES,
-            Prop::Jukebox => &jukebox::USES,
-            Prop::Bookshelf => &bookshelf::USES,
-            Prop::Plant
-            | Prop::Pinboard
-            | Prop::Easel
-            | Prop::Printer
-            | Prop::BugBoard
-            | Prop::Screens
-            | Prop::ReadingTable => &UNUSED,
-        },
+        Fixture::Prop(prop) => &prop.uses,
     }
 }

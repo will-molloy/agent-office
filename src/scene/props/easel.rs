@@ -1,7 +1,17 @@
 //! An easel.
 
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::Raster;
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "easel",
+    size: (0.75, 0.3),
+    origin: Origin::Stem(0.2),
+    front,
+    side: None,
+    uses: uses::NONE,
+};
 
 /// An easel with its mast's foot at `(x, y)`, holding a landscape sketch.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {

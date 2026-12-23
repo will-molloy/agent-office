@@ -3,6 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
+use crate::scene::props::{Origin, Prop};
 use crate::scene::raster::Raster;
 use crate::scene::uses::{Action, ONLOOKER_BACK, Uses, act, prop};
 
@@ -33,6 +34,15 @@ pub enum Gesture {
 }
 
 const POINT: gesture::Gesture = gesture::Gesture::BigScreen(Gesture::Point);
+
+pub static PROP: Prop = Prop {
+    name: "big screen",
+    size: (1.8, 0.3),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.3, 1.0],

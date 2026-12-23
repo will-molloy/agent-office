@@ -12,7 +12,7 @@ mod walls;
 use crate::domain::room::Room;
 use crate::scene::camera::{Camera, snap};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
-use crate::scene::props::{Prop, Side, SideProp};
+use crate::scene::props::{Prop, Side, Sided};
 use crate::scene::route::Point;
 use walls::{back_wall, prop_stops, side_walls};
 
@@ -54,8 +54,10 @@ pub enum Furniture {
 
     /// An office chair whose sitter faces this way.
     Chair(Facing),
-    Prop(Prop),
-    Side(SideProp, Side),
+    Prop(&'static Prop),
+
+    /// A prop standing side on against this wall.
+    Side(Sided, Side),
     Cooler,
     Coffee,
     Table(Game),
@@ -116,7 +118,7 @@ pub enum Fixture {
     Drinks(Drink),
     Game(Game),
     CouchSet,
-    Prop(Prop),
+    Prop(&'static Prop),
 }
 
 /// Somewhere an agent sits or stands, facing its fixture. At a prop it is

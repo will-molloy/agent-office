@@ -2,6 +2,11 @@
 //! room's accent, and warm wood furniture.
 
 use crate::scene::palette::Palette;
+use crate::scene::props::{
+    Rooms, Sided, Walls, arcade, big_screen, bookshelf, bug_board, cabinets, dartboard, easel,
+    fish_tank, jukebox, lab_bench, pinboard, plant, printer, rack, reading_table, screens,
+    test_rack, vending, whiteboard,
+};
 use crate::scene::room_shell::style::{FloorPattern, Openings, Style, WallFinish};
 use crate::scene::theme::Theme;
 
@@ -13,5 +18,68 @@ pub static THEME: Theme = Theme {
         floor: FloorPattern::Checker,
         wall: WallFinish::Plain,
         openings: Openings::Windows,
+    },
+    rooms: Rooms {
+        research: Walls {
+            back: &[&lab_bench::PROP, &bookshelf::PROP, &plant::PROP],
+            sides: &[Sided::new(&lab_bench::PROP), Sided::new(&plant::PROP)],
+        },
+        design: Walls {
+            back: &[
+                &whiteboard::PROP,
+                &pinboard::PROP,
+                &easel::PROP,
+                &plant::PROP,
+            ],
+            sides: &[Sided::new(&plant::PROP)],
+        },
+        dev: Walls {
+            back: &[&big_screen::PROP, &rack::PROP, &printer::PROP, &plant::PROP],
+            sides: &[
+                Sided::new(&rack::PROP),
+                Sided::new(&printer::PROP),
+                Sided::new(&plant::PROP),
+            ],
+        },
+        test: Walls {
+            back: &[
+                &test_rack::PROP,
+                &bug_board::PROP,
+                &screens::PROP,
+                &plant::PROP,
+            ],
+            sides: &[Sided::new(&test_rack::PROP), Sided::new(&plant::PROP)],
+        },
+        review: Walls {
+            back: &[
+                &reading_table::PROP,
+                &cabinets::PROP,
+                &bookshelf::PROP,
+                &plant::PROP,
+            ],
+            sides: &[
+                Sided::new(&reading_table::PROP),
+                Sided::new(&cabinets::PROP),
+                Sided::new(&plant::PROP),
+            ],
+        },
+        idle: Walls {
+            back: &[
+                &arcade::PROP,
+                &fish_tank::PROP,
+                &plant::PROP,
+                &dartboard::PROP,
+                &vending::PROP,
+                &jukebox::PROP,
+                &bookshelf::PROP,
+            ],
+            sides: &[
+                Sided::new(&arcade::PROP),
+                Sided::new(&fish_tank::PROP),
+                Sided::new(&plant::PROP),
+                Sided::new(&vending::PROP),
+                Sided::new(&jukebox::PROP),
+            ],
+        },
     },
 };

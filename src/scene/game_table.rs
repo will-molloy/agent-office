@@ -5,10 +5,10 @@
 use crate::scene::avatar::draw::Sprite;
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::layout::{Furniture, Game, Layout, Tiles};
-use crate::scene::theme::Theme;
 use crate::scene::props::pool::balls::{self, Balls, RESTING};
 use crate::scene::props::table_tennis::ball::{self, Flight};
 use crate::scene::room_frame::Drawn;
+use crate::scene::theme::Theme;
 
 /// How far from a game table its players stand, in tiles, at most.
 const PLAYER_REACH: f32 = 0.5;

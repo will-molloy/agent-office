@@ -4,7 +4,7 @@ use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::Against;
+use crate::scene::props::{Against, Origin, Prop, SideView};
 use crate::scene::raster::{Raster, Rgb, dark, light};
 use crate::scene::uses::{Action, REACH_BACK, Uses, act, prop};
 
@@ -113,6 +113,18 @@ const TAP_Z: f32 = 1.12;
 pub enum Gesture {
     TapGlass,
 }
+
+pub static PROP: Prop = Prop {
+    name: "fish tank",
+    size: (1.4, 0.5),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (1.4, 0.5),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.35, 1.05],

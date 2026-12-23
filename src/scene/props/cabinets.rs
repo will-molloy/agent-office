@@ -4,7 +4,7 @@ use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::Against;
+use crate::scene::props::{Against, Origin, Prop, SideView};
 use crate::scene::raster::{Raster, Rgb, light};
 use crate::scene::uses::{Action, Uses, act, prop};
 
@@ -67,6 +67,18 @@ pub enum Gesture {
     OpenDrawer,
     FlipFiles,
 }
+
+pub static PROP: Prop = Prop {
+    name: "cabinets",
+    size: (1.3, 0.55),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (1.3, 0.55),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.31, 0.99],

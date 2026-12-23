@@ -1,7 +1,20 @@
 //! A copier.
 
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, dark, light};
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "printer",
+    size: (0.7, 0.5),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.7, 0.5),
+        draw: side,
+    }),
+    uses: uses::NONE,
+};
 
 /// A floor-standing copier: paper drawers, the printer, then the scanner lid.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {

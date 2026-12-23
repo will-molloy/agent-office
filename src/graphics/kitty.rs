@@ -180,9 +180,7 @@ impl Kitty {
                 (slot, sent.image, corner, z, Some(sent.size))
             };
             let key = (SpriteKind::Avatar(agent.look), camera.scale, camera.theme);
-            let avatar = self.sprite(out, key, || {
-                sprite(camera.theme, camera.scale, &agent.look)
-            });
+            let avatar = self.sprite(out, key, || sprite(camera.theme, camera.scale, &agent.look));
             let z = depth(agent.y as f32 / SUB, 2);
             wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
             if agent.look.selected {

@@ -3,7 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{P3, Raster, Rgb};
 use crate::scene::uses::{Action, Uses, act, prop};
 
@@ -62,6 +62,18 @@ pub enum Gesture {
     CheckLights,
     Cable,
 }
+
+pub static PROP: Prop = Prop {
+    name: "rack",
+    size: (0.8, 0.7),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (0.8, 0.7),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.4],

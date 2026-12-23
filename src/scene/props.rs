@@ -1,8 +1,9 @@
-//! Every kind of furniture, how big the wall props are, and the drawing each
-//! piece draws with. Each prop draws in a module of its own.
+//! A prop is one plain value, defined in a module of its own, and the
+//! drawing each piece of furniture draws with.
 //!
-//! A side-on prop shows its near end and whatever stands out of its face,
-//! which a box seen from the front never shows, so it has its own drawing.
+//! A theme lists the props each room stands along its walls. A side-on prop
+//! shows its near end and whatever stands out of its face, which a box seen
+//! from the front never shows, so it has its own drawing.
 
 pub mod arcade;
 pub mod big_screen;
@@ -28,54 +29,17 @@ pub mod test_rack;
 pub mod vending;
 pub mod whiteboard;
 
-use crate::domain::room::Room;
+use std::hash::{Hash, Hasher};
+
+use crate::domain::room::{Department, Room};
 use crate::scene::chair::chair;
 use crate::scene::desk::desk;
 use crate::scene::layout::{Furniture, Game, Piece, Tiles};
 use crate::scene::raster::{Raster, Rgb};
+use crate::scene::uses::Uses;
 
 /// How tall a prop along a wall stands, in tiles, up into the windows' band.
 pub const SHARED_Z: f32 = 1.6;
-
-/// A prop that stands against the back wall, and what agents use at a prop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Prop {
-    LabBench,
-    Bookshelf,
-    Plant,
-    Whiteboard,
-    Pinboard,
-    Easel,
-    BigScreen,
-    Rack,
-    Printer,
-    TestRack,
-    BugBoard,
-    Screens,
-    ReadingTable,
-    Cabinets,
-    Arcade,
-    FishTank,
-    Dartboard,
-    Vending,
-    Jukebox,
-}
-
-/// A prop that stands side on against a side wall, facing into the room.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SideProp {
-    LabBench,
-    Rack,
-    Printer,
-    TestRack,
-    Cabinets,
-    ReadingTable,
-    Plant,
-    Arcade,
-    FishTank,
-    Vending,
-    Jukebox,
-}
 
 /// A side wall of the floor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,61 +48,132 @@ pub enum Side {
     Right,
 }
 
+/// Where a prop's front drawing is anchored on its footprint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Origin {
+    /// The back-left corner.
+    Corner,
+
+    /// The middle of the footprint.
+    Centre,
+
+    /// The middle of its width, this many tiles out from the wall, where an
+    /// easel's mast stands.
+    Stem(f32),
+}
+
+/// A prop's drawing standing side on against a side wall, facing into the room.
+#[derive(Clone, Copy, Debug)]
+pub struct SideView {
+    /// Its length along the wall and depth out from it, in tiles.
+    pub size: (f32, f32),
+    pub draw: fn(&mut Raster, Against),
+}
+
+/// A prop that stands against a wall, and what agents do at it.
+///
+/// A prop is identified by its name, so two props are equal when their names
+/// are, and a theme must not give two different props one name.
+pub struct Prop {
+    pub name: &'static str,
+
+    /// Its width along the back wall and depth out from it, in tiles.
+    pub size: (f32, f32),
+    pub origin: Origin,
+
+    /// Draws it standing against the back wall, at the point its `origin` names.
+    pub front: fn(&mut Raster, (f32, f32)),
+
+    /// How it stands against a side wall, for a prop that can.
+    pub side: Option<SideView>,
+
+    /// What agents do at it, and where along it they stand.
+    pub uses: Uses,
+}
+
 impl Prop {
-    /// Its width along the wall and depth out from it, in tiles.
-    pub fn size(self) -> (f32, f32) {
-        match self {
-            Prop::LabBench => (1.8, 0.6),
-            Prop::Bookshelf => (1.6, 0.4),
-            Prop::Plant => (1.1, 0.5),
-            Prop::Whiteboard => (2.0, 0.25),
-            Prop::Pinboard | Prop::BugBoard => (1.4, 0.2),
-            Prop::Easel => (0.75, 0.3),
-            Prop::BigScreen | Prop::Screens => (1.8, 0.3),
-            Prop::Rack | Prop::Arcade => (0.8, 0.7),
-            Prop::Printer => (0.7, 0.5),
-            Prop::TestRack => (1.2, 0.5),
-            Prop::ReadingTable => (1.7, 0.8),
-            Prop::Cabinets => (1.3, 0.55),
-            Prop::FishTank => (1.4, 0.5),
-            Prop::Dartboard => (0.9, 0.15),
-            Prop::Vending => (0.9, 0.6),
-            Prop::Jukebox => (0.9, 0.55),
+    /// The point its front drawing is anchored at when it stands on `foot`.
+    pub fn at(&self, foot: Tiles) -> (f32, f32) {
+        match self.origin {
+            Origin::Corner => (foot.x0, foot.y0),
+            Origin::Centre => ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0),
+            Origin::Stem(out) => (foot.x0 + self.size.0 / 2.0, foot.y0 + out),
         }
     }
 }
 
-impl SideProp {
-    /// The prop it is side on, which agents use the same way.
-    pub fn prop(self) -> Prop {
-        match self {
-            SideProp::LabBench => Prop::LabBench,
-            SideProp::Rack => Prop::Rack,
-            SideProp::Printer => Prop::Printer,
-            SideProp::TestRack => Prop::TestRack,
-            SideProp::Cabinets => Prop::Cabinets,
-            SideProp::ReadingTable => Prop::ReadingTable,
-            SideProp::Plant => Prop::Plant,
-            SideProp::Arcade => Prop::Arcade,
-            SideProp::FishTank => Prop::FishTank,
-            SideProp::Vending => Prop::Vending,
-            SideProp::Jukebox => Prop::Jukebox,
-        }
+impl PartialEq for Prop {
+    fn eq(&self, other: &Prop) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Prop {}
+
+impl Hash for Prop {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+    }
+}
+
+impl std::fmt::Debug for Prop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Prop({})", self.name)
+    }
+}
+
+/// A prop that can stand side on, which makes a list of side-wall props
+/// hold only props that have a side drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sided(&'static Prop);
+
+impl Sided {
+    /// `prop`, which must have a side drawing. A list that breaks this does not compile.
+    pub const fn new(prop: &'static Prop) -> Sided {
+        assert!(prop.side.is_some(), "a side-wall prop needs a side drawing");
+        Sided(prop)
     }
 
-    /// Its length along the wall and depth out from it, in tiles.
-    pub fn size(self) -> (f32, f32) {
-        match self {
-            SideProp::LabBench => (1.8, 0.6),
-            SideProp::Rack | SideProp::Arcade => (0.8, 0.7),
-            SideProp::Printer => (0.7, 0.5),
-            SideProp::TestRack => (1.2, 0.5),
-            SideProp::Cabinets => (1.3, 0.55),
-            SideProp::ReadingTable => (1.7, 0.8),
-            SideProp::Plant => (0.7, 0.9),
-            SideProp::FishTank => (1.4, 0.5),
-            SideProp::Vending => (0.9, 0.6),
-            SideProp::Jukebox => (0.9, 0.55),
+    pub fn prop(self) -> &'static Prop {
+        self.0
+    }
+
+    /// Its side drawing.
+    pub fn view(self) -> SideView {
+        self.0.side.expect("checked on construction")
+    }
+}
+
+/// The props one room stands along its walls.
+#[derive(Debug)]
+pub struct Walls {
+    /// The back wall's props, in the order its columns take them.
+    pub back: &'static [&'static Prop],
+
+    /// The side walls' props, in the order its rows take them.
+    pub sides: &'static [Sided],
+}
+
+/// The props of every room.
+#[derive(Debug)]
+pub struct Rooms {
+    pub research: Walls,
+    pub design: Walls,
+    pub dev: Walls,
+    pub test: Walls,
+    pub review: Walls,
+    pub idle: Walls,
+}
+
+impl Rooms {
+    pub fn of(&self, room: Room) -> &Walls {
+        match room {
+            Room::Department(Department::Research) => &self.research,
+            Room::Department(Department::Design) => &self.design,
+            Room::Department(Department::Dev) => &self.dev,
+            Room::Department(Department::Test) => &self.test,
+            Room::Department(Department::Review) => &self.review,
+            Room::Idle => &self.idle,
         }
     }
 }
@@ -174,46 +209,8 @@ pub fn draw(r: &mut Raster, room: Room, piece: &Piece) {
     match piece.furniture {
         Furniture::Desk(facing) => desk(r, room, at, facing),
         Furniture::Chair(facing) => chair(r, at, facing),
-        Furniture::Prop(prop) => match prop {
-            Prop::LabBench => lab_bench::front(r, at),
-            Prop::Bookshelf => bookshelf::front(r, at),
-            Prop::ReadingTable => reading_table::front(r, at),
-            Prop::Cabinets => cabinets::front(r, at),
-            Prop::Whiteboard => whiteboard::front(r, at),
-            Prop::Pinboard => pinboard::front(r, at),
-            Prop::Easel => easel::front(r, at),
-            Prop::BugBoard => bug_board::front(r, at),
-            Prop::BigScreen => big_screen::front(r, at),
-            Prop::Screens => screens::front(r, at),
-            Prop::Dartboard => dartboard::front(r, at),
-            Prop::Rack => rack::front(r, at),
-            Prop::Printer => printer::front(r, at),
-            Prop::TestRack => test_rack::front(r, at),
-            Prop::Plant => plant::draw(r, at),
-            Prop::Arcade => arcade::front(r, at),
-            Prop::FishTank => fish_tank::front(r, at),
-            Prop::Jukebox => jukebox::front(r, at),
-            Prop::Vending => vending::front(r, at),
-        },
-        Furniture::Side(prop, side) => {
-            let w = Against { side, foot };
-            match prop {
-                SideProp::LabBench => lab_bench::side(r, w),
-                SideProp::Cabinets => cabinets::side(r, w),
-                SideProp::ReadingTable => reading_table::side(r, w),
-                SideProp::Rack => rack::side(r, w),
-                SideProp::Printer => printer::side(r, w),
-                SideProp::TestRack => test_rack::side(r, w),
-                SideProp::Plant => {
-                    let centre = ((foot.x0 + foot.x1) / 2.0, (foot.y0 + foot.y1) / 2.0);
-                    plant::draw(r, centre);
-                }
-                SideProp::Arcade => arcade::side(r, w),
-                SideProp::FishTank => fish_tank::side(r, w),
-                SideProp::Jukebox => jukebox::side(r, w),
-                SideProp::Vending => vending::side(r, w),
-            }
-        }
+        Furniture::Prop(prop) => (prop.front)(r, at),
+        Furniture::Side(prop, side) => (prop.view().draw)(r, Against { side, foot }),
         Furniture::Cooler => drinks::cooler(r, at),
         Furniture::Coffee => drinks::coffee(r, at),
         Furniture::Table(Game::TableTennis) => table_tennis::table(r, foot),

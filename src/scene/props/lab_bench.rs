@@ -4,7 +4,7 @@ use crate::scene::desk::DESK_TOP;
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, Rgb, light};
 use crate::scene::uses::{Action, Uses, act, prop};
 
@@ -143,6 +143,18 @@ pub enum Gesture {
     Magnify,
     ShakeTube,
 }
+
+pub static PROP: Prop = Prop {
+    name: "lab bench",
+    size: (1.8, 0.6),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (1.8, 0.6),
+        draw: side,
+    }),
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.3, 0.95],

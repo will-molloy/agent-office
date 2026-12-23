@@ -7,8 +7,8 @@ use crate::scene::acts::Act;
 use crate::scene::avatar::pose::draw_avatar;
 use crate::scene::camera::{Camera, Scale, TILE_D, TILE_W, TILE_Z};
 use crate::scene::layout::{Drink, Facing, Game};
-use crate::scene::theme::Theme;
 use crate::scene::raster::{P3, Projection, Raster, Rgb};
+use crate::scene::theme::Theme;
 
 #[rustfmt::skip]
 const HAIR: [Rgb; 6] = [(90, 58, 26), (34, 34, 40), (232, 192, 80), (200, 96, 42), (160, 160, 168), (59, 36, 18)];

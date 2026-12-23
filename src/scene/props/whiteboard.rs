@@ -3,7 +3,7 @@
 use crate::scene::gesture;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::{Raster, Rgb};
 use crate::scene::uses::{Action, ONLOOKER_BACK, Uses, act, prop};
 
@@ -43,6 +43,15 @@ pub enum Gesture {
 }
 
 const WRITE: gesture::Gesture = gesture::Gesture::Whiteboard(Gesture::Write);
+
+pub static PROP: Prop = Prop {
+    name: "whiteboard",
+    size: (2.0, 0.25),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: USES,
+};
 
 pub const USES: Uses = prop(
     &[0.35, 1.05],

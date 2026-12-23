@@ -1,8 +1,21 @@
 //! A reading table.
 
 use crate::scene::desk::DESK_TOP;
-use crate::scene::props::{Against, SHARED_Z};
+use crate::scene::props::{Against, Origin, Prop, SHARED_Z, SideView};
 use crate::scene::raster::{Raster, Rgb, dark};
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "reading table",
+    size: (1.7, 0.8),
+    origin: Origin::Corner,
+    front,
+    side: Some(SideView {
+        size: (1.7, 0.8),
+        draw: side,
+    }),
+    uses: uses::NONE,
+};
 
 const BINDER: Rgb = (170, 60, 60);
 

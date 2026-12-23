@@ -1,7 +1,17 @@
 //! A pinboard.
 
-use crate::scene::props::SHARED_Z;
+use crate::scene::props::{Origin, Prop, SHARED_Z};
 use crate::scene::raster::{Raster, dark};
+use crate::scene::uses;
+
+pub static PROP: Prop = Prop {
+    name: "pinboard",
+    size: (1.4, 0.2),
+    origin: Origin::Corner,
+    front,
+    side: None,
+    uses: uses::NONE,
+};
 
 /// A cork pinboard of pinned sketches.
 pub fn front(r: &mut Raster, (x, y): (f32, f32)) {

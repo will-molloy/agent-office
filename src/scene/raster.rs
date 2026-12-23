@@ -74,11 +74,7 @@ pub struct Raster<'a> {
 }
 
 impl<'a> Raster<'a> {
-    pub fn new(
-        image: &'a mut RgbaImage,
-        projection: Projection,
-        theme: &'a Theme,
-    ) -> Raster<'a> {
+    pub fn new(image: &'a mut RgbaImage, projection: Projection, theme: &'a Theme) -> Raster<'a> {
         Raster {
             image,
             projection,
