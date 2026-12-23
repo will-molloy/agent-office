@@ -32,11 +32,12 @@ flowchart TB
 
 ## Overview
 
-- Data flows one way, from transcripts on disk to the frame.
-  - The watch thread turns transcripts into agents.
-  - The main (UI) thread turns agents into a frame.
-- Two more threads wait for input and for a stop signal.
-- Every thread wakes the main thread through one `Wake` channel.
+Data flows one way, from transcripts on disk to the frame, across four threads:
+
+- The watch thread reads transcripts and publishes agents.
+- The input thread forwards keys, clicks and resizes.
+- The signal thread waits for a stop signal.
+- The main (UI) thread draws the frame. The other three wake it through one channel.
 
 ## Domain model
 
