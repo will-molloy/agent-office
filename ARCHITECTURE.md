@@ -90,3 +90,5 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
 - Each room is drawn once and cached, and the agents are drawn on top.
 - `graphics` sends the pictures to the terminal.
 - The theme can be changed with `--office-theme`.
+  - A theme is one file in `src/scene/theme/`, with its colours and its style of floor and walls.
+  - To add one, copy the closest theme, add it to `THEMES` in `src/scene/theme.rs`, and save a screenshot for its test.
