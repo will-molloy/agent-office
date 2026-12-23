@@ -91,14 +91,13 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
-pub const USES: Uses = prop(
-    &[0.6],
-    &[Action::Solo(act(
-        gesture::Gesture::Vending(Gesture::BuySnack),
-        0.0,
-        REACH_BACK,
-    ))],
+const BUY_SNACK: gesture::Gesture = gesture::Gesture::new(
+    "vending machine: buy snack",
+    |m| shape(Gesture::BuySnack, m),
+    |a, r, layer| draw(Gesture::BuySnack, a, r, layer),
 );
+
+pub const USES: Uses = prop(&[0.6], &[Action::Solo(act(BUY_SNACK, 0.0, REACH_BACK))]);
 
 /// How `g` holds the body at `m`.
 pub fn shape(g: Gesture, m: &Moment) -> Shape {

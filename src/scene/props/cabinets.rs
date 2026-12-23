@@ -80,19 +80,23 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const OPEN_DRAWER: gesture::Gesture = gesture::Gesture::new(
+    "cabinets: open drawer",
+    |m| shape(Gesture::OpenDrawer, m),
+    |a, r, layer| draw(Gesture::OpenDrawer, a, r, layer),
+);
+
+const FLIP_FILES: gesture::Gesture = gesture::Gesture::new(
+    "cabinets: flip files",
+    |m| shape(Gesture::FlipFiles, m),
+    |a, r, layer| draw(Gesture::FlipFiles, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.31, 0.99],
     &[
-        Action::Solo(act(
-            gesture::Gesture::Cabinets(Gesture::OpenDrawer),
-            0.3,
-            0.3,
-        )),
-        Action::Solo(act(
-            gesture::Gesture::Cabinets(Gesture::FlipFiles),
-            0.3,
-            0.3,
-        )),
+        Action::Solo(act(OPEN_DRAWER, 0.3, 0.3)),
+        Action::Solo(act(FLIP_FILES, 0.3, 0.3)),
     ],
 );
 

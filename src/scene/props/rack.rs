@@ -75,11 +75,23 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const CHECK_LIGHTS: gesture::Gesture = gesture::Gesture::new(
+    "rack: check lights",
+    |m| shape(Gesture::CheckLights, m),
+    |a, r, layer| draw(Gesture::CheckLights, a, r, layer),
+);
+
+const TIDY_CABLE: gesture::Gesture = gesture::Gesture::new(
+    "rack: cable",
+    |m| shape(Gesture::Cable, m),
+    |a, r, layer| draw(Gesture::Cable, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.4],
     &[
-        Action::Solo(act(gesture::Gesture::Rack(Gesture::CheckLights), -0.1, 0.4)),
-        Action::Solo(act(gesture::Gesture::Rack(Gesture::Cable), -0.1, 0.4)),
+        Action::Solo(act(CHECK_LIGHTS, -0.1, 0.4)),
+        Action::Solo(act(TIDY_CABLE, -0.1, 0.4)),
     ],
 );
 

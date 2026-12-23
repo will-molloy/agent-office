@@ -156,15 +156,23 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const MAGNIFY: gesture::Gesture = gesture::Gesture::new(
+    "lab bench: magnify",
+    |m| shape(Gesture::Magnify, m),
+    |a, r, layer| draw(Gesture::Magnify, a, r, layer),
+);
+
+const SHAKE_TUBE: gesture::Gesture = gesture::Gesture::new(
+    "lab bench: shake tube",
+    |m| shape(Gesture::ShakeTube, m),
+    |a, r, layer| draw(Gesture::ShakeTube, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.3, 0.95],
     &[
-        Action::Solo(act(gesture::Gesture::LabBench(Gesture::Magnify), 0.0, 0.35)),
-        Action::Solo(act(
-            gesture::Gesture::LabBench(Gesture::ShakeTube),
-            0.0,
-            0.35,
-        )),
+        Action::Solo(act(MAGNIFY, 0.0, 0.35)),
+        Action::Solo(act(SHAKE_TUBE, 0.0, 0.35)),
     ],
 );
 

@@ -62,15 +62,18 @@ pub enum Gesture {
     Phone,
 }
 
+const PHONE: gesture::Gesture = gesture::Gesture::new(
+    "couch: phone",
+    |m| shape(Gesture::Phone, m),
+    |a, r, layer| draw(Gesture::Phone, a, r, layer),
+);
+
 pub const USES: Uses = Uses {
     stops: &[],
     actions: &[
-        Action::Solo(here(gesture::Gesture::CouchSet(Gesture::Phone))),
-        Action::Solo(here(gesture::Gesture::Sip)),
-        Action::Paired(
-            here(gesture::Gesture::Chat),
-            after(2, here(gesture::Gesture::Chat)),
-        ),
+        Action::Solo(here(PHONE)),
+        Action::Solo(here(gesture::SIP)),
+        Action::Paired(here(gesture::CHAT), after(2, here(gesture::CHAT))),
     ],
     pair_every: 4,
     play: STILL,

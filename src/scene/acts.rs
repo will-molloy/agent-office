@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::scene::avatar::pairing::{Seated, pool_centre};
 use crate::scene::avatar::visit::beat as beat_of;
 use crate::scene::camera::SUB;
-use crate::scene::gesture::Gesture;
+use crate::scene::gesture::{Gesture, SIP};
 use crate::scene::layout::{Facing, Fixture, Game as Table, Place};
 use crate::scene::props::pool::game::{Game, Player, Turn};
 use crate::scene::props::pool::handover as pool;
@@ -111,12 +111,12 @@ pub fn shown(
             let centre = pool_centre(at, first);
             let turn = pool::play(&course, player, centre, now);
             let act = Act {
-                gesture: Gesture::Pool(turn.gesture),
+                gesture: turn.gesture.played(),
                 across: 0,
                 back: 0,
                 phase: Some(turn.phase),
             };
-            let m = here(Gesture::Pool(turn.gesture));
+            let m = here(turn.gesture.played());
             Some(Shown {
                 m,
                 act: Some(act),
@@ -131,7 +131,7 @@ pub fn shown(
             let end = if first { End::First } else { End::Second };
             let t = tennis::play(course.at(beat), end, beat)?;
             let act = Act {
-                gesture: Gesture::TableTennis(t.gesture),
+                gesture: t.gesture.played(),
                 across: 0,
                 back: 0,
                 phase: Some(((u64::from(t.frame) + LOOP - beat % LOOP) % LOOP) as u8),
@@ -240,7 +240,7 @@ fn solos(fixture: Fixture, keep: impl Fn(&Move) -> bool) -> Vec<Move> {
 /// comes up a third as often as the others.
 fn gesture_at(fixture: Fixture, at: Move, roll: u64) -> Option<Move> {
     let there = solos(fixture, |m| (m.across, m.back) == (at.across, at.back));
-    let weight = |m: &Move| if m.gesture == Gesture::Sip { 1 } else { 3 };
+    let weight = |m: &Move| if m.gesture == SIP { 1 } else { 3 };
     let total: u64 = there.iter().map(weight).sum();
     let mut left = roll % total.max(1);
     there.into_iter().find(|m| {
@@ -292,11 +292,10 @@ pub fn acting(place: &Place, m: Move) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::gesture::WATCH;
     use crate::scene::layout::Drink;
-    use crate::scene::props::{drinks, whiteboard};
-    use Gesture::*;
-
-    const FILL_CUP: Gesture = Drinks(drinks::Gesture::FillCup);
+    use crate::scene::props::drinks::FILL_CUP;
+    use crate::scene::props::whiteboard;
 
     #[test]
     fn window_plays_one_whole_loop_in_each_block() {
@@ -317,7 +316,7 @@ mod tests {
                 solos(Fixture::DeskPair, |_| true)[0],
                 roll,
             );
-            sips += usize::from(m.map(|m| m.gesture) == Some(Sip));
+            sips += usize::from(m.map(|m| m.gesture) == Some(SIP));
         }
 
         assert_eq!(sips, 100);
@@ -331,7 +330,7 @@ mod tests {
 
         assert_eq!(
             gestures(roles(board, true, Some(onlooker), Some(writer))),
-            Some(vec![Watch])
+            Some(vec![WATCH])
         );
         assert_eq!(
             gestures(roles(board, true, Some(writer), Some(writer))),
@@ -359,6 +358,6 @@ mod tests {
             at(11).map(|a| (a.gesture, a.phase)),
             Some((FILL_CUP, Some(2)))
         );
-        assert_eq!((count(FILL_CUP), count(Sip)), (4, 40));
+        assert_eq!((count(FILL_CUP), count(SIP)), (4, 40));
     }
 }

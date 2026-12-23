@@ -90,19 +90,23 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const PRESS_BUTTONS: gesture::Gesture = gesture::Gesture::new(
+    "test rack: press buttons",
+    |m| shape(Gesture::PressButtons, m),
+    |a, r, layer| draw(Gesture::PressButtons, a, r, layer),
+);
+
+const SWAP_DEVICE: gesture::Gesture = gesture::Gesture::new(
+    "test rack: swap device",
+    |m| shape(Gesture::SwapDevice, m),
+    |a, r, layer| draw(Gesture::SwapDevice, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.32, 0.88],
     &[
-        Action::Solo(act(
-            gesture::Gesture::TestRack(Gesture::PressButtons),
-            0.0,
-            0.3,
-        )),
-        Action::Solo(act(
-            gesture::Gesture::TestRack(Gesture::SwapDevice),
-            0.0,
-            0.3,
-        )),
+        Action::Solo(act(PRESS_BUTTONS, 0.0, 0.3)),
+        Action::Solo(act(SWAP_DEVICE, 0.0, 0.3)),
     ],
 );
 

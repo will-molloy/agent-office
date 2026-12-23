@@ -108,19 +108,23 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const THROW: gesture::Gesture = gesture::Gesture::new(
+    "dartboard: throw",
+    |m| shape(Gesture::Throw, m),
+    |a, r, layer| draw(Gesture::Throw, a, r, layer),
+);
+
+const PULL_DARTS: gesture::Gesture = gesture::Gesture::new(
+    "dartboard: pull darts",
+    |m| shape(Gesture::PullDarts, m),
+    |a, r, layer| draw(Gesture::PullDarts, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.45],
     &[
-        Action::Solo(act(
-            gesture::Gesture::Dartboard(Gesture::Throw),
-            0.0,
-            THROW_BACK,
-        )),
-        Action::Solo(act(
-            gesture::Gesture::Dartboard(Gesture::PullDarts),
-            -BESIDE_BOARD,
-            REACH_BACK,
-        )),
+        Action::Solo(act(THROW, 0.0, THROW_BACK)),
+        Action::Solo(act(PULL_DARTS, -BESIDE_BOARD, REACH_BACK)),
     ],
 );
 

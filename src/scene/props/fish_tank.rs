@@ -126,15 +126,17 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const TAP_GLASS: gesture::Gesture = gesture::Gesture::new(
+    "fish tank: tap glass",
+    |m| shape(Gesture::TapGlass, m),
+    |a, r, layer| draw(Gesture::TapGlass, a, r, layer),
+);
+
 pub const USES: Uses = prop(
     &[0.35, 1.05],
     &[
-        Action::Solo(act(gesture::Gesture::Watch, 0.0, REACH_BACK)),
-        Action::Solo(act(
-            gesture::Gesture::FishTank(Gesture::TapGlass),
-            0.0,
-            REACH_BACK,
-        )),
+        Action::Solo(act(gesture::WATCH, 0.0, REACH_BACK)),
+        Action::Solo(act(TAP_GLASS, 0.0, REACH_BACK)),
     ],
 );
 

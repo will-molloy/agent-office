@@ -42,7 +42,11 @@ pub enum Gesture {
     Write,
 }
 
-const WRITE: gesture::Gesture = gesture::Gesture::Whiteboard(Gesture::Write);
+const WRITE: gesture::Gesture = gesture::Gesture::new(
+    "whiteboard: write",
+    |m| shape(Gesture::Write, m),
+    |a, r, layer| draw(Gesture::Write, a, r, layer),
+);
 
 pub static PROP: Prop = Prop {
     name: "whiteboard",
@@ -57,10 +61,10 @@ pub const USES: Uses = prop(
     &[0.35, 1.05],
     &[
         Action::Solo(act(WRITE, 0.0, 0.3)),
-        Action::Solo(act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK)),
+        Action::Solo(act(gesture::WATCH, 0.0, ONLOOKER_BACK)),
         Action::Paired(
             act(WRITE, 0.0, 0.3),
-            act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK),
+            act(gesture::WATCH, 0.0, ONLOOKER_BACK),
         ),
     ],
 );

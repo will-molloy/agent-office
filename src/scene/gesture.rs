@@ -1,51 +1,87 @@
 //! The short loops of four frames agents play at their places: how each
-//! holds the body, and what it holds or uses. Each fixture's own gestures
-//! live with it, and a few, like sipping a drink, are played at several.
+//! holds the body, and what it holds or uses.
+//!
+//! A gesture is one plain value, a name with the two functions that play
+//! it. Each fixture's own gestures live with it, and a few, like sipping a
+//! drink, are played at several. A theme's own props define their own.
 
 pub mod actor;
 pub mod shape;
 
+use std::hash::{Hash, Hasher};
+
 use crate::scene::acts::Act;
 use crate::scene::camera::SUB;
-use crate::scene::desk::work;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::{Moment, Shape};
 use crate::scene::layout::{Drink, Facing};
-use crate::scene::props::{
-    arcade, big_screen, bookshelf, cabinets, couch_set, dartboard, drinks, fish_tank, jukebox,
-    lab_bench, pool, rack, table_tennis, test_rack, vending, whiteboard,
-};
 use crate::scene::raster::Raster;
 
 /// A short loop of four frames an agent plays while it does an action.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Gesture {
-    /// Sipping its drink, at a drinks machine, a desk or a couch.
-    Sip,
+///
+/// A gesture is identified by its name, so two gestures are equal when their
+/// names are, and a theme must not give two different gestures one name.
+#[derive(Clone, Copy)]
+pub struct Gesture {
+    pub name: &'static str,
 
-    /// Watching a board, screen or tank, turning its head now and then.
-    Watch,
+    /// How it holds the body on a frame.
+    pub shape: fn(&Moment) -> Shape,
 
-    /// Talking with the agent opposite, at a desk or a couch.
-    Chat,
-    Desk(work::Gesture),
-    Drinks(drinks::Gesture),
-    LabBench(lab_bench::Gesture),
-    Whiteboard(whiteboard::Gesture),
-    BigScreen(big_screen::Gesture),
-    Rack(rack::Gesture),
-    TestRack(test_rack::Gesture),
-    Cabinets(cabinets::Gesture),
-    CouchSet(couch_set::Gesture),
-    TableTennis(table_tennis::Gesture),
-    Pool(pool::Gesture),
-    Arcade(arcade::Gesture),
-    Dartboard(dartboard::Gesture),
-    Vending(vending::Gesture),
-    FishTank(fish_tank::Gesture),
-    Jukebox(jukebox::Gesture),
-    Bookshelf(bookshelf::Gesture),
+    /// Draws what it holds or uses that belongs in a layer of the avatar.
+    pub draw: fn(&Actor, &mut Raster, Layer),
 }
+
+impl Gesture {
+    pub const fn new(
+        name: &'static str,
+        shape: fn(&Moment) -> Shape,
+        draw: fn(&Actor, &mut Raster, Layer),
+    ) -> Gesture {
+        Gesture { name, shape, draw }
+    }
+
+    /// A gesture that holds nothing in its hands.
+    pub const fn bare(name: &'static str, shape: fn(&Moment) -> Shape) -> Gesture {
+        Gesture::new(name, shape, |_, _, _| {})
+    }
+}
+
+impl PartialEq for Gesture {
+    fn eq(&self, other: &Gesture) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Gesture {}
+
+impl Hash for Gesture {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+    }
+}
+
+impl std::fmt::Debug for Gesture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Gesture({})", self.name)
+    }
+}
+
+/// Sipping its drink, at a drinks machine, a desk or a couch.
+pub const SIP: Gesture = Gesture::new("sip", sip_shape, sip_draw);
+
+/// Watching a board, screen or tank, turning its head now and then.
+pub const WATCH: Gesture = Gesture::bare("watch", |m| Shape {
+    head: [0.0, 0.03, 0.0, -0.03][m.f],
+    ..Shape::default()
+});
+
+/// Talking with the agent opposite, at a desk or a couch.
+pub const CHAT: Gesture = Gesture::bare("chat", |m| match m.f {
+    0 => Shape::one((0.16, 0.22, m.neck - 0.12)),
+    1 => Shape::one((0.17, 0.24, m.neck - 0.04)),
+    _ => Shape::default(),
+});
 
 /// How `act` holds the body on `frame`. `sitting` says whether the agent sits.
 pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
@@ -55,39 +91,11 @@ pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
         neck: if sitting { 1.05 } else { 0.96 },
         back: f32::from(act.back) / SUB,
     };
-    match act.gesture {
-        Gesture::Sip => sip(&m),
-        Gesture::Watch => Shape {
-            head: [0.0, 0.03, 0.0, -0.03][m.f],
-            ..Shape::default()
-        },
-        Gesture::Chat => match m.f {
-            0 => Shape::one((0.16, 0.22, m.neck - 0.12)),
-            1 => Shape::one((0.17, 0.24, m.neck - 0.04)),
-            _ => Shape::default(),
-        },
-        Gesture::Desk(g) => work::shape(g, &m),
-        Gesture::Drinks(g) => drinks::shape(g, &m),
-        Gesture::LabBench(g) => lab_bench::shape(g, &m),
-        Gesture::Whiteboard(g) => whiteboard::shape(g, &m),
-        Gesture::BigScreen(g) => big_screen::shape(g, &m),
-        Gesture::Rack(g) => rack::shape(g, &m),
-        Gesture::TestRack(g) => test_rack::shape(g, &m),
-        Gesture::Cabinets(g) => cabinets::shape(g, &m),
-        Gesture::CouchSet(g) => couch_set::shape(g, &m),
-        Gesture::TableTennis(g) => table_tennis::shape(g, &m),
-        Gesture::Pool(g) => pool::shape(g, &m),
-        Gesture::Arcade(g) => arcade::shape(g, &m),
-        Gesture::Dartboard(g) => dartboard::shape(g, &m),
-        Gesture::Vending(g) => vending::shape(g, &m),
-        Gesture::FishTank(g) => fish_tank::shape(g, &m),
-        Gesture::Jukebox(g) => jukebox::shape(g, &m),
-        Gesture::Bookshelf(g) => bookshelf::shape(g, &m),
-    }
+    (act.gesture.shape)(&m)
 }
 
 /// A sip: the cup raised to the mouth in the middle of the loop, and held low either side.
-fn sip(m: &Moment) -> Shape {
+fn sip_shape(m: &Moment) -> Shape {
     Shape::one(match (m.f, m.side()) {
         (1 | 2, true) => (0.16, 0.1, m.neck + 0.02),
         (1 | 2, false) => (0.16, 0.08, m.neck + 0.02),
@@ -96,32 +104,15 @@ fn sip(m: &Moment) -> Shape {
     })
 }
 
+fn sip_draw(a: &Actor, r: &mut Raster, layer: Layer) {
+    if layer == Layer::Front {
+        let hand = a.hand();
+        let drink = a.drink.unwrap_or(Drink::Coffee);
+        a.cup(r, (hand.0 + 0.02, hand.1, hand.2 - 0.03), drink);
+    }
+}
+
 /// Draws what `a`'s gesture holds or uses that belongs in `layer`.
 pub fn draw(a: &Actor, r: &mut Raster, layer: Layer) {
-    match a.act.gesture {
-        Gesture::Sip => {
-            if layer == Layer::Front {
-                let hand = a.hand();
-                let drink = a.drink.unwrap_or(Drink::Coffee);
-                a.cup(r, (hand.0 + 0.02, hand.1, hand.2 - 0.03), drink);
-            }
-        }
-        Gesture::Watch | Gesture::Chat | Gesture::Desk(_) => {}
-        Gesture::Drinks(g) => drinks::draw(g, a, r, layer),
-        Gesture::LabBench(g) => lab_bench::draw(g, a, r, layer),
-        Gesture::Whiteboard(g) => whiteboard::draw(g, a, r, layer),
-        Gesture::BigScreen(g) => big_screen::draw(g, a, r, layer),
-        Gesture::Rack(g) => rack::draw(g, a, r, layer),
-        Gesture::TestRack(g) => test_rack::draw(g, a, r, layer),
-        Gesture::Cabinets(g) => cabinets::draw(g, a, r, layer),
-        Gesture::CouchSet(g) => couch_set::draw(g, a, r, layer),
-        Gesture::TableTennis(g) => table_tennis::draw(g, a, r, layer),
-        Gesture::Pool(g) => pool::draw(g, a, r, layer),
-        Gesture::Arcade(_) => {}
-        Gesture::Dartboard(g) => dartboard::draw(g, a, r, layer),
-        Gesture::Vending(g) => vending::draw(g, a, r, layer),
-        Gesture::FishTank(g) => fish_tank::draw(g, a, r, layer),
-        Gesture::Jukebox(g) => jukebox::draw(g, a, r, layer),
-        Gesture::Bookshelf(g) => bookshelf::draw(g, a, r, layer),
-    }
+    (a.act.gesture.draw)(a, r, layer);
 }

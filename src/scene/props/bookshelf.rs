@@ -42,19 +42,24 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const PULL_BOOK: gesture::Gesture = gesture::Gesture::new(
+    "bookshelf: pull book",
+    |m| shape(Gesture::PullBook, m),
+    |a, r, layer| draw(Gesture::PullBook, a, r, layer),
+);
+
+const READ_BOOK: gesture::Gesture = gesture::Gesture::new(
+    "bookshelf: read book",
+    |m| shape(Gesture::ReadBook, m),
+    |a, r, layer| draw(Gesture::ReadBook, a, r, layer),
+);
+
 pub const USES: Uses = Uses {
     play: Play::Sometimes {
-        rest: Some(gesture::Gesture::Bookshelf(Gesture::ReadBook)),
+        rest: Some(READ_BOOK),
         first: None,
     },
-    ..prop(
-        &[0.4],
-        &[Action::Solo(act(
-            gesture::Gesture::Bookshelf(Gesture::PullBook),
-            0.0,
-            REACH_BACK,
-        ))],
-    )
+    ..prop(&[0.4], &[Action::Solo(act(PULL_BOOK, 0.0, REACH_BACK))])
 };
 
 /// How `g` holds the body at `m`.

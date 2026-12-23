@@ -67,16 +67,56 @@ pub enum Gesture {
     Chalk,
 }
 
-const POOL_CHALK: gesture::Gesture = gesture::Gesture::Pool(Gesture::Chalk);
-const POOL_WAIT: gesture::Gesture = gesture::Gesture::Pool(Gesture::Wait);
+const SHOOT: gesture::Gesture = gesture::Gesture::new(
+    "pool: shoot",
+    |m| shape(Gesture::Shoot, m),
+    |a, r, layer| draw(Gesture::Shoot, a, r, layer),
+);
+
+const LINE_UP: gesture::Gesture = gesture::Gesture::new(
+    "pool: line up",
+    |m| shape(Gesture::LineUp, m),
+    |a, r, layer| draw(Gesture::LineUp, a, r, layer),
+);
+
+const AIM: gesture::Gesture = gesture::Gesture::new(
+    "pool: aim",
+    |m| shape(Gesture::Aim, m),
+    |a, r, layer| draw(Gesture::Aim, a, r, layer),
+);
+
+const WAIT: gesture::Gesture = gesture::Gesture::new(
+    "pool: wait",
+    |m| shape(Gesture::Wait, m),
+    |a, r, layer| draw(Gesture::Wait, a, r, layer),
+);
+
+const CHALK_CUE: gesture::Gesture = gesture::Gesture::new(
+    "pool: chalk",
+    |m| shape(Gesture::Chalk, m),
+    |a, r, layer| draw(Gesture::Chalk, a, r, layer),
+);
+
+impl Gesture {
+    /// The gesture as agents play it.
+    pub const fn played(self) -> gesture::Gesture {
+        match self {
+            Gesture::Shoot => SHOOT,
+            Gesture::LineUp => LINE_UP,
+            Gesture::Aim => AIM,
+            Gesture::Wait => WAIT,
+            Gesture::Chalk => CHALK_CUE,
+        }
+    }
+}
 
 /// A game's actions say only where its players stand and whether one
 /// practises or two play. The game picks each loop's gesture.
 pub const USES: Uses = Uses {
     stops: &[],
     actions: &[
-        Action::Solo(here(POOL_CHALK)),
-        Action::Paired(here(POOL_WAIT), here(POOL_WAIT)),
+        Action::Solo(here(CHALK_CUE)),
+        Action::Paired(here(WAIT), here(WAIT)),
     ],
     pair_every: 1,
     play: Play::Always,

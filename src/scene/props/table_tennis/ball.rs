@@ -2,7 +2,6 @@
 
 use crate::scene::avatar::draw::{Sprite, canvas};
 use crate::scene::camera::Scale;
-use crate::scene::gesture::Gesture;
 use crate::scene::layout::Facing;
 use crate::scene::props::table_tennis::{self, BALL};
 use crate::scene::room_frame::Drawn;
@@ -30,10 +29,7 @@ pub fn in_flight<'a>(mut players: impl Iterator<Item = &'a Drawn<'a>>) -> Option
     players
         .find(|a| {
             let gesture = a.look.act.map(|act| act.gesture);
-            matches!(
-                (gesture, a.look.frame % 4),
-                (Some(Gesture::TableTennis(table_tennis::Gesture::Hit)), 1)
-            )
+            gesture == Some(table_tennis::Gesture::Hit.played()) && a.look.frame % 4 == 1
         })
         .map(|a| Flight {
             receiver: match a.look.facing {

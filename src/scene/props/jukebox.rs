@@ -115,19 +115,24 @@ pub static PROP: Prop = Prop {
     uses: USES,
 };
 
+const PICK_SONG: gesture::Gesture = gesture::Gesture::new(
+    "jukebox: pick song",
+    |m| shape(Gesture::PickSong, m),
+    |a, r, layer| draw(Gesture::PickSong, a, r, layer),
+);
+
+const NOD: gesture::Gesture = gesture::Gesture::new(
+    "jukebox: nod",
+    |m| shape(Gesture::Nod, m),
+    |a, r, layer| draw(Gesture::Nod, a, r, layer),
+);
+
 pub const USES: Uses = Uses {
     play: Play::Sometimes {
         rest: None,
-        first: Some(gesture::Gesture::Jukebox(Gesture::PickSong)),
+        first: Some(PICK_SONG),
     },
-    ..prop(
-        &[0.45],
-        &[Action::Solo(act(
-            gesture::Gesture::Jukebox(Gesture::Nod),
-            0.0,
-            REACH_BACK,
-        ))],
-    )
+    ..prop(&[0.45], &[Action::Solo(act(NOD, 0.0, REACH_BACK))])
 };
 
 /// How `g` holds the body at `m`.

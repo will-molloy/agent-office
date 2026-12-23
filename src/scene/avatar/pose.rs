@@ -2,7 +2,7 @@
 
 use crate::scene::avatar::draw::{Look, Pose, head};
 use crate::scene::desk::work;
-use crate::scene::gesture::Gesture;
+use crate::scene::gesture::CHAT;
 use crate::scene::gesture::actor::{Actor, Layer};
 use crate::scene::gesture::shape::forward;
 use crate::scene::gesture::{draw as draw_gesture, shape};
@@ -116,8 +116,8 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
         _ => 0.0,
     };
     let typing = match (act.map(|a| a.gesture), frame) {
-        (Some(Gesture::Desk(work::Gesture::Type)), 1) => 0.03,
-        (Some(Gesture::Desk(work::Gesture::Type)), 3) => -0.03,
+        (Some(g), 1) if g == work::TYPE => 0.03,
+        (Some(g), 3) if g == work::TYPE => -0.03,
         _ => 0.0,
     };
     let reaching = if matches!(frame, 1 | 2) { 0.2 } else { 0.08 };
@@ -182,7 +182,7 @@ pub fn draw_avatar(r: &mut Raster, look: &Look) {
     if let Some(c) = &ctx {
         draw_gesture(c, r, Layer::Body);
     }
-    let shows_drink = act.is_none_or(|a| a.gesture == Gesture::Chat);
+    let shows_drink = act.is_none_or(|a| a.gesture == CHAT);
     if let Some(drink) = drink.filter(|_| shows_drink) {
         let (hx, hy) = match facing {
             Facing::Left | Facing::Right => (x + 0.1 * toward, y + 0.16),

@@ -65,24 +65,36 @@ pub enum Gesture {
     PourCoffee,
 }
 
-const SIP: &[Action] = &[Action::Solo(act(gesture::Gesture::Sip, 0.0, DRINKS_BACK))];
+const SIPPING: &[Action] = &[Action::Solo(act(gesture::SIP, 0.0, DRINKS_BACK))];
+
+pub const FILL_CUP: gesture::Gesture = gesture::Gesture::new(
+    "drinks: fill cup",
+    |m| shape(Gesture::FillCup, m),
+    |a, r, layer| draw(Gesture::FillCup, a, r, layer),
+);
+
+const POUR_COFFEE: gesture::Gesture = gesture::Gesture::new(
+    "drinks: pour coffee",
+    |m| shape(Gesture::PourCoffee, m),
+    |a, r, layer| draw(Gesture::PourCoffee, a, r, layer),
+);
 
 /// A drinks machine's uses: `first` on arrival, then sipping now and then.
-const fn uses(first: Gesture) -> Uses {
+const fn uses(first: gesture::Gesture) -> Uses {
     Uses {
         stops: &[],
-        actions: SIP,
+        actions: SIPPING,
         pair_every: 1,
         play: Play::Sometimes {
             rest: None,
-            first: Some(gesture::Gesture::Drinks(first)),
+            first: Some(first),
         },
     }
 }
 
 /// The water cooler's uses, and the coffee machine's.
-pub const COOLER: Uses = uses(Gesture::FillCup);
-pub const COFFEE: Uses = uses(Gesture::PourCoffee);
+pub const COOLER: Uses = uses(FILL_CUP);
+pub const COFFEE: Uses = uses(POUR_COFFEE);
 
 /// Where a cup stands under the water cooler's cold tap, for its user facing
 /// `facing` `back` tiles from the cooler. The tap is on the cooler's left.

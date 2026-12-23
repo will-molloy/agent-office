@@ -33,7 +33,11 @@ pub enum Gesture {
     Point,
 }
 
-const POINT: gesture::Gesture = gesture::Gesture::BigScreen(Gesture::Point);
+const POINT: gesture::Gesture = gesture::Gesture::new(
+    "big screen: point",
+    |m| shape(Gesture::Point, m),
+    |a, r, layer| draw(Gesture::Point, a, r, layer),
+);
 
 pub static PROP: Prop = Prop {
     name: "big screen",
@@ -48,10 +52,10 @@ pub const USES: Uses = prop(
     &[0.3, 1.0],
     &[
         Action::Solo(act(POINT, 0.0, 0.5)),
-        Action::Solo(act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK)),
+        Action::Solo(act(gesture::WATCH, 0.0, ONLOOKER_BACK)),
         Action::Paired(
             act(POINT, 0.0, 0.5),
-            act(gesture::Gesture::Watch, 0.0, ONLOOKER_BACK),
+            act(gesture::WATCH, 0.0, ONLOOKER_BACK),
         ),
     ],
 );

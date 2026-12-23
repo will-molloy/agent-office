@@ -113,14 +113,9 @@ pub enum Gesture {
     Play,
 }
 
-pub const USES: Uses = prop(
-    &[0.4],
-    &[Action::Solo(act(
-        gesture::Gesture::Arcade(Gesture::Play),
-        0.0,
-        0.2,
-    ))],
-);
+const PLAY: gesture::Gesture = gesture::Gesture::bare("arcade: play", |m| shape(Gesture::Play, m));
+
+pub const USES: Uses = prop(&[0.4], &[Action::Solo(act(PLAY, 0.0, 0.2))]);
 
 /// How `g` holds the body at `m`.
 pub fn shape(g: Gesture, m: &Moment) -> Shape {

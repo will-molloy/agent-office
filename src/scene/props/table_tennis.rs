@@ -86,18 +86,54 @@ pub enum Gesture {
     Fetch,
 }
 
-const fn tt(g: Gesture) -> gesture::Gesture {
-    gesture::Gesture::TableTennis(g)
+const SERVE: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: serve",
+    |m| shape(Gesture::Serve, m),
+    |a, r, layer| draw(Gesture::Serve, a, r, layer),
+);
+
+const HIT_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: hit",
+    |m| shape(Gesture::Hit, m),
+    |a, r, layer| draw(Gesture::Hit, a, r, layer),
+);
+
+const READY_TO_HIT: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: ready",
+    |m| shape(Gesture::Ready, m),
+    |a, r, layer| draw(Gesture::Ready, a, r, layer),
+);
+
+const MISS_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: miss",
+    |m| shape(Gesture::Miss, m),
+    |a, r, layer| draw(Gesture::Miss, a, r, layer),
+);
+
+const FETCH_BALL: gesture::Gesture = gesture::Gesture::new(
+    "table tennis: fetch",
+    |m| shape(Gesture::Fetch, m),
+    |a, r, layer| draw(Gesture::Fetch, a, r, layer),
+);
+
+impl Gesture {
+    /// The gesture as agents play it.
+    pub const fn played(self) -> gesture::Gesture {
+        match self {
+            Gesture::Serve => SERVE,
+            Gesture::Hit => HIT_BALL,
+            Gesture::Ready => READY_TO_HIT,
+            Gesture::Miss => MISS_BALL,
+            Gesture::Fetch => FETCH_BALL,
+        }
+    }
 }
 
 /// A game's actions say only that its two players stand at their places and
 /// play together. The game picks each beat's gesture.
 pub const USES: Uses = Uses {
     stops: &[],
-    actions: &[Action::Paired(
-        here(tt(Gesture::Ready)),
-        here(tt(Gesture::Ready)),
-    )],
+    actions: &[Action::Paired(here(READY_TO_HIT), here(READY_TO_HIT))],
     pair_every: 1,
     play: Play::Always,
 };
