@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.1 (2026-12-23)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 📝 Documentation
+* docs: refresh the README picture by @will-molloy in https://github.com/will-molloy/agent-office/pull/49
+* docs: cut ARCHITECTURE.md down to the shape of the app by @will-molloy in https://github.com/will-molloy/agent-office/pull/63
+### ✅ Tests
+* test: compare the pixel office with saved pictures by @will-molloy in https://github.com/will-molloy/agent-office/pull/48
+### 👷 CI
+* ci: build on macOS again by @will-molloy in https://github.com/will-molloy/agent-office/pull/47
+
+
+**Full Changelog**: https://github.com/will-molloy/agent-office/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 (2026-12-22)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
