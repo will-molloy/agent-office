@@ -78,7 +78,15 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
 
 ### Pixel office
 
-- `scene` draws the rooms and moves the agents, and `graphics` sends the pictures to the terminal.
+- `scene` holds most of the app's code. It is a pixel graphics engine built from scratch.
+  - It draws everything from shaded boxes, with no image files.
+  - Agents walk between places, and A* finds their way around the furniture.
+- Each room has its own size, called a tier.
+  - When a room runs out of places, it moves up a tier, which adds furniture and zooms out to fit.
+  - It moves back down after enough agents leave.
+  - Resizing the terminal refits every room to its panel.
+- Each room has its own props, such as server racks in Dev and a jukebox in the Idle room.
+  - Some are interactive. For example, agents write on the whiteboard and play pool.
 - Each room is drawn once and cached, and the agents are drawn on top.
-- Agents walk between places instead of jumping.
+- `graphics` sends the pictures to the terminal.
 - The theme can be changed with `--office-theme`.
