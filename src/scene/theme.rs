@@ -6,6 +6,7 @@
 
 mod carpet;
 mod classic;
+mod dungeon;
 #[cfg(test)]
 pub mod fixture;
 mod wood;
@@ -70,7 +71,12 @@ impl std::hash::Hash for Theme {
 }
 
 /// Every theme, in the order they are listed.
-pub const THEMES: &[&Theme] = &[&classic::THEME, &carpet::THEME, &wood::THEME];
+pub const THEMES: &[&Theme] = &[
+    &classic::THEME,
+    &carpet::THEME,
+    &wood::THEME,
+    &dungeon::THEME,
+];
 
 /// The theme used unless a person picks another.
 pub const DEFAULT: &Theme = &classic::THEME;

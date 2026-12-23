@@ -64,6 +64,7 @@ pub static THEME: Theme = Theme {
             wall_alt: (222, 204, 174),
             rug: (236, 220, 190),
             rug_edge: (168, 104, 78),
+            ..Palette::STANDARD.shell
         },
         wood: (168, 118, 76),
         desk: (96, 62, 42),
