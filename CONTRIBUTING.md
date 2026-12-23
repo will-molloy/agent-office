@@ -60,7 +60,7 @@ The hidden `--now` flag fixes the clock.
 
 `--snapshot WxH --screenshot PATH` saves the pixel office as a PNG instead, without the table and the border.
 The `--screenshot` flag is hidden.
-`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with the screenshots saved in `tests/screenshots/<theme>/`.
+`tests/pixel_office.rs` draws the same synthetic office and compares its decoded pixels with `tests/screenshots/<theme>.png`.
 Every new theme needs a screenshot test.
 A mismatch saves the actual screenshot under `target/tmp/screenshots/` and names both files.
 After a change that should alter the office, look at the new screenshots at full size, then rewrite the saved ones:

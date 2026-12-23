@@ -149,14 +149,13 @@ pub fn office_screenshot(root: &Path, args: &[&str]) -> RgbaImage {
     image::open(path).unwrap().into_rgba8()
 }
 
-/// Asserts that `actual` has the pixels of `tests/screenshots/<theme>/<name>.png`.
+/// Asserts that `actual` has the pixels of `tests/screenshots/<name>.png`.
 ///
 /// A mismatch saves `actual` under the target directory and names both files.
 /// With `UPDATE_SCREENSHOTS` set, it rewrites the saved screenshot instead.
-pub fn assert_screenshot(theme: &str, name: &str, actual: &RgbaImage) {
+pub fn assert_screenshot(name: &str, actual: &RgbaImage) {
     let saved = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/screenshots")
-        .join(theme)
         .join(format!("{name}.png"));
     let expected = image::open(&saved).ok().map(DynamicImage::into_rgba8);
     if expected.as_ref() == Some(actual) {
@@ -169,7 +168,6 @@ pub fn assert_screenshot(theme: &str, name: &str, actual: &RgbaImage) {
     }
     let failed = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("screenshots")
-        .join(theme)
         .join(format!("{name}.png"));
     fs::create_dir_all(failed.parent().unwrap()).unwrap();
     actual.save(&failed).unwrap();

@@ -9,5 +9,5 @@ use common::{assert_screenshot, office, office_screenshot};
 fn classic_office_matches_the_saved_screenshot() {
     let screenshot = office_screenshot(&office(), &[]);
 
-    assert_screenshot("classic", "plain", &screenshot);
+    assert_screenshot("classic", &screenshot);
 }
