@@ -3,6 +3,7 @@
 //! Every pattern is laid out in floor coordinates and fills only the floor.
 
 mod checker;
+mod planks;
 mod weave;
 
 use crate::scene::camera::Camera;
@@ -36,6 +37,7 @@ pub fn draw(r: &mut Raster, camera: &Camera, pattern: FloorPattern) {
     match pattern {
         FloorPattern::Checker => checker::draw(r, laid),
         FloorPattern::Weave => weave::draw(r, laid),
+        FloorPattern::Planks => planks::draw(r, laid),
     }
 }
 

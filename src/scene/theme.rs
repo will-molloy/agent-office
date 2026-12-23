@@ -8,6 +8,7 @@ mod carpet;
 mod classic;
 #[cfg(test)]
 pub mod fixture;
+mod wood;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
@@ -69,7 +70,7 @@ impl std::hash::Hash for Theme {
 }
 
 /// Every theme, in the order they are listed.
-pub const THEMES: &[&Theme] = &[&classic::THEME, &carpet::THEME];
+pub const THEMES: &[&Theme] = &[&classic::THEME, &carpet::THEME, &wood::THEME];
 
 /// The theme used unless a person picks another.
 pub const DEFAULT: &Theme = &classic::THEME;
