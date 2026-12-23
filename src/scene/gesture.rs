@@ -90,6 +90,7 @@ pub fn shape(act: Act, facing: Facing, frame: u8, sitting: bool) -> Shape {
         facing,
         neck: if sitting { 1.05 } else { 0.96 },
         back: f32::from(act.back) / SUB,
+        across: f32::from(act.across) / SUB,
     };
     (act.gesture.shape)(&m)
 }

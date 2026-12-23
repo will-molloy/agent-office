@@ -25,7 +25,7 @@ use crate::scene::room_frame::Drawn;
 use crate::scene::route::Point;
 use crate::scene::settled::Settled;
 use crate::scene::theme::Theme;
-use crate::scene::uses::{Uses, here};
+use crate::scene::uses::{Uses, act};
 
 /// What a player does and where it is at one moment of a game.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +40,13 @@ pub struct Turn<S> {
 
     /// What the table shows, when this player shows it.
     pub scene: Option<S>,
+
+    /// The point its gesture reaches for, as the move's `across` and `back`
+    /// in tiles, which the gesture reads from its `Moment`. A gesture that
+    /// reaches for nothing in particular leaves it at `(0.0, 0.0)`. A turn
+    /// that aims also gives a `walk`, because a move's `across` and `back`
+    /// otherwise move the player from its place.
+    pub aim: (f32, f32),
 }
 
 /// A player's feet, in tiles, and which way it faces, when its game moves it
@@ -254,7 +261,7 @@ impl<R: Rules> Erased for R {
             .and_then(|s| s.course(self))
             .unwrap_or_else(|| self.alone(me, first));
         let turn = self.turn(&course, at, first, now)?;
-        let m = here(turn.gesture);
+        let m = act(turn.gesture, turn.aim.0, turn.aim.1);
         Some(Shown {
             m,
             act: Some(drawn(m, Some(turn.phase))),

@@ -109,6 +109,7 @@ impl Rules for Pool {
                 stride: t.stride,
             }),
             scene: t.balls,
+            aim: (0.0, 0.0),
         })
     }
 

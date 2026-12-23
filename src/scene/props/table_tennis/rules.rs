@@ -87,6 +87,7 @@ impl Rules for TableTennis {
             phase: ((u64::from(t.frame) + LOOP - beat % LOOP) % LOOP) as u8,
             walk: None,
             scene: None,
+            aim: (0.0, 0.0),
         })
     }
 

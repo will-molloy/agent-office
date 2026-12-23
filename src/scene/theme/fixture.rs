@@ -5,7 +5,7 @@
 
 use crate::scene::avatar::draw::canvas;
 use crate::scene::avatar::outfit::Outfit;
-use crate::scene::game::{Game, Rules, Turn};
+use crate::scene::game::{Game, Rules, Turn, Walk};
 use crate::scene::gesture::Gesture;
 use crate::scene::gesture::shape::Shape;
 use crate::scene::glow::{self, Glow};
@@ -29,6 +29,9 @@ pub const CAP: (u8, u8, u8) = (20, 20, 30);
 
 /// A gesture of the fixture's own, raising a hand.
 pub const WAVE: Gesture = Gesture::bare("fixture: wave", |_| Shape::one((0.1, 0.2, 0.9)));
+
+/// A gesture of the fixture's own, reaching for the point its turn aims at.
+pub const REACH: Gesture = Gesture::bare("fixture: reach", |m| Shape::one((m.back, m.across, 0.9)));
 
 /// A prop of the fixture's own, which agents wave at.
 pub static LAMP: Prop = Prop {
@@ -116,12 +119,17 @@ impl Rules for Skittles {
         [1; 2]
     }
 
-    fn turn(&self, course: &u8, _: Point, _: bool, _: Duration) -> Option<Turn<u8>> {
+    fn turn(&self, course: &u8, at: Point, _: bool, _: Duration) -> Option<Turn<u8>> {
         Some(Turn {
-            gesture: WAVE,
+            gesture: REACH,
             phase: 0,
-            walk: None,
+            walk: Some(Walk {
+                at,
+                facing: Facing::Right,
+                stride: None,
+            }),
             scene: Some(*course),
+            aim: (0.25, 0.5),
         })
     }
 
@@ -206,9 +214,11 @@ mod tests {
 
     use super::*;
     use crate::domain::room::{Department, Room};
+    use crate::scene::acts::Stay;
     use crate::scene::avatar::draw::{Colours, Look, Pose, sprite};
     use crate::scene::camera::Camera;
     use crate::scene::floor::{Floor, Wanted};
+    use crate::scene::gesture::shape;
     use crate::scene::layout::{Fixture, Furniture, Layout, Piece};
     use crate::scene::props::draw;
     use crate::scene::render::{compose, layers};
@@ -279,6 +289,22 @@ mod tests {
 
         assert!(!tables.is_empty());
         assert!(tables.iter().all(|&g| g == SKITTLES));
+    }
+
+    #[test]
+    fn a_game_turn_aims_its_gesture_at_a_point_the_gesture_reads() {
+        let stay = Stay {
+            seed: 1,
+            arrived: 0,
+        };
+        let shown = SKITTLES
+            .shown((0.0, 0.0), stay, true, None, Duration::ZERO)
+            .expect("a turn");
+        let act = shown.act.expect("a gesture");
+
+        let hand = shape(act, Facing::Right, 0, false).hands[0];
+
+        assert_eq!(hand, Some((0.5, 0.25, 0.9)));
     }
 
     #[test]
