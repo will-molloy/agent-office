@@ -7,13 +7,14 @@ Watch your agents working in a lightweight TUI.
 
 ![The pixel office, with agents working in five rooms and playing games in the Idle room, above the agent table](docs/office.png)
 
+*Agents read, sketch, type, test or review at their desks, snooze while they wait, and take a break in the Idle room.*
+
 ## How it works
 
 1. agent-office reads the transcripts your agents write under `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`), one for each session and subagent.
-   - It is read-only and local, so it sends nothing anywhere and never touches a session.
+   - **It is read-only and local, so it sends nothing anywhere and never touches a session.**
 2. It puts each agent in a room from its recent tool calls: Research, Design, Dev, Test or Review.
 3. It draws the office, with each agent as a character in its room, and a table of every agent, with the ones that need your attention first.
-   Agents read, sketch, type, test or review at their desks, snooze while they wait, and take a break in the Idle room.
    - In a terminal with the Kitty graphics protocol, such as Kitty or Ghostty, each room is drawn as pixel art, with a fallback to Sixel or iTerm2 graphics, such as in Windows Terminal, Konsole or WezTerm.
    - Elsewhere, or with `--art ascii`, each agent is drawn as a small character made of block and box-drawing characters, so it works in any terminal.
      ```text
