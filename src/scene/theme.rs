@@ -6,7 +6,7 @@
 
 mod classic;
 #[cfg(test)]
-mod fixture;
+pub mod fixture;
 
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 

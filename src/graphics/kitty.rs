@@ -388,7 +388,7 @@ mod tests {
     use crate::scene::camera::Camera;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
-    use crate::scene::theme::THEMES;
+    use crate::scene::theme::{THEMES, fixture};
     use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
 
@@ -479,21 +479,17 @@ mod tests {
         let (mut kitty, mut out) = (Kitty::default(), Vec::new());
         let area = (Rect::new(2, 3, 60, 15), (10, 20));
 
-        let layouts: Vec<Layout> = THEMES
-            .iter()
-            .map(|theme| Layout::new(fit.themed(theme)))
-            .collect();
-        let sent: Vec<usize> = layouts
-            .iter()
-            .map(|layout| {
-                kitty.draw(&mut out, area, room, &frame(layout));
-                text(&mut out).matches("a=t,").count()
-            })
-            .collect();
+        let themes = THEMES.iter().copied().chain([&fixture::THEME]);
+        let layouts: Vec<Layout> = themes.map(|t| Layout::new(fit.themed(t))).collect();
+        let mut sent = |kitty: &mut Kitty, layout| {
+            kitty.draw(&mut out, area, room, &frame(layout));
+            text(&mut out).matches("a=t,").count()
+        };
+        for layout in &layouts {
+            let alone = sent(&mut Kitty::default(), layout);
 
-        // The background, an overlay for the big screen, each desk and the
-        // front chair, the agent and its arrow, for every theme.
-        assert_eq!(sent, vec![7; THEMES.len()]);
+            assert_eq!(sent(&mut kitty, layout), alone);
+        }
     }
 
     #[test]
