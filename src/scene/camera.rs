@@ -11,7 +11,7 @@ use crate::domain::room::Room;
 use crate::scene::avatar::draw::SPRITE_UP;
 use crate::scene::growth::{Grid, Growth, back, grid_size, inset, least_floor, places};
 use crate::scene::palette::Palette;
-use crate::scene::raster::{Projection, Raster};
+use crate::scene::raster::{P3, Projection, Raster};
 use crate::scene::theme::{self, Theme};
 use crate::scene::view::View;
 
@@ -223,7 +223,12 @@ impl Camera {
 
     /// Where a point on the floor lands, rounded to a pixel.
     pub fn pixel(&self, x: f32, y: f32) -> (i64, i64) {
-        let (px, py) = self.projection().project((x, y, 0.0));
+        self.pixel_at((x, y, 0.0))
+    }
+
+    /// Where a point in space lands, rounded to a pixel.
+    pub fn pixel_at(&self, point: P3) -> (i64, i64) {
+        let (px, py) = self.projection().project(point);
         (px.round() as i64, py.round() as i64)
     }
 

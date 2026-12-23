@@ -41,14 +41,15 @@ pub enum Protocol {
 /// A room's floor as drawn: its camera, and the picture it is crossfading from.
 type FloorKey = (Camera, Option<Crossfade>);
 
-/// A composed picture's camera, agents, what its game tables show and its
-/// size, which decide its pixels.
+/// A composed picture's camera, agents, what its game tables show, its size
+/// and its glows' beat, which decide its pixels.
 type ComposedKey = (
     Option<Crossfade>,
     Camera,
     Vec<(u64, Look, i32, i32)>,
     Vec<Option<OnTable>>,
     Size,
+    u8,
 );
 
 enum Encoder {
@@ -225,7 +226,8 @@ impl Graphics {
             Encoder::Capture(rooms) => {
                 let layers = render::layers(frame.layout, frame.fade);
                 let camera = &frame.layout.camera;
-                let image = render::compose(&layers, camera, &frame.agents, &frame.tables);
+                let glows = (frame.layout.glows.as_slice(), frame.glow_beat);
+                let image = render::compose(&layers, camera, &frame.agents, &frame.tables, glows);
                 rooms[room.index()] = Some((area, image));
                 return true;
             }
@@ -245,6 +247,7 @@ impl Graphics {
             agents,
             on_tables,
             area.as_size(),
+            frame.glow_beat,
         );
         let fresh = shown.on_screen != Some(area);
         shown.on_screen = Some(area);
@@ -259,7 +262,8 @@ impl Graphics {
         }
         let (_, layers) = shown.floor.as_ref().expect("just drawn");
         let camera = &frame.layout.camera;
-        let image = render::compose(layers, camera, &frame.agents, &frame.tables);
+        let glows = (frame.layout.glows.as_slice(), frame.glow_beat);
+        let image = render::compose(layers, camera, &frame.agents, &frame.tables, glows);
         let fit = Resize::Fit(None);
         let Ok(mut encoded) =
             self.picker
@@ -366,6 +370,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            glow_beat: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());
@@ -400,6 +405,7 @@ mod tests {
             more: 0,
             agents: Vec::new(),
             tables: Vec::new(),
+            glow_beat: 0,
         };
         #[allow(deprecated)]
         let mut picker = Picker::from_fontsize((10, 20).into());

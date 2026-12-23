@@ -10,6 +10,8 @@ use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 
 use crate::scene::avatar::outfit::Outfit;
 use crate::scene::game::Game;
+use crate::scene::glow::Glow;
+use crate::scene::layout::Layout;
 use crate::scene::palette::Palette;
 use crate::scene::props::{Furnishings, Rooms};
 use crate::scene::room_shell::style::Style;
@@ -34,6 +36,9 @@ pub struct Theme {
 
     /// The props each room stands along its walls.
     pub rooms: Rooms,
+
+    /// The glows a room's layout has, which a theme without any leaves empty.
+    pub glows: fn(&Layout) -> Vec<Glow>,
 
     /// What every agent wears, robots included.
     pub outfit: Outfit,

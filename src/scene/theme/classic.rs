@@ -20,6 +20,7 @@ pub static THEME: Theme = Theme {
         wall: WallFinish::Plain,
         openings: Openings::Windows,
     },
+    glows: |_| Vec::new(),
     outfit: Outfit {
         shirts: &[
             (74, 140, 255),

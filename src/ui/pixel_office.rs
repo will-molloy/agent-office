@@ -97,10 +97,13 @@ impl Pictures {
     }
 
     /// How long between frames at `clock`, or `None` while nothing animates.
+    ///
+    /// Only Kitty animates glows, so the other protocols draw them once.
     pub fn frame_interval(&self, agents: bool, clock: Duration) -> Option<Duration> {
+        let glowing = self.graphics.protocol() == Protocol::Kitty && self.floor.glowing();
         match self.floor.moving(clock) {
             true => Some(MOVING_FRAME),
-            false => agents.then_some(BEAT_FRAME),
+            false => (agents || glowing).then_some(BEAT_FRAME),
         }
     }
 

@@ -4,11 +4,14 @@
 //! furniture. Overlays hold the furniture that can stand in front of an
 //! agent, so a frame draws agents and overlays in order of depth, nearest last.
 
+use std::collections::HashMap;
+
 use image::{Rgba, RgbaImage};
 
-use crate::scene::avatar::draw::{arrow, sprite};
+use crate::scene::avatar::draw::{Sprite, arrow, sprite};
 use crate::scene::camera::{Camera, SUB};
 use crate::scene::game_table::{self, GameTable, OnTable};
+use crate::scene::glow::{self, Glow};
 use crate::scene::layout::{Layout, Piece};
 use crate::scene::props;
 use crate::scene::room_frame::Drawn;
@@ -144,36 +147,54 @@ fn draw(layout: &Layout) -> Layers {
 }
 
 /// `agents` drawn over `layers` in order of depth, each cut off at the floor's
-/// front edge, and `tables` showing their balls, with the selected agent's
-/// arrow over everything.
+/// front edge, `tables` showing their balls and `glows` on `beat`, with the
+/// selected agent's arrow over everything.
 pub fn compose(
     layers: &Layers,
     camera: &Camera,
     agents: &[Drawn],
     tables: &[(GameTable, Option<OnTable>)],
+    (glows, beat): (&[Glow], u8),
 ) -> RgbaImage {
     enum Item<'a> {
         Overlay(&'a Overlay),
+        Glow(&'a Glow),
         Table(&'a GameTable, &'a OnTable),
         Agent(&'a Drawn<'a>),
     }
 
-    // At the same depth, furniture goes behind the balls on it, and both behind an agent.
+    // At the same depth, furniture goes behind its glows and the balls on it,
+    // and all of them behind an agent.
     let overlays = layers
         .overlays
         .iter()
         .map(|o| (o.front, 0, Item::Overlay(o)));
+    let glowing = glows.iter().map(|g| (g.front, 1, Item::Glow(g)));
     let tables = tables.iter().filter_map(|(t, on)| {
         let on = on.as_ref()?;
         Some((t.front(), 1, Item::Table(t, on)))
     });
     let agents_drawn = agents.iter().map(|a| (a.y as f32 / SUB, 2, Item::Agent(a)));
-    let mut items: Vec<(f32, u8, Item)> = overlays.chain(tables).chain(agents_drawn).collect();
+    let mut items: Vec<(f32, u8, Item)> = overlays
+        .chain(glowing)
+        .chain(tables)
+        .chain(agents_drawn)
+        .collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut image = layers.background.clone();
     let edge = camera.front_edge();
+
+    // Every glow of a kind shows the same picture on a beat.
+    let mut pictures: HashMap<&'static glow::Kind, Sprite> = HashMap::new();
     for (.., item) in items {
         match item {
+            Item::Glow(g) => {
+                let sprite = pictures
+                    .entry(g.kind)
+                    .or_insert_with(|| g.kind.sprite(camera.theme, camera.scale, beat));
+                let at = camera.pixel_at(g.at);
+                blit(&mut image, &sprite.image, sprite.at(at), edge);
+            }
             Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
             Item::Table(t, on) => {
                 let sprite = game_table::sprite(camera.theme, camera.scale, on);
