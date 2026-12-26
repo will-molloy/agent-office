@@ -41,15 +41,21 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
             return enter(ui, rows);
         }
         Msg::Click(None) => {}
-        Msg::ZoomIn(at) => ui.view = ui.view.zoomed(ui.view.zoom.deeper(), at),
-        Msg::ZoomOut(at) => ui.view = ui.view.zoomed(ui.view.zoom.shallower(), at),
+        Msg::ZoomIn(at, drawn) => {
+            let view = ui.view.unwrap_or(drawn);
+            ui.view = Some(view.zoomed(view.zoom.deeper(), at));
+        }
+        Msg::ZoomOut(at, drawn) => {
+            let view = ui.view.unwrap_or(drawn);
+            ui.view = Some(view.zoomed(view.zoom.shallower(), at));
+        }
         Msg::GrabDivider => ui.divider_held = true,
         Msg::DragDivider(split) if ui.divider_held => ui.split = split,
         Msg::DragDivider(_) => {}
         Msg::ReleaseDivider => ui.divider_held = false,
         Msg::GrabPan(at, picture) => {
-            let view = ui.view;
-            ui.pan_grab = Some(PanGrab { at, picture, view });
+            let (area, view) = (picture.area, ui.view.unwrap_or(picture.view));
+            ui.pan_grab = Some(PanGrab { at, area, view });
         }
         Msg::DragPan(to) => {
             if let Some(grab) = ui.pan_grab {
@@ -57,10 +63,10 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
                     (i32::from(to) - i32::from(from)) * 1000 / i32::from(size.max(1))
                 };
                 let (dx, dy) = (
-                    across(grab.at.x, to.x, grab.picture.width),
-                    across(grab.at.y, to.y, grab.picture.height),
+                    across(grab.at.x, to.x, grab.area.width),
+                    across(grab.at.y, to.y, grab.area.height),
                 );
-                ui.view = grab.view.panned(dx, dy);
+                ui.view = Some(grab.view.panned(dx, dy));
             }
         }
         Msg::ReleasePan => ui.pan_grab = None,
@@ -119,6 +125,7 @@ mod tests {
     use crate::scene::zoom::Zoom;
     use crate::test_utils::{at, edit, edit_done, named};
     use crate::ui::divider::Split;
+    use crate::ui::state::Picture;
 
     /// Working agents at paths `a`, `b` and `c`, on a branch with a ticket.
     fn three() -> Vec<Agent> {
@@ -151,30 +158,49 @@ mod tests {
     fn update_zooms_between_the_fit_and_the_deepest_zoom_about_the_pointer() {
         let mut ui = Ui::default();
         let top_left = Anchor { x: 0, y: 0 };
+        let far = Anchor { x: 1000, y: 1000 };
         let mut zoom = |msg: Msg, times| {
             (0..times).for_each(|_| _ = update(&mut ui, msg.clone(), &[]));
-            ui.view
+            ui.view.unwrap()
         };
 
-        assert_eq!(zoom(Msg::ZoomOut(top_left), 1), View::FIT);
-        let deep = zoom(Msg::ZoomIn(Anchor { x: 1000, y: 1000 }), 9);
+        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 1), View::FIT);
+        let deep = zoom(Msg::ZoomIn(far, View::FIT), 25);
         assert_eq!(deep.zoom, Zoom::MAX);
-        assert_eq!(deep.pan, Pan { x: -2000, y: -2000 });
-        assert_eq!(zoom(Msg::ZoomOut(top_left), 6), View::FIT);
+        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 25), View::FIT);
+    }
+
+    #[test]
+    fn update_zooms_from_the_view_drawn_until_the_person_has_picked_one() {
+        let mut ui = Ui::default();
+        let framed = View::centred(Zoom::FRAMED_MAX, (0.5, 0.6));
+        let at = Anchor { x: 300, y: 700 };
+        let once = framed.zoomed(Zoom::FRAMED_MAX.deeper(), at);
+        let twice = once.zoomed(once.zoom.deeper(), at);
+
+        update(&mut ui, Msg::ZoomIn(at, framed), &[]);
+        assert_eq!(ui.view, Some(once));
+        update(&mut ui, Msg::ZoomIn(at, framed), &[]);
+        assert_eq!(ui.view, Some(twice));
     }
 
     #[test]
     fn update_pans_by_the_drag_in_cells_only_while_the_pan_is_held() {
-        let mut ui = Ui::default();
-        let picture = Rect::new(10, 2, 40, 10);
+        let zoom = (0..4).fold(Zoom::FIT, |zoom, _| zoom.deeper());
+        let pan = Pan { x: -250, y: -250 };
+        let view = View { zoom, pan };
+        let mut ui = Ui {
+            view: Some(view),
+            ..Ui::default()
+        };
+        let area = Rect::new(10, 2, 40, 10);
+        let picture = Picture { area, view };
         let at = Position::new;
         let mut step = |msg| {
             update(&mut ui, msg, &[]);
-            (ui.view.pan, ui.pan_grab.is_some())
+            (ui.view.unwrap().pan, ui.pan_grab.is_some())
         };
-        let zoom_in = Msg::ZoomIn(Anchor { x: 500, y: 500 });
 
-        assert_eq!(step(zoom_in), (Pan { x: -250, y: -250 }, false));
         assert_eq!(
             step(Msg::DragPan(at(30, 7))),
             (Pan { x: -250, y: -250 }, false)
@@ -192,7 +218,7 @@ mod tests {
         );
         assert_eq!(
             step(Msg::DragPan(at(0, 0))),
-            (Pan { x: -500, y: -500 }, true)
+            (Pan { x: -1000, y: -950 }, true)
         );
         assert_eq!(
             step(Msg::DragPan(at(32, 8))),
@@ -207,7 +233,11 @@ mod tests {
 
     #[test]
     fn update_does_not_pan_a_fit_view_and_ignores_clicks_during_a_pan() {
-        let (mut ui, picture) = (Ui::default(), Rect::new(0, 0, 40, 10));
+        let mut ui = Ui::default();
+        let picture = Picture {
+            area: Rect::new(0, 0, 40, 10),
+            view: View::FIT,
+        };
         let agent = three();
         let rows = ui.rows(&agent, at("10:00:30"));
         ui.reconcile(&rows);
@@ -217,7 +247,7 @@ mod tests {
         update(&mut ui, Msg::DragPan(Position::new(25, 8)), &rows);
         update(&mut ui, click.clone(), &rows);
 
-        assert_eq!(ui.view, View::FIT);
+        assert_eq!(ui.view, Some(View::FIT));
         assert_eq!(ui.selected, Some(PathBuf::from("a")));
 
         update(&mut ui, Msg::ReleasePan, &rows);

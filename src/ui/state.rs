@@ -100,10 +100,11 @@ pub enum Msg {
     /// A click, with what was drawn there, if anything.
     Click(Option<Target>),
 
-    /// A half step deeper or shallower for every room of the pixel office,
-    /// about the point in a room's picture the pointer is over.
-    ZoomIn(Anchor),
-    ZoomOut(Anchor),
+    /// A step deeper or shallower for every room of the pixel office, about
+    /// the point in a room's picture the pointer is over, with the view that
+    /// picture was drawn at.
+    ZoomIn(Anchor, View),
+    ZoomOut(Anchor, View),
 
     /// A press on the divider, which starts a drag.
     GrabDivider,
@@ -114,11 +115,18 @@ pub enum Msg {
 
     /// A middle-button press at a point in a room's picture, which starts a
     /// pan of every room by how far the pointer is dragged across it.
-    GrabPan(Position, Rect),
+    GrabPan(Position, Picture),
 
     /// A drag to a point, which counts only while a pan is held.
     DragPan(Position),
     ReleasePan,
+}
+
+/// A room's picture as drawn: the cells it covers and the view it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub area: Rect,
+    pub view: View,
 }
 
 /// A pan in progress, from where the pointer pressed in a picture and the
@@ -126,7 +134,7 @@ pub enum Msg {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PanGrab {
     pub at: Position,
-    pub picture: Rect,
+    pub area: Rect,
     pub view: View,
 }
 
@@ -151,8 +159,10 @@ pub struct Ui {
     pub cell: Cell,
     pub hint: Option<Hint>,
 
-    /// How far in the pixel office is zoomed, and where, for every room at once.
-    pub view: View,
+    /// How far in the pixel office is zoomed, and where, for every room at
+    /// once. `None` until the person zooms or pans, while each room frames
+    /// its own places.
+    pub view: Option<View>,
 
     /// The pan the person is dragging, while the middle button is held.
     pub pan_grab: Option<PanGrab>,

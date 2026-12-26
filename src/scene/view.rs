@@ -6,26 +6,33 @@ use crate::scene::zoom::Zoom;
 /// Where a zoomed picture's top-left corner lies, in thousandths of the
 /// panel's width and height from the panel's top-left. It is never positive,
 /// and never so far negative that the picture stops covering the panel.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Pan {
     pub x: i32,
     pub y: i32,
 }
 
-/// The zoom shared by every room, and the pan that keeps the point the
-/// person zoomed about under the pointer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// A zoom, and the pan that keeps the point the person zoomed about under
+/// the pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct View {
     pub zoom: Zoom,
     pub pan: Pan,
 }
 
 impl View {
-    /// Every room whole.
+    /// The whole room.
     pub const FIT: View = View {
         zoom: Zoom::FIT,
         pan: Pan { x: 0, y: 0 },
     };
+
+    /// The view at `zoom` with `(x, y)`, a share of the whole picture's width
+    /// and height, as near the panel's middle as the picture's edges allow.
+    pub fn centred(zoom: Zoom, (x, y): (f64, f64)) -> View {
+        let axis = |share: f64| 500.0 - share * 1000.0 * zoom.factor();
+        View::held(zoom, axis(x), axis(y))
+    }
 
     /// This view at `zoom`, keeping the point under `at` where it is.
     ///
@@ -35,34 +42,28 @@ impl View {
         if zoom == self.zoom {
             return self;
         }
-        let (from, to) = (self.zoom.halves(), zoom.halves());
-
-        // The picture is `to / 2` panels wide, so its corner stays within `500 * (2 - to)`.
-        let least = 500 * (2 - to);
-        let axis = |at: u16, pan: i32| {
-            let (at, pan) = (i64::from(at), i64::from(pan));
-            let kept = (at - pan) * to;
-            let moved = at - (2 * kept + from).div_euclid(2 * from);
-            moved.clamp(least, 0) as i32
-        };
-        View {
-            zoom,
-            pan: Pan {
-                x: axis(at.x, self.pan.x),
-                y: axis(at.y, self.pan.y),
-            },
-        }
+        let ratio = zoom.factor() / self.zoom.factor();
+        let axis = |at: u16, pan: i32| f64::from(at) - (f64::from(at) - f64::from(pan)) * ratio;
+        View::held(zoom, axis(at.x, self.pan.x), axis(at.y, self.pan.y))
     }
 
     /// This view with its picture moved by `dx` and `dy` thousandths of the
     /// panel, held to cover the panel. At `Zoom::FIT` there is nothing to move.
     pub fn panned(self, dx: i32, dy: i32) -> View {
-        let least = 500 * (2 - self.zoom.halves()) as i32;
+        let (x, y) = (self.pan.x + dx, self.pan.y + dy);
+        View::held(self.zoom, f64::from(x), f64::from(y))
+    }
+
+    /// The view at `zoom` with its picture's corner at `(x, y)` thousandths,
+    /// held to cover the panel.
+    fn held(zoom: Zoom, x: f64, y: f64) -> View {
+        let least = 1000.0 * (1.0 - zoom.factor());
+        let axis = |pan: f64| pan.clamp(least, 0.0).round() as i32;
         View {
-            zoom: self.zoom,
+            zoom,
             pan: Pan {
-                x: (self.pan.x + dx).clamp(least, 0),
-                y: (self.pan.y + dy).clamp(least, 0),
+                x: axis(x),
+                y: axis(y),
             },
         }
     }
@@ -81,41 +82,43 @@ mod tests {
         let centre = Anchor { x: 500, y: 500 };
         let corner = Anchor { x: 0, y: 0 };
 
-        let first = View::FIT.zoomed(zoom(1), centre);
-        let second = first.zoomed(zoom(2), Anchor { x: 250, y: 750 });
+        let first = View::FIT.zoomed(zoom(4), centre);
+        let second = first.zoomed(zoom(8), Anchor { x: 250, y: 750 });
 
-        assert_eq!(first.pan, Pan { x: -250, y: -250 });
-        assert_eq!(second.pan, Pan { x: -417, y: -583 });
-        assert_eq!(View::FIT.zoomed(zoom(1), corner).pan, Pan { x: 0, y: 0 });
+        assert_eq!(first.pan, Pan { x: -500, y: -500 });
+        assert_eq!(second.pan, Pan { x: -1250, y: -1750 });
+        assert_eq!(View::FIT.zoomed(zoom(4), corner).pan, Pan { x: 0, y: 0 });
     }
 
     #[test]
     fn zoomed_keeps_the_picture_covering_the_panel() {
         let far = Anchor { x: 1000, y: 1000 };
+        let deep = View::FIT.zoomed(zoom(8), far);
 
-        assert_eq!(View::FIT.zoomed(zoom(1), far).pan, Pan { x: -500, y: -500 });
+        assert_eq!(deep.pan, Pan { x: -3000, y: -3000 });
         assert_eq!(
-            View::FIT.zoomed(zoom(4), far).pan,
-            Pan { x: -2000, y: -2000 }
-        );
-        assert_eq!(
-            View::FIT
-                .zoomed(zoom(4), far)
-                .zoomed(zoom(2), Anchor { x: 0, y: 0 })
-                .pan,
+            deep.zoomed(zoom(4), Anchor { x: 0, y: 0 }).pan,
             Pan { x: -1000, y: -1000 }
         );
     }
 
     #[test]
-    fn panned_moves_the_picture_and_holds_it_over_the_panel() {
-        let view = View::FIT.zoomed(zoom(2), Anchor { x: 500, y: 500 });
+    fn centred_puts_a_point_in_the_middle_unless_it_is_near_an_edge() {
+        let pan = |at| View::centred(zoom(4), at).pan;
 
-        assert_eq!(view.pan, Pan { x: -500, y: -500 });
+        assert_eq!(pan((0.5, 0.6)), Pan { x: -500, y: -700 });
+        assert_eq!(pan((0.1, 0.9)), Pan { x: 0, y: -1000 });
+        assert_eq!(View::centred(Zoom::FIT, (0.1, 0.9)), View::FIT);
+    }
+
+    #[test]
+    fn panned_moves_the_picture_and_holds_it_over_the_panel() {
+        let view = View::FIT.zoomed(zoom(4), Anchor { x: 500, y: 500 });
+
         assert_eq!(view.panned(200, -100).pan, Pan { x: -300, y: -600 });
         assert_eq!(view.panned(900, 900).pan, Pan { x: 0, y: 0 });
         assert_eq!(view.panned(-900, -2000).pan, Pan { x: -1000, y: -1000 });
-        assert_eq!(view.panned(200, -100).zoom, zoom(2));
+        assert_eq!(view.panned(200, -100).zoom, zoom(4));
     }
 
     #[test]

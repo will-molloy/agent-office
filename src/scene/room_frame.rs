@@ -234,7 +234,7 @@ mod tests {
             .map(|i| {
                 let now = Duration::from_millis(500 * i);
                 let rooms = floor
-                    .frame(&wanted, [(600, 300); 6], View::FIT, 0, now)
+                    .frame(&wanted, [(600, 300); 6], Some(View::FIT), 0, now)
                     .expect("fits");
                 rooms[room.index()].agents[0].look.frame
             })

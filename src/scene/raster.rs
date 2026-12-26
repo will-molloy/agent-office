@@ -181,8 +181,10 @@ impl<'a> Raster<'a> {
 
     /// A rectangle of pixels.
     pub fn rect(&mut self, (x, y): (i64, i64), (w, h): (i64, i64), colour: Rgb) {
-        for py in y..y + h {
-            for px in x..x + w {
+        let right = (x + w).min(i64::from(self.image.width()));
+        let bottom = (y + h).min(i64::from(self.image.height()));
+        for py in y.max(0)..bottom {
+            for px in x.max(0)..right {
                 self.put(px, py, colour);
             }
         }
@@ -194,7 +196,8 @@ impl<'a> Raster<'a> {
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
             let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-            self.rect((x as i64, y as i64), (width, width), colour);
+            let corner = (x.floor() as i64, y.floor() as i64);
+            self.rect(corner, (width, width), colour);
         }
     }
 }

@@ -2,9 +2,9 @@
 //! terminal's graphics protocol.
 //!
 //! The panels are an even grid of three by two that depends only on the
-//! office's size. Each room zooms out on its own as its tier grows, and the
-//! person's zoom magnifies every room by the same factor on top of that,
-//! about the same relative point in each.
+//! office's size. Each room zooms out on its own as its tier grows, and
+//! frames its own places until the person zooms. Their zoom then magnifies
+//! every whole room by the same factor, about the same relative point in each.
 
 use std::io::{self, Write};
 use std::time::Duration;
@@ -26,7 +26,7 @@ use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
 use crate::ui::office::{ROOM_COLUMNS, room_title};
 use crate::ui::rows::Row;
-use crate::ui::state::{Target, Ui};
+use crate::ui::state::{Picture, Target, Ui};
 use crate::ui::theme::Tone;
 
 /// Says which terminals draw the office as pictures.
@@ -189,7 +189,10 @@ pub fn draw(
         buf.set_string(panel.x + 1, panel.y, title, accent.patch(BOLD));
         let picture = panel.inner(Margin::new(1, 1));
         let camera = &frame.layout.camera;
-        hits.pictures.push(picture);
+        hits.pictures.push(Picture {
+            area: picture,
+            view: camera.view,
+        });
         for agent in &frame.agents {
             let rect = cells_over(picture, (fw, fh), bounds(camera, agent.feet(camera)));
             hits.targets
