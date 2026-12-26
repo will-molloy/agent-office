@@ -10,11 +10,21 @@ pub mod idle;
 mod walls;
 
 use crate::domain::room::Room;
-use crate::scene::camera::{Camera, snap};
+use crate::scene::avatar::draw::AVATAR_Z;
+use crate::scene::camera::{Camera, TILE_D, TILE_W, TILE_Z, snap};
 use crate::scene::growth::{AISLE_X, Growth, PANE, PIECE_GAP, cell_at, module};
 use crate::scene::props::{Prop, Side, SideProp};
 use crate::scene::route::Point;
+use crate::scene::view::View;
+use crate::scene::zoom::Zoom;
 use walls::{back_wall, prop_stops, side_walls};
+
+/// What a framed room keeps in view round each place's feet, in tiles: half
+/// a desk and a margin across, an agent and its arrow above, and its chair
+/// below.
+const FRAME_ACROSS: f32 = 1.1;
+const FRAME_UP: f32 = AVATAR_Z + 0.5;
+const FRAME_DOWN: f32 = 0.5;
 
 /// How far from the back wall wall furniture stands, in tiles.
 pub const WALL_ALONG: f32 = 0.1;
@@ -189,6 +199,43 @@ impl Layout {
         layout
     }
 
+    /// This floor under its camera magnified to `view`.
+    pub fn zoomed(self, view: View) -> Layout {
+        Layout {
+            camera: self.camera.zoomed(view),
+            ..self
+        }
+    }
+
+    /// The deepest view, up to `Zoom::FRAMED_MAX`, that shows every place
+    /// whole, with the places in the middle. `View::FIT` when only the whole
+    /// room does.
+    pub fn framing(&self) -> View {
+        let fit = self.camera.zoomed(View::FIT);
+        let (width, height) = (f64::from(fit.width), f64::from(fit.height));
+        let projection = fit.projection();
+        let s = projection.scale.px();
+        let (mut left, mut top) = (f32::MAX, f32::MAX);
+        let (mut right, mut bottom) = (f32::MIN, f32::MIN);
+        for place in &self.places {
+            let (x, y) = projection.project((place.x, place.y, 0.0));
+            left = left.min(x - FRAME_ACROSS * TILE_W * s);
+            right = right.max(x + FRAME_ACROSS * TILE_W * s);
+            top = top.min(y - FRAME_UP * TILE_Z * s);
+            bottom = bottom.max(y + FRAME_DOWN * TILE_D * s);
+        }
+        let [left, top, right, bottom] = [left, top, right, bottom].map(f64::from);
+        let shows = |zoom: &Zoom| {
+            let grown = f64::from(zoom.scale(projection.scale).0) / f64::from(projection.scale.0);
+            (right - left) * grown <= width && (bottom - top) * grown <= height
+        };
+        let mut zooms = std::iter::successors(Some(Zoom::FRAMED_MAX), |zoom| {
+            (*zoom > Zoom::FIT).then(|| zoom.shallower())
+        });
+        let middle = ((left + right) / 2.0 / width, (top + bottom) / 2.0 / height);
+        View::centred(zooms.find(shows).unwrap_or(Zoom::FIT), middle)
+    }
+
     /// Adds a fixture's two places, each the other's partner.
     pub(super) fn pair(&mut self, fixture: Fixture, ends: [End; 2]) {
         let first = self.places.len();
@@ -234,4 +281,40 @@ fn slots(camera: &Camera) -> Vec<Slot> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::room::Department;
+    use crate::scene::avatar::draw::bounds;
+
+    #[test]
+    fn framing_shows_the_agent_at_every_place_whole() {
+        for room in Room::ALL {
+            for tier in [1, 4, 9, 20, 60] {
+                for (w, h) in [(780, 333), (400, 700), (1500, 300)] {
+                    let whole = Layout::new(Camera::new(room, tier, w, h));
+                    let framed = whole.clone().zoomed(whole.framing());
+                    for place in &framed.places {
+                        let feet = framed.camera.pixel(place.x, place.y);
+                        let (left, top, width, height) = bounds(&framed.camera, feet);
+                        let inside = left >= 0
+                            && top >= 0
+                            && left + width <= i64::from(w)
+                            && top + height <= i64::from(h);
+                        assert!(inside, "{room:?} tier {tier} in {w}x{h}: {place:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn framing_zooms_in_on_a_quiet_room() {
+        let dev = Room::Department(Department::Dev);
+        let quiet = Layout::new(Camera::new(dev, 2, 780, 333));
+
+        assert_eq!(quiet.framing().zoom, Zoom::FRAMED_MAX);
+    }
 }

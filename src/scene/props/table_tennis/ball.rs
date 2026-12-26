@@ -1,6 +1,6 @@
 //! A table tennis ball over the net.
 
-use crate::scene::avatar::draw::{Sprite, canvas};
+use crate::scene::avatar::draw::{Sprite, Window, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::gesture::Gesture;
 use crate::scene::layout::Facing;
@@ -43,9 +43,10 @@ pub fn in_flight<'a>(mut players: impl Iterator<Item = &'a Drawn<'a>>) -> Option
         })
 }
 
-/// The ball at the top of `flight`, anchored at the middle of the net.
-pub fn sprite(scale: Scale, flight: Flight) -> Sprite {
-    canvas(scale, (FLIGHT.0, FLIGHT.1, 0.0), |r| {
+/// The ball at the top of `flight`, anchored at the middle of the net, as
+/// far as `window` shows it.
+pub fn sprite(scale: Scale, flight: Flight, window: Window) -> Sprite {
+    canvas(scale, (FLIGHT.0, FLIGHT.1, 0.0), window, |r| {
         let x = match flight.receiver {
             Facing::Right => -PAST_NET,
             Facing::Left => PAST_NET,

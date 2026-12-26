@@ -1,14 +1,16 @@
 //! The Kitty protocol: images sent once, then placed, moved and removed.
 //!
 //! A room's background and overlays are sent once per floor. Each distinct
-//! sprite is sent once and placed in any room. Each frame places every image
-//! at its cell, pixel offset and depth, and writes only placements that
-//! changed. Output comes in a fixed order, so equal frames write equal bytes.
+//! sprite is sent once and placed in any room. One too tall for its room's
+//! picture is sent as the part that shows, and freed once it no longer does.
+//! Each frame places every image at its cell, pixel offset and depth, and
+//! writes only placements that changed. Output comes in a fixed order, so
+//! equal frames write equal bytes.
 //!
 //! It's hand-rolled to keep animation cheap, since `ratatui-image` resends
 //! the whole picture on every change and can't move a placement.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 
 use base64::prelude::{BASE64_STANDARD, Engine};
@@ -18,14 +20,17 @@ use ratatui::layout::{Rect, Size};
 
 use crate::domain::room::Room;
 use crate::graphics::FloorKey;
-use crate::scene::avatar::draw::{Look, Sprite, arrow, sprite};
-use crate::scene::camera::{SUB, Scale};
+use crate::scene::avatar::draw::{Look, SPRITE_UP, Window, arrow, sprite};
+use crate::scene::camera::{Camera, SUB, Scale, TILE_Z};
 use crate::scene::game_table::{self, OnTable};
 use crate::scene::render::{self, Overlay};
 use crate::scene::room_frame::RoomFrame;
 
-/// Sprites kept before everything is sent again from scratch.
+/// Sprites kept, and their pixels, before everything is sent again from
+/// scratch. The pixels take 4 bytes each in the terminal, and Kitty keeps
+/// 320 MB of images.
 const MAX_SPRITES: usize = 2000;
+const MAX_SPRITE_PIXELS: u64 = 32_000_000;
 
 /// Image and placement ids start here, away from small ids other programs may use.
 const FIRST_ID: u32 = 0x00A0_0000;
@@ -49,6 +54,15 @@ enum Part {
 }
 
 type Slot = (Room, Part);
+
+/// What a sent sprite was drawn for. `cut` is the room and window it was cut
+/// to, or `None` for a whole sprite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct SpriteKey {
+    kind: SpriteKind,
+    scale: Scale,
+    cut: Option<(Room, Window)>,
+}
 
 /// A sent sprite: its image id, its anchor at the feet, and its size in pixels.
 #[derive(Clone, Copy)]
@@ -86,7 +100,7 @@ pub struct Kitty {
     /// The screen size in cells the images were placed on.
     pub screen: Option<Size>,
     floors: [Option<Floor>; Room::ALL.len()],
-    sprites: HashMap<(SpriteKind, Scale), Sent>,
+    sprites: HashMap<SpriteKey, Sent>,
     placed: BTreeMap<Slot, Placed>,
     last_id: u32,
 }
@@ -126,7 +140,9 @@ impl Kitty {
         frame: &RoomFrame,
     ) {
         let camera = frame.layout.camera;
-        if self.sprites.len() > MAX_SPRITES {
+        let pixels = |sent: &Sent| u64::from(sent.size.0) * u64::from(sent.size.1);
+        let kept: u64 = self.sprites.values().map(pixels).sum();
+        if self.sprites.len() > MAX_SPRITES || kept > MAX_SPRITE_PIXELS {
             self.reset(out);
         }
         let key = (camera, frame.fade);
@@ -149,38 +165,31 @@ impl Kitty {
                 None,
             ));
         }
+        let mut stand = |kind: SpriteKind, part: Part, (x, y): (i64, i64), z: i32| {
+            if let Some(sent) = self.sprite(out, &camera, kind, (x, y)) {
+                let corner = (x - sent.anchor.0, y - sent.anchor.1);
+                wanted.push(((room, part), sent.image, corner, z, Some(sent.size)));
+            }
+        };
         for (i, (table, on)) in frame.tables.iter().enumerate() {
             let Some(on) = *on else {
                 continue;
             };
-            let balls = (SpriteKind::Table(on), camera.scale);
-            let sent = self.sprite(out, balls, || game_table::sprite(camera.scale, on));
-            let (x, y) = camera.pixel(table.anchor().0, table.anchor().1);
-            let corner = (x - sent.anchor.0, y - sent.anchor.1);
+            let at = camera.pixel(table.anchor().0, table.anchor().1);
             let z = depth(table.front(), 1);
-            wanted.push((
-                (room, Part::Table(i)),
-                sent.image,
-                corner,
-                z,
-                Some(sent.size),
-            ));
+            stand(SpriteKind::Table(on), Part::Table(i), at, z);
         }
         for agent in &frame.agents {
             let feet = agent.feet(&camera);
-            let at = |sent: Sent, slot, z| {
-                let corner = (feet.0 - sent.anchor.0, feet.1 - sent.anchor.1);
-                (slot, sent.image, corner, z, Some(sent.size))
-            };
-            let key = (SpriteKind::Avatar(agent.look), camera.scale);
-            let avatar = self.sprite(out, key, || sprite(camera.scale, &agent.look));
             let z = depth(agent.y as f32 / SUB, 2);
-            wanted.push(at(avatar, (room, Part::Agent(agent.id)), z));
+            stand(
+                SpriteKind::Avatar(agent.look),
+                Part::Agent(agent.id),
+                feet,
+                z,
+            );
             if agent.look.selected {
-                let marker = self.sprite(out, (SpriteKind::Arrow, camera.scale), || {
-                    arrow(camera.scale)
-                });
-                wanted.push(at(marker, (room, Part::Arrow(agent.id)), i32::MAX / 2));
+                stand(SpriteKind::Arrow, Part::Arrow(agent.id), feet, i32::MAX / 2);
             }
         }
 
@@ -232,6 +241,24 @@ impl Kitty {
             }
             keep
         });
+        self.free_cut_sprites(out, room);
+    }
+
+    /// Frees `room`'s cut sprites that are no longer placed, since each fits
+    /// only one spot.
+    fn free_cut_sprites(&mut self, out: &mut Vec<u8>, room: Room) {
+        let placed: HashSet<u32> = self.placed.values().map(|p| p.image).collect();
+        let mut freed = Vec::new();
+        self.sprites.retain(|key, sent| {
+            let cut_here = key.cut.is_some_and(|(r, _)| r == room);
+            let keep = !cut_here || placed.contains(&sent.image);
+            if !keep {
+                freed.push(sent.image);
+            }
+            keep
+        });
+        freed.sort_unstable();
+        freed.iter().for_each(|&id| delete_image(out, id));
     }
 
     /// Sends `room`'s floor for `frame`, freeing the one it replaces.
@@ -264,17 +291,32 @@ impl Kitty {
         });
     }
 
-    /// A sprite as sent, sending it first if it is new.
+    /// The sprite of `kind` with its anchor at `at` in `camera`'s picture, as
+    /// sent, sending it first if it is new. `None` when it is cut and none of
+    /// it shows.
     fn sprite(
         &mut self,
         out: &mut Vec<u8>,
-        key: (SpriteKind, Scale),
-        draw: impl FnOnce() -> Sprite,
-    ) -> Sent {
+        camera: &Camera,
+        kind: SpriteKind,
+        at: (i64, i64),
+    ) -> Option<Sent> {
+        let scale = camera.scale;
+        let tall = SPRITE_UP * TILE_Z * scale.px() > camera.height as f32;
+        let cut = tall.then(|| (camera.room, Window::of(camera, at)));
+        let key = SpriteKey { kind, scale, cut };
         if let Some(&kept) = self.sprites.get(&key) {
-            return kept;
+            return Some(kept);
         }
-        let sprite = draw();
+        let window = cut.map_or(Window::ALL, |(_, window)| window);
+        let sprite = match kind {
+            SpriteKind::Avatar(look) => sprite(scale, &look, window),
+            SpriteKind::Table(on) => game_table::sprite(scale, on, window),
+            SpriteKind::Arrow => arrow(scale, window),
+        };
+        if sprite.image.is_empty() {
+            return None;
+        }
         let image = self.id();
         let sent = Sent {
             image,
@@ -283,7 +325,7 @@ impl Kitty {
         };
         transmit(out, image, sprite.image);
         self.sprites.insert(key, sent);
-        sent
+        Some(sent)
     }
 }
 
@@ -366,7 +408,6 @@ mod tests {
     use crate::domain::room::Department;
     use crate::scene::anchor::Anchor;
     use crate::scene::avatar::draw::{Colours, Pose};
-    use crate::scene::camera::Camera;
     use crate::scene::layout::{Facing, Layout};
     use crate::scene::room_frame::Drawn;
     use crate::scene::view::View;
@@ -427,6 +468,59 @@ mod tests {
     }
 
     #[test]
+    fn a_sprite_taller_than_the_picture_is_sent_cut_and_freed_once_it_moves() {
+        let room = Room::Department(Department::Dev);
+        let whole = Layout::new(Camera::new(room, 2, 600, 300));
+        let place = whole.places[0];
+        let share = |v: i64, of: u32| (v * 1000 / i64::from(of)) as u16;
+        let (x, y) = whole.camera.pixel(place.x, place.y);
+        let at = Anchor {
+            x: share(x, 600),
+            y: share(y, 300),
+        };
+        let layout = whole.zoomed(View::FIT.zoomed(Zoom::MAX, at));
+        let (x, y) = ((place.x * SUB) as i32, (place.y * SUB) as i32);
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Stand,
+            facing: Facing::Down,
+            frame: 0,
+            selected: false,
+            drink: None,
+            act: None,
+        };
+        let frame = |x| RoomFrame {
+            layout: &layout,
+            fade: None,
+            count: 1,
+            more: 0,
+            agents: vec![Drawn {
+                path: Path::new("/a"),
+                id: 7,
+                look,
+                x,
+                y,
+                pool: None,
+            }],
+            tables: Vec::new(),
+        };
+        let (mut kitty, mut out) = (Kitty::default(), Vec::new());
+        let area = (Rect::new(2, 3, 60, 15), (10, 20));
+        let mut draw = |x| {
+            kitty.draw(&mut out, area, room, &frame(x));
+            let text = text(&mut out);
+            let sizes: Vec<_> = kitty.sprites.values().map(|s| s.size).collect();
+            let fits = sizes.iter().all(|&(w, h)| w <= 600 && h <= 300);
+            let freed = text.matches("d=I,").count();
+            (sizes.len(), fits, freed)
+        };
+
+        assert_eq!(draw(x), (1, true, 0));
+        assert_eq!(draw(x + 1), (1, true, 1));
+        assert_eq!(draw(x + 640), (0, true, 1));
+    }
+
+    #[test]
     fn a_new_zoom_sends_the_floor_again_and_a_repeated_one_sends_nothing() {
         let room = Room::Department(Department::Dev);
         let fit = Camera::new(room, 2, 600, 300);
@@ -452,6 +546,6 @@ mod tests {
         let zoomed = sent(&layouts[1]);
 
         // The background and the overlays on view, which zooming in crops.
-        assert_eq!((first, repeated, zoomed), (5, 0, 4));
+        assert_eq!((first, repeated, zoomed), (5, 0, 2));
     }
 }

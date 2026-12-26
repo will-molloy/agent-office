@@ -34,9 +34,13 @@ pub struct Wanted<'a> {
     pub selected: bool,
 }
 
-/// A room's camera for the tier and panel size it was made for, and where its agents walk.
+/// What a room's camera is made for: its tier, its panel's width and height,
+/// and the view the person picked. With no view, the room frames its places.
+type MadeFor = (usize, u32, u32, Option<View>);
+
+/// A room's floor and camera, what they were made for, and where its agents walk.
 pub struct Shown {
-    made_for: (usize, u32, u32),
+    made_for: MadeFor,
     pub layout: Layout,
     pub walkway: Walkway,
 
@@ -45,8 +49,7 @@ pub struct Shown {
 }
 
 impl Shown {
-    fn new(made_for: (usize, u32, u32), camera: Camera, fade: Option<(Camera, Duration)>) -> Shown {
-        let layout = Layout::new(camera);
+    fn new(made_for: MadeFor, layout: Layout, fade: Option<(Camera, Duration)>) -> Shown {
         let walkway = Walkway::new(&layout);
         Shown {
             made_for,
@@ -58,7 +61,7 @@ impl Shown {
 
     pub(super) fn fade(&self, now: Duration) -> Option<Crossfade> {
         let (old, start) = self.fade?;
-        Crossfade::at((old.width, old.height, old.tier), start, now)
+        Crossfade::at(&old, start, now)
     }
 }
 
@@ -73,14 +76,14 @@ pub struct Floor {
 
 impl Floor {
     /// Brings every room and agent up to `wanted` at `now`, with each room's
-    /// picture `sizes` pixels, shown as `view`, and gives the frame. `None`
-    /// when a panel is too small to show a desk pair. Agents at their places
-    /// blink on `beat`.
+    /// picture `sizes` pixels, shown as `view`, and gives the frame. With no
+    /// `view`, each room frames its own places. `None` when a panel is too
+    /// small to show a desk pair. Agents at their places blink on `beat`.
     pub fn frame<'a>(
         &'a mut self,
         wanted: &[Wanted<'a>],
         sizes: [(u32, u32); Room::ALL.len()],
-        view: View,
+        view: Option<View>,
         beat: u64,
         now: Duration,
     ) -> Option<[RoomFrame<'a>; Room::ALL.len()]> {
@@ -105,9 +108,9 @@ impl Floor {
         let first = self.rooms.is_none();
         let made_for = Room::ALL.map(|room| {
             let (w, h) = sizes[room.index()];
-            (update.tiers[room.index()], w, h)
+            (update.tiers[room.index()], w, h, view)
         });
-        self.show(made_for, view, now);
+        self.show(made_for, now);
         self.update(wanted, first, update.compact, now);
         let rooms = self.rooms.as_deref().expect("just shown");
         pairing::track(&mut self.avatars, rooms, wanted, now);
@@ -122,26 +125,29 @@ impl Floor {
 
     /// Moves each room to the camera `made_for` gives. A new tier in the same
     /// panel crossfades, and its avatars follow its floor. A resized panel
-    /// moves every place, so its agents appear at places again. A new `view`
+    /// moves every place, so its agents appear at places again. A new view
     /// only reframes the floor, so avatars stay where they are on it and a
-    /// crossfade under way carries on.
-    fn show(&mut self, made_for: [(usize, u32, u32); Room::ALL.len()], view: View, now: Duration) {
-        let camera = |room: Room| {
-            let (tier, w, h) = made_for[room.index()];
-            Camera::new(room, tier, w, h).zoomed(view)
+    /// crossfade under way carries on, with both its pictures in the new view.
+    fn show(&mut self, made_for: [MadeFor; Room::ALL.len()], now: Duration) {
+        let layout = |room: Room| {
+            let (tier, w, h, view) = made_for[room.index()];
+            let whole = Layout::new(Camera::new(room, tier, w, h));
+            let view = view.unwrap_or_else(|| whole.framing());
+            whole.zoomed(view)
         };
         let mut fresh = [true; Room::ALL.len()];
         let mut retiers = Vec::new();
         let rooms = match self.rooms.take() {
-            None => Room::ALL.map(|room| Shown::new(made_for[room.index()], camera(room), None)),
+            None => Room::ALL.map(|room| Shown::new(made_for[room.index()], layout(room), None)),
             Some(old) => (*old).map(|shown| {
                 let room = shown.layout.camera.room;
                 let (i, was) = (room.index(), shown.layout.camera);
                 fresh[i] = false;
-                if shown.made_for == made_for[i] && was.view == view {
+                if shown.made_for == made_for[i] {
                     return shown;
                 }
-                let camera = camera(room);
+                let layout = layout(room);
+                let camera = layout.camera;
                 if camera == was {
                     let made_for = made_for[i];
                     return Shown { made_for, ..shown };
@@ -149,13 +155,15 @@ impl Floor {
                 let same_floor =
                     (was.width, was.height, was.tier) == (camera.width, camera.height, camera.tier);
                 if same_floor {
-                    return Shown::new(made_for[i], camera, shown.fade);
+                    let fade = shown.fade;
+                    let fade = fade.map(|(old, start)| (old.zoomed(camera.view), start));
+                    return Shown::new(made_for[i], layout, fade);
                 }
                 fresh[i] = (was.width, was.height) != (camera.width, camera.height);
                 if !fresh[i] {
                     retiers.push((room, ((was.left, was.top), (camera.left, camera.top))));
                 }
-                Shown::new(made_for[i], camera, (!fresh[i]).then_some((was, now)))
+                Shown::new(made_for[i], layout, (!fresh[i]).then_some((was, now)))
             }),
         };
         let rooms = &**self.rooms.insert(Box::new(rooms));
@@ -295,11 +303,11 @@ mod tests {
         };
 
         let deep = View::FIT.zoomed(Zoom::MAX, Anchor { x: 100, y: 100 });
-        let (fit, places, _) = at(View::FIT, 0);
-        let (zoomed, zoomed_places, fade) = at(deep, 100);
+        let (framed, places, _) = at(None, 0);
+        let (zoomed, zoomed_places, fade) = at(Some(deep), 100);
 
-        assert_eq!((fit.view, zoomed.view), (View::FIT, deep));
-        assert!(zoomed.scale > fit.scale);
+        assert_eq!((framed.view.zoom, zoomed.view), (Zoom::FRAMED_MAX, deep));
+        assert!(zoomed.scale > framed.scale);
         assert_eq!(zoomed_places, places);
         assert_eq!(fade, None);
     }

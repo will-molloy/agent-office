@@ -7,7 +7,7 @@ use ratatui::layout::{Position, Rect};
 
 use crate::scene::anchor::Anchor;
 use crate::ui::divider::Divider;
-use crate::ui::state::{Msg, Step, Target};
+use crate::ui::state::{Msg, Picture, Step, Target};
 
 /// Where click targets were drawn, the table's area, and each room's picture
 /// while the office is drawn as pictures.
@@ -15,7 +15,7 @@ use crate::ui::state::{Msg, Step, Target};
 pub struct Hits {
     pub(super) targets: Vec<(Rect, Target)>,
     pub(super) table: Rect,
-    pub(super) pictures: Vec<Rect>,
+    pub(super) pictures: Vec<Picture>,
 
     /// The office's bottom edge, while the office shows.
     pub(super) divider: Option<Divider>,
@@ -43,7 +43,7 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
         Event::Mouse(mouse) => {
             let point = Position::new(mouse.column, mouse.row);
             let over_table = hits.table.contains(point);
-            let picture = hits.pictures.iter().find(|rect| rect.contains(point));
+            let picture = hits.pictures.iter().find(|p| p.area.contains(point));
             let grabbed = hits.divider.is_some_and(|divider| divider.grabs(point));
 
             // Later, more specific targets win.
@@ -58,17 +58,17 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
                     .map(|divider| Msg::DragDivider(divider.dragged_to(mouse.row))),
                 MouseEventKind::Up(MouseButton::Left) => Some(Msg::ReleaseDivider),
                 MouseEventKind::Down(MouseButton::Middle) => {
-                    picture.map(|rect| Msg::GrabPan(point, *rect))
+                    picture.map(|p| Msg::GrabPan(point, *p))
                 }
                 MouseEventKind::Drag(MouseButton::Middle) => Some(Msg::DragPan(point)),
                 MouseEventKind::Up(MouseButton::Middle) => Some(Msg::ReleasePan),
                 MouseEventKind::ScrollUp if over_table => Some(Msg::Scroll(Step::Up)),
                 MouseEventKind::ScrollDown if over_table => Some(Msg::Scroll(Step::Down)),
                 MouseEventKind::ScrollUp if picture.is_some() => {
-                    picture.map(|rect| Msg::ZoomIn(Anchor::of(point, *rect)))
+                    picture.map(|p| Msg::ZoomIn(Anchor::of(point, p.area), p.view))
                 }
                 MouseEventKind::ScrollDown if picture.is_some() => {
-                    picture.map(|rect| Msg::ZoomOut(Anchor::of(point, *rect)))
+                    picture.map(|p| Msg::ZoomOut(Anchor::of(point, p.area), p.view))
                 }
                 _ => None,
             }
@@ -88,6 +88,8 @@ mod tests {
 
     use super::*;
     use crate::scene::anchor::Anchor;
+    use crate::scene::view::View;
+    use crate::scene::zoom::Zoom;
     use crate::ui::divider::Split;
     use crate::ui::frame;
     use crate::ui::state::Ui;
@@ -160,10 +162,25 @@ mod tests {
         assert_eq!(mouse(Up(left), 16), Some(Msg::ReleaseDivider));
     }
 
+    /// Two pictures side by side, the first at the whole room and the second framed.
+    fn pictures() -> [Picture; 2] {
+        [
+            Picture {
+                area: Rect::new(0, 1, 10, 5),
+                view: View::FIT,
+            },
+            Picture {
+                area: Rect::new(10, 1, 30, 5),
+                view: View::centred(Zoom::FRAMED_MAX, (0.5, 0.6)),
+            },
+        ]
+    }
+
     #[test]
     fn message_zooms_with_the_wheel_over_the_pictures_only() {
+        let [whole, framed] = pictures();
         let hits = Hits {
-            pictures: vec![Rect::new(0, 1, 10, 5), Rect::new(10, 1, 30, 5)],
+            pictures: vec![whole, framed],
             table: Rect::new(0, 6, 40, 4),
             ..Hits::default()
         };
@@ -179,17 +196,27 @@ mod tests {
         };
         let at = |x, y| Anchor { x, y };
 
-        assert_eq!(wheel(ScrollUp, 0, 1), Some(Msg::ZoomIn(at(50, 100))));
-        assert_eq!(wheel(ScrollDown, 9, 5), Some(Msg::ZoomOut(at(950, 900))));
-        assert_eq!(wheel(ScrollUp, 25, 3), Some(Msg::ZoomIn(at(516, 500))));
+        assert_eq!(
+            wheel(ScrollUp, 0, 1),
+            Some(Msg::ZoomIn(at(50, 100), whole.view))
+        );
+        assert_eq!(
+            wheel(ScrollDown, 9, 5),
+            Some(Msg::ZoomOut(at(950, 900), whole.view))
+        );
+        assert_eq!(
+            wheel(ScrollUp, 25, 3),
+            Some(Msg::ZoomIn(at(516, 500), framed.view))
+        );
         assert_eq!(wheel(ScrollDown, 5, 6), Some(Msg::Scroll(Step::Down)));
         assert_eq!(wheel(ScrollUp, 5, 0), None);
     }
 
     #[test]
     fn message_grabs_drags_and_releases_a_pan_with_the_middle_button() {
+        let [whole, framed] = pictures();
         let hits = Hits {
-            pictures: vec![Rect::new(0, 1, 10, 5), Rect::new(10, 1, 30, 5)],
+            pictures: vec![whole, framed],
             table: Rect::new(0, 6, 40, 4),
             ..Hits::default()
         };
@@ -208,7 +235,7 @@ mod tests {
 
         assert_eq!(
             mouse(Down(middle), 25, 3),
-            Some(Msg::GrabPan(at(25, 3), Rect::new(10, 1, 30, 5)))
+            Some(Msg::GrabPan(at(25, 3), framed))
         );
         assert_eq!(mouse(Down(middle), 5, 8), None);
         assert_eq!(

@@ -340,7 +340,7 @@ mod tests {
                 .collect();
             let now = Duration::from_millis(ms);
             let rooms = floor
-                .frame(&wanted, [(1600, 800); 6], View::FIT, 0, now)
+                .frame(&wanted, [(1600, 800); 6], Some(View::FIT), 0, now)
                 .expect("fits");
             let idle = &rooms[Room::Idle.index()];
             let at = |a: &crate::scene::room_frame::Drawn| {
