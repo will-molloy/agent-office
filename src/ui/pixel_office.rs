@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use image::RgbaImage;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Widget};
 
@@ -19,6 +19,7 @@ use crate::domain::agent::Who;
 use crate::domain::presence::{Presence, Status};
 use crate::domain::room::Room;
 use crate::graphics::{Graphics, Protocol};
+use crate::scene::anchor::Anchor;
 use crate::scene::avatar::draw::bounds;
 use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
@@ -195,6 +196,10 @@ pub fn draw(
         });
         for agent in &frame.agents {
             let rect = cells_over(picture, (fw, fh), bounds(camera, agent.feet(camera)));
+            if agent.look.selected && !rect.is_empty() {
+                let middle = Position::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+                hits.selected = Some((Anchor::of(middle, picture), camera.view));
+            }
             hits.targets
                 .push((rect, Target::Agent(agent.path.to_path_buf())));
         }

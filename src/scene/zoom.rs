@@ -14,9 +14,9 @@ impl Zoom {
     /// No zoom, so each room shows whole.
     pub const FIT: Zoom = Zoom(0);
 
-    /// The deepest zoom, at 32 times the fit, where a mug on a desk fills
-    /// much of a panel.
-    pub const MAX: Zoom = Zoom(5 * STEPS_PER_DOUBLING);
+    /// The deepest zoom, at 128 times the fit, where a keyboard fills its
+    /// panel even in a crowded room.
+    pub const MAX: Zoom = Zoom(7 * STEPS_PER_DOUBLING);
 
     /// The deepest zoom a room is framed at before the person zooms, which
     /// keeps some of the room around its agents.
@@ -61,17 +61,17 @@ mod tests {
         let deepest = (0..30).fold(Zoom::FIT, |zoom, _| zoom.deeper());
         let shallowest = (0..30).fold(deepest, |zoom, _| zoom.shallower());
 
-        assert_eq!((deepest, deepest.factor()), (Zoom::MAX, 32.0));
+        assert_eq!((deepest, deepest.factor()), (Zoom::MAX, 128.0));
         assert_eq!((shallowest, shallowest.factor()), (Zoom::FIT, 1.0));
     }
 
     #[test]
     fn scale_doubles_every_four_steps_and_keeps_quarter_steps() {
-        let at = |fit: u16| [0, 1, 2, 3, 4, 8, 20].map(|n| Zoom(n).scale(Scale(fit)).0);
+        let at = |fit: u16| [0, 1, 2, 3, 4, 8, 28].map(|n| Zoom(n).scale(Scale(fit)).0);
 
-        assert_eq!(at(16), [16, 20, 24, 28, 32, 64, 512]);
-        assert_eq!(at(48), [48, 56, 68, 80, 96, 192, 1536]);
-        assert_eq!(at(128), [128, 152, 180, 216, 256, 512, 4096]);
+        assert_eq!(at(16), [16, 20, 24, 28, 32, 64, 2048]);
+        assert_eq!(at(48), [48, 56, 68, 80, 96, 192, 6144]);
+        assert_eq!(at(128), [128, 152, 180, 216, 256, 512, 16384]);
     }
 
     #[test]

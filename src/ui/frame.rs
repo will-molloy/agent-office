@@ -76,7 +76,7 @@ pub fn draw(
             let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
             let mouse = match (area.width >= 130, pictures.is_some()) {
                 (false, _) => "",
-                (true, true) => " · wheel zoom · middle-drag pan · drag edge resize",
+                (true, true) => " · +/- or wheel zoom ·middle-drag pan · drag edge resize",
                 (true, false) => " · drag edge resize",
             };
             (format!(" q quit · {keys}{mouse} "), Tone::Plain)
@@ -109,7 +109,7 @@ pub fn draw(
             match drawn {
                 true => {
                     hits.targets.extend(floor.targets);
-                    hits.pictures = floor.pictures;
+                    (hits.pictures, hits.selected) = (floor.pictures, floor.selected);
                 }
                 false => Clear.render(top_area, buf),
             }

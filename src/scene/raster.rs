@@ -193,11 +193,23 @@ impl<'a> Raster<'a> {
     /// A line of `width` pixel squares between two pixel points.
     pub fn line(&mut self, from: (f32, f32), to: (f32, f32), width: i64, colour: Rgb) {
         let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs()).max(1.0) as i64;
+        let mut last: Option<(i64, i64)> = None;
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
             let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-            let corner = (x.floor() as i64, y.floor() as i64);
-            self.rect(corner, (width, width), colour);
+            let (x, y) = (x.floor() as i64, y.floor() as i64);
+            match last {
+                // Only the edges the square moved into are new, which keeps a wide line cheap.
+                Some((lx, ly)) if (x - lx).abs() < width && (y - ly).abs() < width => {
+                    let (dx, dy) = (x - lx, y - ly);
+                    let left = if dx > 0 { x + width - dx } else { x };
+                    let top = if dy > 0 { y + width - dy } else { y };
+                    self.rect((left, y), (dx.abs(), width), colour);
+                    self.rect((x, top), (width, dy.abs()), colour);
+                }
+                _ => self.rect((x, y), (width, width), colour),
+            }
+            last = Some((x, y));
         }
     }
 }
@@ -213,6 +225,30 @@ mod tests {
         assert_eq!(light(colour), (144, 158, 172));
         assert_eq!(dark(colour), (70, 84, 98));
         assert_eq!(blend((0, 0, 0), (100, 200, 50), 5), (50, 100, 25));
+    }
+
+    #[test]
+    fn line_fills_every_square_along_it_in_every_direction() {
+        let (colour, width) = ((1, 2, 3), 4);
+        let projection = Projection {
+            origin: (0.0, 0.0),
+            scale: Scale::ONE,
+        };
+        for to in [(30.0, 17.0), (3.0, 30.0), (16.0, 2.0), (2.0, 9.0)] {
+            let from = (16.0, 16.0);
+            let (mut line, mut squares) = (RgbaImage::new(40, 40), RgbaImage::new(40, 40));
+            Raster::new(&mut line, projection).line(from, to, width, colour);
+            let mut r = Raster::new(&mut squares, projection);
+            let steps = f32::max((to.0 - from.0).abs(), (to.1 - from.1).abs()) as i64;
+            for i in 0..=steps {
+                let t = i as f32 / steps as f32;
+                let along = |a: f32, b: f32| (a + (b - a) * t).floor() as i64;
+                let corner = (along(from.0, to.0), along(from.1, to.1));
+                r.rect(corner, (width, width), colour);
+            }
+
+            assert!(line == squares, "to {to:?}");
+        }
     }
 
     #[test]

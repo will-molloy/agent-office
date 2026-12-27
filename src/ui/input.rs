@@ -6,6 +6,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Position, Rect};
 
 use crate::scene::anchor::Anchor;
+use crate::scene::view::View;
 use crate::ui::divider::Divider;
 use crate::ui::state::{Msg, Picture, Step, Target};
 
@@ -17,16 +18,45 @@ pub struct Hits {
     pub(super) table: Rect,
     pub(super) pictures: Vec<Picture>,
 
+    /// The middle of the selected agent in its picture, while it shows, and
+    /// the view that picture was drawn at.
+    pub(super) selected: Option<(Anchor, View)>,
+
     /// The office's bottom edge, while the office shows.
     pub(super) divider: Option<Divider>,
 }
 
-/// What a key press or mouse event asks for. Only Ctrl+C reads modifiers.
-/// The wheel scrolls over the table, header included, and zooms over the
-/// office's pictures, about the point under the pointer. The left button
-/// presses, drags and releases the divider. The middle button presses, drags
-/// and releases the pan over a picture.
-pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
+impl Hits {
+    fn picture_at(&self, point: Position) -> Option<&Picture> {
+        self.pictures.iter().find(|p| p.area.contains(point))
+    }
+
+    /// The point a key zooms about, and the view it was drawn at: under the
+    /// `pointer` when it is over a picture, else the selected agent, else
+    /// the middle of the first picture. `None` without pictures.
+    fn zoom_point(&self, pointer: Option<Position>) -> Option<(Anchor, View)> {
+        let pointed = pointer.and_then(|point| {
+            let picture = self.picture_at(point)?;
+            Some((Anchor::of(point, picture.area), picture.view))
+        });
+        let middle = || {
+            let first = self.pictures.first()?;
+            Some((Anchor { x: 500, y: 500 }, first.view))
+        };
+        pointed.or(self.selected).or_else(middle)
+    }
+}
+
+/// What a key press or mouse event asks for, with the `pointer` where the
+/// mouse last was.
+///
+/// Only Ctrl+C and Ctrl+7, which is how terminals send Ctrl+-, read
+/// modifiers. The wheel scrolls over the table, header included, and zooms
+/// over the office's pictures, about the point under the pointer. The left
+/// button presses, drags and releases the divider. The middle button presses,
+/// drags and releases the pan over a picture.
+pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<Msg> {
+    let zoom = |msg: fn(Anchor, View) -> Msg| hits.zoom_point(pointer).map(|(at, v)| msg(at, v));
     match event {
         Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Msg::Quit),
@@ -38,12 +68,17 @@ pub fn message(event: &Event, hits: &Hits) -> Option<Msg> {
             KeyCode::Enter => Some(Msg::Enter),
             KeyCode::Char('s') => Some(Msg::CycleSort),
             KeyCode::Char('r') => Some(Msg::Rescan),
+            KeyCode::Char('+' | '=') => zoom(Msg::ZoomIn),
+            KeyCode::Char('-' | '_') => zoom(Msg::ZoomOut),
+            KeyCode::Char('7') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                zoom(Msg::ZoomOut)
+            }
             _ => None,
         },
         Event::Mouse(mouse) => {
             let point = Position::new(mouse.column, mouse.row);
             let over_table = hits.table.contains(point);
-            let picture = hits.pictures.iter().find(|p| p.area.contains(point));
+            let picture = hits.picture_at(point);
             let grabbed = hits.divider.is_some_and(|divider| divider.grabs(point));
 
             // Later, more specific targets win.
@@ -87,8 +122,6 @@ mod tests {
     use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 
     use super::*;
-    use crate::scene::anchor::Anchor;
-    use crate::scene::view::View;
     use crate::scene::zoom::Zoom;
     use crate::ui::divider::Split;
     use crate::ui::frame;
@@ -99,7 +132,8 @@ mod tests {
 
     #[test]
     fn message_maps_keys_and_ignores_releases() {
-        let key = |code, mods| message(&Event::Key(KeyEvent::new(code, mods)), &Hits::default());
+        let hits = Hits::default();
+        let key = |code, mods| message(&Event::Key(KeyEvent::new(code, mods)), &hits, None);
         let mut release = KeyEvent::new(Char('q'), NONE);
         release.kind = KeyEventKind::Release;
 
@@ -107,7 +141,41 @@ mod tests {
         assert_eq!(key(Char('l'), NONE), Some(Msg::Right));
         assert_eq!(key(Char('c'), NONE), None);
         assert_eq!(key(Char('c'), CONTROL), Some(Msg::Quit));
-        assert_eq!(message(&Event::Key(release), &Hits::default()), None);
+        assert_eq!(message(&Event::Key(release), &hits, None), None);
+    }
+
+    #[test]
+    fn message_zooms_with_keys_about_the_pointer_then_the_selected_agent() {
+        let [whole, framed] = pictures();
+        let selected = (Anchor { x: 300, y: 600 }, framed.view);
+        let mut hits = Hits {
+            pictures: vec![whole, framed],
+            selected: Some(selected),
+            ..Hits::default()
+        };
+        let key = |hits: &Hits, code, mods, pointer| {
+            message(&Event::Key(KeyEvent::new(Char(code), mods)), hits, pointer)
+        };
+        let over = Some(Position::new(0, 1));
+        let away = Some(Position::new(0, 9));
+        let pointed = Anchor { x: 50, y: 100 };
+        let zoomed_in = Some(Msg::ZoomIn(selected.0, selected.1));
+        let zoomed_out = Some(Msg::ZoomOut(selected.0, selected.1));
+
+        assert_eq!(
+            key(&hits, '+', CONTROL, over),
+            Some(Msg::ZoomIn(pointed, whole.view))
+        );
+        assert_eq!(key(&hits, '=', CONTROL, away), zoomed_in);
+        assert_eq!(key(&hits, '+', NONE, None), zoomed_in);
+        assert_eq!(key(&hits, '-', NONE, None), zoomed_out);
+        assert_eq!(key(&hits, '7', CONTROL, None), zoomed_out);
+        hits.selected = None;
+        assert_eq!(
+            key(&hits, '+', NONE, None),
+            Some(Msg::ZoomIn(Anchor { x: 500, y: 500 }, whole.view))
+        );
+        assert_eq!(key(&Hits::default(), '+', NONE, None), None);
     }
 
     #[test]
@@ -129,7 +197,7 @@ mod tests {
                 row,
                 modifiers,
             };
-            message(&Event::Mouse(event), &hits)
+            message(&Event::Mouse(event), &hits, None)
         };
 
         assert_eq!(mouse(Down(MouseButton::Left), 0), Some(Msg::Click(None)));
@@ -151,7 +219,7 @@ mod tests {
                 row,
                 modifiers,
             };
-            message(&Event::Mouse(event), &hits)
+            message(&Event::Mouse(event), &hits, None)
         };
         let drag = MouseEventKind::Drag(MouseButton::Left);
         let left = MouseButton::Left;
@@ -192,7 +260,7 @@ mod tests {
                 row,
                 modifiers,
             };
-            message(&Event::Mouse(event), &hits)
+            message(&Event::Mouse(event), &hits, None)
         };
         let at = |x, y| Anchor { x, y };
 
@@ -228,7 +296,7 @@ mod tests {
                 row,
                 modifiers,
             };
-            message(&Event::Mouse(event), &hits)
+            message(&Event::Mouse(event), &hits, None)
         };
         let middle = MouseButton::Middle;
         let at = Position::new;

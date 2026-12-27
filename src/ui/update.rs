@@ -165,9 +165,9 @@ mod tests {
         };
 
         assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 1), View::FIT);
-        let deep = zoom(Msg::ZoomIn(far, View::FIT), 25);
+        let deep = zoom(Msg::ZoomIn(far, View::FIT), 40);
         assert_eq!(deep.zoom, Zoom::MAX);
-        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 25), View::FIT);
+        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 40), View::FIT);
     }
 
     #[test]

@@ -545,7 +545,7 @@ mod tests {
         let repeated = sent(&layouts[0]);
         let zoomed = sent(&layouts[1]);
 
-        // The background and the overlays on view, which zooming in crops.
-        assert_eq!((first, repeated, zoomed), (5, 0, 2));
+        // Every overlay is out of view at the deepest zoom, which leaves the background.
+        assert_eq!((first, repeated, zoomed), (5, 0, 1));
     }
 }
