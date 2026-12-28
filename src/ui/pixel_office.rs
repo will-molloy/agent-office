@@ -13,7 +13,7 @@ use image::RgbaImage;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Widget};
+use ratatui::widgets::{Block, BorderType, Widget};
 
 use crate::domain::agent::Who;
 use crate::domain::presence::{Presence, Status};
@@ -27,7 +27,7 @@ use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
 use crate::ui::office::{ROOM_COLUMNS, room_title};
 use crate::ui::rows::Row;
-use crate::ui::state::{Picture, Target, Ui};
+use crate::ui::state::{Focus, Picture, Target, Ui};
 use crate::ui::theme::Tone;
 
 /// Says which terminals draw the office as pictures.
@@ -181,10 +181,15 @@ pub fn draw(
         graphics.hide();
         return false;
     };
+    let border = match ui.focus {
+        Focus::Table => BorderType::Plain,
+        Focus::Rooms => BorderType::Thick,
+    };
     let mut shown = true;
     for ((room, panel), frame) in Room::ALL.into_iter().zip(panels).zip(&frames) {
         let accent = ui.palette.style(Tone::Room(room));
-        Block::bordered().border_style(accent).render(panel, buf);
+        let block = Block::bordered().border_type(border);
+        block.border_style(accent).render(panel, buf);
         let width = usize::from(panel.width.saturating_sub(2));
         let title = room_title(room, frame.count, frame.more, width);
         buf.set_string(panel.x + 1, panel.y, title, accent.patch(BOLD));

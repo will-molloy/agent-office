@@ -81,6 +81,17 @@ pub enum Step {
     Down,
 }
 
+/// What the arrow keys act on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Focus {
+    /// They move the selection.
+    #[default]
+    Table,
+
+    /// They pan the rooms.
+    Rooms,
+}
+
 /// What the person asked for, from a key or the mouse.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -104,6 +115,11 @@ pub enum Msg {
     /// office, about a point in a room's picture, with the view that picture
     /// was drawn at.
     Zoom(i8, Anchor, View),
+
+    /// Moves every room's picture by thousandths of its panel, from the view
+    /// a picture was drawn at.
+    Pan(i32, i32, View),
+    SwitchFocus,
 
     /// A press on the divider, which starts a drag.
     GrabDivider,
@@ -157,6 +173,7 @@ pub struct Ui {
     /// it falls back to its Agent cell.
     pub cell: Cell,
     pub hint: Option<Hint>,
+    pub focus: Focus,
 
     /// How far in the pixel office is zoomed, and where, for every room at
     /// once. `None` until the person zooms or pans, while each room frames

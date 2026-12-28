@@ -10,6 +10,9 @@ use crate::scene::view::View;
 use crate::ui::divider::Divider;
 use crate::ui::state::{Msg, Picture, Step, Target};
 
+/// How far an arrow key pans, in thousandths of a panel.
+const PAN_STEP: i32 = 100;
+
 /// Where click targets were drawn, the table's area, and each room's picture
 /// while the office is drawn as pictures.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -22,6 +25,9 @@ pub struct Hits {
     /// the view that picture was drawn at.
     pub(super) selected: Option<(Anchor, View)>,
 
+    /// Whether the arrow keys pan the pictures.
+    pub(super) rooms_focused: bool,
+
     /// The office's bottom edge, while the office shows.
     pub(super) divider: Option<Divider>,
 }
@@ -31,26 +37,36 @@ impl Hits {
         self.pictures.iter().find(|p| p.area.contains(point))
     }
 
-    /// The point a key zooms about, and the view it was drawn at: under the
-    /// `pointer` when it is over a picture, else the selected agent, else
-    /// the middle of the first picture. `None` without pictures.
+    /// The view the selected agent's picture was drawn at, else the first
+    /// picture's. `None` without pictures.
+    fn drawn(&self) -> Option<View> {
+        let first = self.pictures.first().map(|p| p.view);
+        self.selected.map(|(_, view)| view).or(first)
+    }
+
+    /// The point a key zooms about, and the view it was drawn at. While the
+    /// rooms have focus it is the middle of the panel, which keeps what the
+    /// person panned to in view. Else it is under the `pointer` when that is
+    /// over a picture, else the selected agent, else the middle. `None`
+    /// without pictures.
     fn zoom_point(&self, pointer: Option<Position>) -> Option<(Anchor, View)> {
         let pointed = pointer.and_then(|point| {
             let picture = self.picture_at(point)?;
             Some((Anchor::of(point, picture.area), picture.view))
         });
-        let middle = || {
-            let first = self.pictures.first()?;
-            Some((Anchor { x: 500, y: 500 }, first.view))
-        };
-        pointed.or(self.selected).or_else(middle)
+        let middle = self.drawn().map(|view| (Anchor { x: 500, y: 500 }, view));
+        match self.rooms_focused {
+            true => middle,
+            false => pointed.or(self.selected).or(middle),
+        }
     }
 }
 
 /// What a key press or mouse event asks for, with the `pointer` where the
 /// mouse last was.
 ///
-/// Only Ctrl+C reads modifiers. The wheel scrolls over the table, header
+/// Only Ctrl+C reads modifiers. The arrow keys and h, j, k and l move through
+/// the table, or pan the rooms while those have focus. The wheel scrolls over the table, header
 /// included, and zooms over the office's pictures, about the point under the
 /// pointer. The left button presses, drags and releases the divider. The
 /// middle button presses, drags and releases the pan over a picture.
@@ -59,14 +75,19 @@ pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<
         let (at, drawn) = hits.zoom_point(pointer)?;
         Some(Msg::Zoom(steps, at, drawn))
     };
+    let arrow = |table, dx, dy| match hits.rooms_focused {
+        true => Some(Msg::Pan(dx * PAN_STEP, dy * PAN_STEP, hits.drawn()?)),
+        false => Some(table),
+    };
     match event {
         Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Msg::Quit),
             KeyCode::Char('q') => Some(Msg::Quit),
-            KeyCode::Up | KeyCode::Char('k') => Some(Msg::Move(Step::Up)),
-            KeyCode::Down | KeyCode::Char('j') => Some(Msg::Move(Step::Down)),
-            KeyCode::Left | KeyCode::Char('h') => Some(Msg::Left),
-            KeyCode::Right | KeyCode::Char('l') => Some(Msg::Right),
+            KeyCode::Up | KeyCode::Char('k') => arrow(Msg::Move(Step::Up), 0, 1),
+            KeyCode::Down | KeyCode::Char('j') => arrow(Msg::Move(Step::Down), 0, -1),
+            KeyCode::Left | KeyCode::Char('h') => arrow(Msg::Left, 1, 0),
+            KeyCode::Right | KeyCode::Char('l') => arrow(Msg::Right, -1, 0),
+            KeyCode::Tab => hits.drawn().map(|_| Msg::SwitchFocus),
             KeyCode::Enter => Some(Msg::Enter),
             KeyCode::Char('s') => Some(Msg::CycleSort),
             KeyCode::Char('r') => Some(Msg::Rescan),
@@ -141,6 +162,32 @@ mod tests {
         assert_eq!(key(Char('c'), NONE), None);
         assert_eq!(key(Char('c'), CONTROL), Some(Msg::Quit));
         assert_eq!(message(&Event::Key(release), &hits, None), None);
+    }
+
+    #[test]
+    fn message_pans_with_the_arrow_keys_while_the_rooms_have_focus() {
+        let [whole, framed] = pictures();
+        let mut hits = Hits {
+            pictures: vec![whole, framed],
+            selected: Some((Anchor { x: 300, y: 600 }, framed.view)),
+            ..Hits::default()
+        };
+        let over = Some(Position::new(0, 1));
+        let key = |hits: &Hits, code| message(&Event::Key(KeyEvent::new(code, NONE)), hits, over);
+
+        assert_eq!(key(&Hits::default(), KeyCode::Tab), None);
+        assert_eq!(key(&hits, KeyCode::Tab), Some(Msg::SwitchFocus));
+        assert_eq!(key(&hits, KeyCode::Right), Some(Msg::Right));
+        hits.rooms_focused = true;
+        let pan = |dx, dy| Some(Msg::Pan(dx, dy, framed.view));
+        assert_eq!(key(&hits, KeyCode::Right), pan(-100, 0));
+        assert_eq!(key(&hits, KeyCode::Left), pan(100, 0));
+        assert_eq!(key(&hits, KeyCode::Up), pan(0, 100));
+        assert_eq!(key(&hits, KeyCode::Down), pan(0, -100));
+        assert_eq!(
+            key(&hits, Char('+')),
+            Some(Msg::Zoom(1, Anchor { x: 500, y: 500 }, framed.view))
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use crate::open_url::SafeUrl;
 use crate::ui::rows::Row;
-use crate::ui::state::{Cell, Effect, Hint, Msg, PanGrab, Step, Target, Ui};
+use crate::ui::state::{Cell, Effect, Focus, Hint, Msg, PanGrab, Step, Target, Ui};
 
 /// Applies `msg` to `ui`, given the rows on screen, and returns what the
 /// caller must do outside the UI.
@@ -44,6 +44,13 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
         Msg::Zoom(steps, at, drawn) => {
             let view = ui.view.unwrap_or(drawn);
             ui.view = Some(view.zoomed(view.zoom.stepped(steps), at));
+        }
+        Msg::Pan(dx, dy, drawn) => ui.view = Some(ui.view.unwrap_or(drawn).panned(dx, dy)),
+        Msg::SwitchFocus => {
+            ui.focus = match ui.focus {
+                Focus::Table => Focus::Rooms,
+                Focus::Rooms => Focus::Table,
+            }
         }
         Msg::GrabDivider => ui.divider_held = true,
         Msg::DragDivider(split) if ui.divider_held => ui.split = split,
@@ -178,6 +185,21 @@ mod tests {
         assert_eq!(ui.view, Some(once));
         update(&mut ui, Msg::Zoom(2, at, framed), &[]);
         assert_eq!(ui.view, Some(twice));
+    }
+
+    #[test]
+    fn update_pans_by_keys_from_the_view_drawn_and_switches_focus() {
+        let mut ui = Ui::default();
+        let framed = View::centred(Zoom::FRAMED_MAX, (0.5, 0.5));
+
+        update(&mut ui, Msg::SwitchFocus, &[]);
+        update(&mut ui, Msg::Pan(-100, 0, framed), &[]);
+        update(&mut ui, Msg::Pan(0, 100, framed), &[]);
+
+        assert_eq!(ui.focus, Focus::Rooms);
+        assert_eq!(ui.view, Some(framed.panned(-100, 100)));
+        update(&mut ui, Msg::SwitchFocus, &[]);
+        assert_eq!(ui.focus, Focus::Table);
     }
 
     #[test]
