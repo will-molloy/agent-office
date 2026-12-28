@@ -14,7 +14,7 @@ use ratatui::DefaultTerminal;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 
 use crate::domain::agent::Agent;
 use crate::domain::attention::Reason;
@@ -171,6 +171,7 @@ fn run(
     let mut agents: Arc<[Agent]> = Arc::new([]);
     let mut ui = config.ui.clone();
     let mut hits = Hits::default();
+    let mut pointer = None;
     let mut dirty = true;
     let start = Instant::now();
     let (mut last_tick, mut last_frame, mut clock) = (start, start, Duration::ZERO);
@@ -234,7 +235,12 @@ fn run(
             if let Event::Resize(..) = event {
                 pictures.as_mut().map(Pictures::reset);
                 dirty = true;
-            } else if let Some(msg) = message(&event, &hits) {
+                continue;
+            }
+            if let Event::Mouse(mouse) = event {
+                pointer = Some(Position::new(mouse.column, mouse.row));
+            }
+            if let Some(msg) = message(&event, &hits, pointer) {
                 dirty = true;
                 match update(&mut ui, msg, &rows) {
                     Some(Effect::Quit) => return Ok(()),

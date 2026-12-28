@@ -1,6 +1,6 @@
 //! A pool table's balls: where they rest and how a shot moves them.
 
-use crate::scene::avatar::draw::{Sprite, canvas};
+use crate::scene::avatar::draw::{Sprite, Window, canvas};
 use crate::scene::camera::Scale;
 use crate::scene::desk::DESK_TOP;
 use crate::scene::props::pool::positions::{Along, Edge, Position, TABLE};
@@ -65,9 +65,10 @@ const COLOURS: [Rgb; 4] = [
     (240, 240, 240),
 ];
 
-/// A pool table's balls as a sprite anchored at the table's middle.
-pub fn sprite(scale: Scale, balls: Balls) -> Sprite {
-    canvas(scale, RACK, |r| rack(r, balls))
+/// A pool table's balls as a sprite anchored at the table's middle, as far
+/// as `window` shows it.
+pub fn sprite(scale: Scale, balls: Balls, window: Window) -> Sprite {
+    canvas(scale, RACK, window, |r| rack(r, balls))
 }
 
 /// A pool table's balls. The cue ball meets the object ball nearest it

@@ -9,7 +9,9 @@
 use std::time::Duration;
 
 use crate::domain::room::Room;
+use crate::scene::camera::Camera;
 use crate::scene::growth::Growth;
+use crate::scene::view::View;
 
 /// How long a room's agents must fit a smaller tier before the room drops to it.
 const SHRINK_AFTER: Duration = Duration::from_mins(1);
@@ -24,25 +26,23 @@ pub struct Crossfade {
     pub width: u32,
     pub height: u32,
     pub tier: usize,
+    pub view: View,
 
     /// From 0, mostly old, to `CROSSFADES - 1`, mostly new.
     pub step: u8,
 }
 
 impl Crossfade {
-    /// The crossfade from a `width` by `height` picture at `tier` that began
-    /// at `start`, at `now`, or `None` once it is over.
-    pub fn at(
-        (width, height, tier): (u32, u32, usize),
-        start: Duration,
-        now: Duration,
-    ) -> Option<Crossfade> {
+    /// The crossfade from `old`'s picture that began at `start`, at `now`, or
+    /// `None` once it is over.
+    pub fn at(old: &Camera, start: Duration, now: Duration) -> Option<Crossfade> {
         let done = now.saturating_sub(start).as_secs_f32() / CROSSFADE.as_secs_f32();
         let step = ((done * f32::from(CROSSFADES)) as u8).min(CROSSFADES - 1);
         (done < 1.0).then_some(Crossfade {
-            width,
-            height,
-            tier,
+            width: old.width,
+            height: old.height,
+            tier: old.tier,
+            view: old.view,
             step,
         })
     }

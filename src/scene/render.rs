@@ -7,7 +7,7 @@
 use image::{Rgba, RgbaImage};
 
 use crate::domain::room::{Department, Room};
-use crate::scene::avatar::draw::{arrow, sprite};
+use crate::scene::avatar::draw::{Window, arrow, sprite};
 use crate::scene::camera::{Camera, SLAB, SUB, WALL_Z};
 use crate::scene::game_table::{self, GameTable, OnTable};
 use crate::scene::layout::idle::{CORNER_W, COUCH_D, COUCH_L};
@@ -61,7 +61,7 @@ pub fn layers(layout: &Layout, fade: Option<Crossfade>) -> Layers {
     let mut layers = draw(layout);
     if let Some(from) = fade {
         let camera = layout.camera;
-        let old = Camera::new(camera.room, from.tier, from.width, from.height).zoomed(camera.view);
+        let old = Camera::new(camera.room, from.tier, from.width, from.height).zoomed(from.view);
         let old = draw(&Layout::new(old)).background;
         let keep =
             u32::from(CROSSFADES - from.step.min(CROSSFADES - 1)) * 16 / u32::from(CROSSFADES + 1);
@@ -220,47 +220,33 @@ pub fn compose(
     let mut items: Vec<(f32, u8, Item)> = overlays.chain(tables).chain(agents_drawn).collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut image = layers.background.clone();
-    let edge = camera.front_edge();
     for (.., item) in items {
         match item {
-            Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top), i64::MAX),
+            Item::Overlay(o) => blit(&mut image, &o.image, (o.left, o.top)),
             Item::Table(t, on) => {
-                let sprite = game_table::sprite(camera.scale, on);
                 let (x, y) = t.anchor();
-                blit(
-                    &mut image,
-                    &sprite.image,
-                    sprite.at(camera.pixel(x, y)),
-                    edge,
-                );
+                let at = camera.pixel(x, y);
+                let sprite = game_table::sprite(camera.scale, on, Window::of(camera, at));
+                blit(&mut image, &sprite.image, sprite.at(at));
             }
             Item::Agent(agent) => {
-                let sprite = sprite(camera.scale, &agent.look);
-                blit(
-                    &mut image,
-                    &sprite.image,
-                    sprite.at(agent.feet(camera)),
-                    edge,
-                );
+                let at = agent.feet(camera);
+                let sprite = sprite(camera.scale, &agent.look, Window::of(camera, at));
+                blit(&mut image, &sprite.image, sprite.at(at));
             }
         }
     }
-    let marker = arrow(camera.scale);
     for agent in agents.iter().filter(|a| a.look.selected) {
-        blit(
-            &mut image,
-            &marker.image,
-            marker.at(agent.feet(camera)),
-            edge,
-        );
+        let at = agent.feet(camera);
+        let marker = arrow(camera.scale, Window::of(camera, at));
+        blit(&mut image, &marker.image, marker.at(at));
     }
     image
 }
 
-/// Copies the opaque pixels of `from` onto `to` with its top-left corner at
-/// `(x, y)`, in the rows above `bottom`.
-fn blit(to: &mut RgbaImage, from: &RgbaImage, (x, y): (i64, i64), bottom: i64) {
-    let (w, h) = (i64::from(to.width()), i64::from(to.height()).min(bottom));
+/// Copies the opaque pixels of `from` onto `to` with its top-left corner at `(x, y)`.
+fn blit(to: &mut RgbaImage, from: &RgbaImage, (x, y): (i64, i64)) {
+    let (w, h) = (i64::from(to.width()), i64::from(to.height()));
     for (fx, fy, pixel) in from.enumerate_pixels() {
         let (px, py) = (x + i64::from(fx), y + i64::from(fy));
         if pixel.0[3] > 0 && px >= 0 && py >= 0 && px < w && py < h {

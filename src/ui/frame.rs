@@ -23,7 +23,7 @@ use crate::ui::divider::{Divider, MIN_OFFICE};
 use crate::ui::input::Hits;
 use crate::ui::pixel_office::{self, Pictures};
 use crate::ui::rows::Row;
-use crate::ui::state::Ui;
+use crate::ui::state::{Focus, Ui};
 use crate::ui::table;
 use crate::ui::theme::{Palette, Tone};
 
@@ -69,24 +69,6 @@ pub fn draw(
     };
     let x = area.right().saturating_sub(1 + width(&counts) as u16);
     put_spans(buf, (x, area.y), counts, ui.palette);
-    let (footer, tone) = match ui.hint {
-        Some(hint) => (format!(" {} ", hint.text()), Tone::Attention),
-        None if area.width >= 100 => {
-            let sort = ui.sort.name();
-            let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
-            let mouse = match (area.width >= 130, pictures.is_some()) {
-                (false, _) => "",
-                (true, true) => " · wheel zoom · middle-drag pan · drag edge resize",
-                (true, false) => " · drag edge resize",
-            };
-            (format!(" q quit · {keys}{mouse} "), Tone::Plain)
-        }
-        None => (" q quit ".to_owned(), Tone::Plain),
-    };
-    let footer = text::fit(&footer, border);
-    let style = ui.palette.style(tone);
-    buf.set_string(area.x + 1, area.bottom() - 1, footer, style);
-
     let inner = Block::bordered().inner(area);
     let office = inner.width >= MIN_OFFICE_W && inner.height >= MIN_OFFICE_H;
     let least = match pictures.as_deref() {
@@ -109,7 +91,8 @@ pub fn draw(
             match drawn {
                 true => {
                     hits.targets.extend(floor.targets);
-                    hits.pictures = floor.pictures;
+                    (hits.pictures, hits.selected) = (floor.pictures, floor.selected);
+                    hits.rooms_focused = ui.focus == Focus::Rooms;
                 }
                 false => Clear.render(top_area, buf),
             }
@@ -131,6 +114,28 @@ pub fn draw(
         buf.set_string(x, top_area.y, note, style);
     }
     table::draw(rows, ui, table_area, buf, &mut hits);
+
+    let (footer, tone) = match ui.hint {
+        Some(hint) => (format!(" {} ", hint.text()), Tone::Attention),
+        None if area.width < 100 => (" q quit ".to_owned(), Tone::Plain),
+        None if hits.rooms_focused => {
+            let keys = "↑↓←→ or middle-drag pan · +/- or wheel zoom · tab back to table";
+            (format!(" q quit · {keys} "), Tone::Plain)
+        }
+        None => {
+            let sort = ui.sort.name();
+            let keys = format!("↑↓←→ select · enter open · s sort: {sort} · r rescan");
+            let more = match (area.width >= 130, hits.pictures.is_empty()) {
+                (false, _) => "",
+                (true, false) => " · +/- or wheel zoom · tab pan rooms · drag edge resize",
+                (true, true) => " · drag edge resize",
+            };
+            (format!(" q quit · {keys}{more} "), Tone::Plain)
+        }
+    };
+    let footer = text::fit(&footer, border);
+    let style = ui.palette.style(tone);
+    buf.set_string(area.x + 1, area.bottom() - 1, footer, style);
     hits
 }
 

@@ -76,7 +76,7 @@ pub fn head(r: &mut Raster, colours: Colours, facing: Facing, (x, y, neck): P3, 
     let e = (r.projection.scale.px() * 0.6).max(1.0) as i64;
     let mut eye = |ex: f32| {
         let (px, py) = r.projection.project((ex, face, h0 + 0.17));
-        let (px, py) = (px as i64 - e / 2, py as i64);
+        let (px, py) = (px.floor() as i64 - e / 2, py.floor() as i64);
         match closed {
             true => r.rect((px, py - e / 2), (e, (e / 2).max(1)), DARK),
             false => r.rect((px, py - e), (e, e + e / 2), DARK),
@@ -168,31 +168,91 @@ impl Sprite {
     }
 }
 
-/// A sprite at `scale` reaching `across` either side of its anchor, `up`
-/// above it and `down` below it, in tiles, drawn about the anchor.
+/// The pixels round a sprite's anchor that are worth drawing, with the right
+/// and bottom exclusive. A sprite holds only its part inside its window, so
+/// one drawn close up is no bigger than the panel it shows in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Window {
+    left: i64,
+    top: i64,
+    right: i64,
+    bottom: i64,
+}
+
+impl Window {
+    /// All of a sprite.
+    pub const ALL: Window = Window {
+        left: i64::MIN,
+        top: i64::MIN,
+        right: i64::MAX,
+        bottom: i64::MAX,
+    };
+
+    /// What `camera`'s picture shows, above the floor's front edge, of a
+    /// sprite with its anchor at `(x, y)`.
+    pub fn of(camera: &Camera, (x, y): (i64, i64)) -> Window {
+        let bottom = camera.front_edge().min(i64::from(camera.height));
+        Window {
+            left: -x,
+            top: -y,
+            right: i64::from(camera.width) - x,
+            bottom: bottom - y,
+        }
+    }
+
+    /// The pixels in both windows.
+    fn and(self, other: Window) -> Window {
+        Window {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        }
+    }
+
+    /// The sprite `draw` draws about its anchor at `scale`, in this window.
+    /// Its picture has no pixels when the window is empty.
+    fn sprite(self, scale: Scale, draw: impl FnOnce(&mut Raster)) -> Sprite {
+        let anchor = (-self.left, -self.top);
+        if self.left >= self.right || self.top >= self.bottom {
+            let image = RgbaImage::new(0, 0);
+            return Sprite { image, anchor };
+        }
+        let (width, height) = (self.right - self.left, self.bottom - self.top);
+        let mut image = RgbaImage::new(width as u32, height as u32);
+        let origin = (anchor.0 as f32, anchor.1 as f32);
+        draw(&mut Raster::new(&mut image, Projection { origin, scale }));
+        Sprite { image, anchor }
+    }
+}
+
+/// The part in `window` of a sprite at `scale` reaching `across` either side
+/// of its anchor, `up` above it and `down` below it, in tiles, drawn about
+/// the anchor.
 pub fn canvas(
     scale: Scale,
     (across, up, down): (f32, f32, f32),
+    window: Window,
     draw: impl FnOnce(&mut Raster),
 ) -> Sprite {
     let s = scale.px();
-    let half = (across * TILE_W * s).ceil() as u32;
-    let up = (up * TILE_Z * s).ceil() as u32;
-    let down = (down * TILE_D * s).ceil() as u32;
-    let mut image = RgbaImage::new(2 * half, up + down);
-    let origin = (half as f32, up as f32);
-    draw(&mut Raster::new(&mut image, Projection { origin, scale }));
-    let anchor = (i64::from(half), i64::from(up));
-    Sprite { image, anchor }
+    let half = (across * TILE_W * s).ceil() as i64;
+    let whole = Window {
+        left: -half,
+        top: -((up * TILE_Z * s).ceil() as i64),
+        right: half,
+        bottom: (down * TILE_D * s).ceil() as i64,
+    };
+    whole.and(window).sprite(scale, draw)
 }
 
-/// An agent's picture at `scale`, its anchor at its feet.
-pub fn sprite(scale: Scale, look: &Look) -> Sprite {
+/// An agent's picture at `scale`, its anchor at its feet, as far as `window` shows it.
+pub fn sprite(scale: Scale, look: &Look, window: Window) -> Sprite {
     let (across, up) = match look.act {
         Some(_) => (ACT_HALF, ACT_UP),
         None => (SPRITE_HALF, SPRITE_UP),
     };
-    canvas(scale, (across, up, SPRITE_DOWN), |r| {
+    canvas(scale, (across, up, SPRITE_DOWN), window, |r| {
         if look.selected {
             let (outer, inner) = (0.42, 0.33);
             r.flat((-outer, outer), (-outer, -inner), 0.0, HIGHLIGHT);
@@ -204,19 +264,26 @@ pub fn sprite(scale: Scale, look: &Look) -> Sprite {
     })
 }
 
-/// The arrow over the selected agent, its anchor at the agent's feet.
-pub fn arrow(scale: Scale) -> Sprite {
+/// The arrow over the selected agent, its anchor at the agent's feet, as far
+/// as `window` shows it.
+pub fn arrow(scale: Scale, window: Window) -> Sprite {
     let t = i64::from(scale.block()).max(2);
-    let mut image = RgbaImage::new((5 * t) as u32, (3 * t) as u32);
-    let origin = (0.0, 0.0);
-    let mut r = Raster::new(&mut image, Projection { origin, scale });
-    for (row, width) in [5, 3, 1].into_iter().enumerate() {
-        let corner = ((5 - width) * t / 2, row as i64 * t);
-        r.rect(corner, (width * t, t), HIGHLIGHT);
-    }
     let lift = ((AVATAR_Z + 0.2) * TILE_Z * scale.px()) as i64;
-    let anchor = (5 * t / 2, 3 * t + lift);
-    Sprite { image, anchor }
+    let (left, top) = (-(5 * t / 2), -(3 * t + lift));
+    let whole = Window {
+        left,
+        top,
+        right: left + 5 * t,
+        bottom: top + 3 * t,
+    };
+    let seen = whole.and(window);
+    seen.sprite(scale, |r| {
+        for (row, width) in [5, 3, 1].into_iter().enumerate() {
+            let x = left + (5 - width) * t / 2 - seen.left;
+            let y = top + row as i64 * t - seen.top;
+            r.rect((x, y), (width * t, t), HIGHLIGHT);
+        }
+    })
 }
 
 /// The pixels a click on an agent with its feet at `feet` lands in: left, top, width and height.
@@ -231,6 +298,37 @@ pub fn bounds(camera: &Camera, (fx, fy): (i64, i64)) -> (i64, i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_cuts_a_sprite_to_the_pixels_the_whole_one_has_there() {
+        let look = Look {
+            colours: Colours::of(1, false),
+            pose: Pose::Stand,
+            facing: Facing::Down,
+            frame: 0,
+            selected: true,
+            drink: None,
+            act: None,
+        };
+        let window = Window {
+            left: -70,
+            top: -400,
+            right: 90,
+            bottom: 20,
+        };
+        let scale = Scale(200);
+        let drawn = |window| [sprite(scale, &look, window), arrow(scale, window)];
+
+        for (whole, cut) in drawn(Window::ALL).iter().zip(drawn(window)) {
+            let (x, y) = (
+                (whole.anchor.0 - cut.anchor.0) as u32,
+                (whole.anchor.1 - cut.anchor.1) as u32,
+            );
+            let (w, h) = cut.image.dimensions();
+            let there = image::imageops::crop_imm(&whole.image, x, y, w, h).to_image();
+            assert!(w > 0 && h > 0 && cut.image == there);
+        }
+    }
 
     #[test]
     fn robots_have_robot_skin_and_hair() {

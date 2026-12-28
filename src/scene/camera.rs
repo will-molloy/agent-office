@@ -165,11 +165,15 @@ impl Camera {
         let (top, bottom) = margins(scale);
         let content_w = self.floor_w * TILE_W * s;
         let content_h = self.depth * TILE_D * s + top + bottom;
+
+        // The scale is rounded, so the picture grows or shrinks by `rounding`
+        // about the panel's middle, which keeps what is shown there in place.
+        let rounding = f64::from(scale.0) / (f64::from(self.fit.0) * view.zoom.factor());
         let place = |thousandths: i32, panel: u32, content: f32| {
             let most = (content - panel as f32).floor().max(0.0);
-            (thousandths as f32 * panel as f32 / 1000.0)
-                .round()
-                .clamp(-most, 0.0)
+            let panel = f64::from(panel);
+            let to_middle = (0.5 - f64::from(thousandths) / 1000.0) * panel * rounding;
+            ((panel / 2.0 - to_middle).round() as f32).clamp(-most, 0.0)
         };
         let (x, y) = (
             place(view.pan.x, self.width, content_w),
@@ -252,8 +256,8 @@ mod tests {
         assert_eq!(camera.front_edge(), 273);
     }
 
-    fn view(levels: u8, (x, y): (i32, i32)) -> View {
-        let zoom = (0..levels).fold(Zoom::FIT, |zoom, _| zoom.deeper());
+    fn view(levels: i8, (x, y): (i32, i32)) -> View {
+        let zoom = Zoom::FIT.stepped(levels);
         View {
             zoom,
             pan: Pan { x, y },
@@ -264,10 +268,10 @@ mod tests {
     fn zoomed_keeps_the_floor_and_shows_the_picture_from_the_pan() {
         let room = Room::Department(Department::Dev);
         let fit = Camera::new(room, 3, 592, 288);
-        let top_left = fit.zoomed(view(2, (0, 0)));
+        let top_left = fit.zoomed(view(4, (0, 0)));
 
         assert_eq!(fit.zoomed(View::FIT), fit);
-        assert_eq!(top_left.scale, Scale(96));
+        assert_eq!(top_left.scale, Scale(108));
         assert_eq!(
             (
                 top_left.floor_w,
@@ -278,32 +282,32 @@ mod tests {
             (fit.floor_w, fit.depth, fit.left, fit.top)
         );
 
-        // The back wall's top is the picture's top, 170 pixels above the floor.
-        assert_eq!(top_left.pixel(0.0, 0.0), (0, 170));
-        assert_eq!(top_left.front_edge(), 546);
+        // The back wall's top is the picture's top, 192 pixels above the floor.
+        assert_eq!(top_left.pixel(0.0, 0.0), (0, 192));
+        assert_eq!(top_left.front_edge(), 615);
     }
 
     #[test]
     fn zoomed_holds_the_picture_over_the_panel_at_every_pan() {
         let room = Room::Department(Department::Dev);
         let fit = Camera::new(room, 3, 592, 288);
-        let far = fit.zoomed(view(2, (-1000, -1000)));
-        let over = fit.zoomed(view(2, (-5000, 300)));
+        let far = fit.zoomed(view(4, (-1250, -1250)));
+        let over = fit.zoomed(view(4, (-5000, 300)));
 
-        assert_eq!(far.pixel(0.0, 0.0), (-592, -118));
-        assert_eq!(far.pixel(far.floor_w, far.depth), (592, 258));
-        assert_eq!(over.pixel(0.0, 0.0), (-592, 170));
+        assert_eq!(far.pixel(0.0, 0.0), (-740, -168));
+        assert_eq!(far.pixel(far.floor_w, far.depth), (592, 255));
+        assert_eq!(over.pixel(0.0, 0.0), (-740, 192));
     }
 
     #[test]
     fn zoomed_never_shows_past_the_picture_even_at_the_deepest_zoom() {
         let room = Room::Idle;
-        let camera = Camera::new(room, 500, 592, 288).zoomed(view(4, (-9000, -9000)));
+        let camera = Camera::new(room, 500, 592, 288).zoomed(view(24, (-199_000, -199_000)));
         let (_, front) = camera.pixel(camera.floor_w, camera.depth);
 
-        assert_eq!(camera.scale, Scale(16));
-        assert_eq!(camera.pixel(camera.floor_w, 0.0).0, 593);
-        assert_eq!(front, 283);
+        assert_eq!(camera.scale, Scale(780));
+        assert_eq!(camera.pixel(camera.floor_w, 0.0).0, 592);
+        assert_eq!(front, 45);
     }
 
     #[test]

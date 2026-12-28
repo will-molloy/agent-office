@@ -2,7 +2,7 @@
 //! game works out its own balls, and this module finds the players and
 //! hands them over.
 
-use crate::scene::avatar::draw::Sprite;
+use crate::scene::avatar::draw::{Sprite, Window};
 use crate::scene::camera::{SUB, Scale};
 use crate::scene::layout::{Furniture, Game, Layout, Tiles};
 use crate::scene::props::pool::balls::{self, Balls, RESTING};
@@ -76,10 +76,11 @@ impl GameTable {
     }
 }
 
-/// What a game table shows on one frame, its anchor at the table's `anchor`.
-pub fn sprite(scale: Scale, on: OnTable) -> Sprite {
+/// What a game table shows on one frame, its anchor at the table's `anchor`,
+/// as far as `window` shows it.
+pub fn sprite(scale: Scale, on: OnTable, window: Window) -> Sprite {
     match on {
-        OnTable::Pool(balls) => balls::sprite(scale, balls),
-        OnTable::TableTennis(flight) => ball::sprite(scale, flight),
+        OnTable::Pool(balls) => balls::sprite(scale, balls, window),
+        OnTable::TableTennis(flight) => ball::sprite(scale, flight, window),
     }
 }

@@ -2,23 +2,24 @@
 //! terminal's graphics protocol.
 //!
 //! The panels are an even grid of three by two that depends only on the
-//! office's size. Each room zooms out on its own as its tier grows, and the
-//! person's zoom magnifies every room by the same factor on top of that,
-//! about the same relative point in each.
+//! office's size. Each room zooms out on its own as its tier grows, and
+//! frames its own places until the person zooms. Their zoom then magnifies
+//! every whole room by the same factor, about the same relative point in each.
 
 use std::io::{self, Write};
 use std::time::Duration;
 
 use image::RgbaImage;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Widget};
+use ratatui::widgets::{Block, BorderType, Widget};
 
 use crate::domain::agent::Who;
 use crate::domain::presence::{Presence, Status};
 use crate::domain::room::Room;
 use crate::graphics::{Graphics, Protocol};
+use crate::scene::anchor::Anchor;
 use crate::scene::avatar::draw::bounds;
 use crate::scene::camera::Camera;
 use crate::scene::floor::{Floor, Wanted};
@@ -26,7 +27,7 @@ use crate::ui::divider::MIN_OFFICE;
 use crate::ui::input::Hits;
 use crate::ui::office::{ROOM_COLUMNS, room_title};
 use crate::ui::rows::Row;
-use crate::ui::state::{Target, Ui};
+use crate::ui::state::{Focus, Picture, Target, Ui};
 use crate::ui::theme::Tone;
 
 /// Says which terminals draw the office as pictures.
@@ -180,18 +181,30 @@ pub fn draw(
         graphics.hide();
         return false;
     };
+    let border = match ui.focus {
+        Focus::Table => BorderType::Plain,
+        Focus::Rooms => BorderType::Thick,
+    };
     let mut shown = true;
     for ((room, panel), frame) in Room::ALL.into_iter().zip(panels).zip(&frames) {
         let accent = ui.palette.style(Tone::Room(room));
-        Block::bordered().border_style(accent).render(panel, buf);
+        let block = Block::bordered().border_type(border);
+        block.border_style(accent).render(panel, buf);
         let width = usize::from(panel.width.saturating_sub(2));
         let title = room_title(room, frame.count, frame.more, width);
         buf.set_string(panel.x + 1, panel.y, title, accent.patch(BOLD));
         let picture = panel.inner(Margin::new(1, 1));
         let camera = &frame.layout.camera;
-        hits.pictures.push(picture);
+        hits.pictures.push(Picture {
+            area: picture,
+            view: camera.view,
+        });
         for agent in &frame.agents {
             let rect = cells_over(picture, (fw, fh), bounds(camera, agent.feet(camera)));
+            if agent.look.selected && !rect.is_empty() {
+                let middle = Position::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+                hits.selected = Some((Anchor::of(middle, picture), camera.view));
+            }
             hits.targets
                 .push((rect, Target::Agent(agent.path.to_path_buf())));
         }

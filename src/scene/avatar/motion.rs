@@ -223,7 +223,7 @@ mod tests {
             })
             .collect();
         let frames = floor
-            .frame(&wanted, [(600, 300); 6], View::FIT, 0, now)
+            .frame(&wanted, [(600, 300); 6], Some(View::FIT), 0, now)
             .expect("fits");
         let drawn = wanted.iter().map(|w| {
             let mut rooms = Room::ALL.into_iter().zip(&frames);

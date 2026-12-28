@@ -83,6 +83,8 @@ The app runs on four threads, plus the one `notify` runs to deliver file events.
   - Agents walk between places, and A* finds their way around the furniture.
 - Each room has its own size, called a tier.
   - When a room runs out of places, it moves up a tier, which adds furniture and zooms out to fit.
+  - Each room opens framed on its places, and the wheel, `+` and `-` zoom every room from there.
+  - Tab gives the rooms focus, and the arrow keys then pan them.
   - It moves back down after enough agents leave.
   - Resizing the terminal refits every room to its panel.
 - Each room has its own props, such as server racks in Dev and a jukebox in the Idle room.
