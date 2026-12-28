@@ -10,9 +10,6 @@ use crate::scene::view::View;
 use crate::ui::divider::Divider;
 use crate::ui::state::{Msg, Picture, Step, Target};
 
-/// How far a key zooms, which is 1.5 times. The wheel goes one step at a time.
-const KEY_STEPS: i8 = 2;
-
 /// Where click targets were drawn, the table's area, and each room's picture
 /// while the office is drawn as pictures.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,8 +70,8 @@ pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<
             KeyCode::Enter => Some(Msg::Enter),
             KeyCode::Char('s') => Some(Msg::CycleSort),
             KeyCode::Char('r') => Some(Msg::Rescan),
-            KeyCode::Char('+' | '=') => zoom(KEY_STEPS),
-            KeyCode::Char('-' | '_') => zoom(-KEY_STEPS),
+            KeyCode::Char('+' | '=') => zoom(1),
+            KeyCode::Char('-' | '_') => zoom(-1),
             _ => None,
         },
         Event::Mouse(mouse) => {
@@ -161,12 +158,12 @@ mod tests {
         let over = Some(Position::new(0, 1));
         let away = Some(Position::new(0, 9));
         let pointed = Anchor { x: 50, y: 100 };
-        let zoomed_in = Some(Msg::Zoom(2, selected.0, selected.1));
-        let zoomed_out = Some(Msg::Zoom(-2, selected.0, selected.1));
+        let zoomed_in = Some(Msg::Zoom(1, selected.0, selected.1));
+        let zoomed_out = Some(Msg::Zoom(-1, selected.0, selected.1));
 
         assert_eq!(
             key(&hits, '+', over),
-            Some(Msg::Zoom(2, pointed, whole.view))
+            Some(Msg::Zoom(1, pointed, whole.view))
         );
         assert_eq!(key(&hits, '=', away), zoomed_in);
         assert_eq!(key(&hits, '+', None), zoomed_in);
@@ -174,7 +171,7 @@ mod tests {
         hits.selected = None;
         assert_eq!(
             key(&hits, '+', None),
-            Some(Msg::Zoom(2, Anchor { x: 500, y: 500 }, whole.view))
+            Some(Msg::Zoom(1, Anchor { x: 500, y: 500 }, whole.view))
         );
         assert_eq!(key(&Hits::default(), '+', None), None);
     }
