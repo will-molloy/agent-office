@@ -10,6 +10,9 @@ use crate::scene::view::View;
 use crate::ui::divider::Divider;
 use crate::ui::state::{Msg, Picture, Step, Target};
 
+/// How far a key zooms, which is 1.5 times. The wheel goes one step at a time.
+const KEY_STEPS: i8 = 2;
+
 /// Where click targets were drawn, the table's area, and each room's picture
 /// while the office is drawn as pictures.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,13 +53,15 @@ impl Hits {
 /// What a key press or mouse event asks for, with the `pointer` where the
 /// mouse last was.
 ///
-/// Only Ctrl+C and Ctrl+7, which is how terminals send Ctrl+-, read
-/// modifiers. The wheel scrolls over the table, header included, and zooms
-/// over the office's pictures, about the point under the pointer. The left
-/// button presses, drags and releases the divider. The middle button presses,
-/// drags and releases the pan over a picture.
+/// Only Ctrl+C reads modifiers. The wheel scrolls over the table, header
+/// included, and zooms over the office's pictures, about the point under the
+/// pointer. The left button presses, drags and releases the divider. The
+/// middle button presses, drags and releases the pan over a picture.
 pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<Msg> {
-    let zoom = |msg: fn(Anchor, View) -> Msg| hits.zoom_point(pointer).map(|(at, v)| msg(at, v));
+    let zoom = |steps| {
+        let (at, drawn) = hits.zoom_point(pointer)?;
+        Some(Msg::Zoom(steps, at, drawn))
+    };
     match event {
         Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Msg::Quit),
@@ -68,11 +73,8 @@ pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<
             KeyCode::Enter => Some(Msg::Enter),
             KeyCode::Char('s') => Some(Msg::CycleSort),
             KeyCode::Char('r') => Some(Msg::Rescan),
-            KeyCode::Char('+' | '=') => zoom(Msg::ZoomIn),
-            KeyCode::Char('-' | '_') => zoom(Msg::ZoomOut),
-            KeyCode::Char('7') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                zoom(Msg::ZoomOut)
-            }
+            KeyCode::Char('+' | '=') => zoom(KEY_STEPS),
+            KeyCode::Char('-' | '_') => zoom(-KEY_STEPS),
             _ => None,
         },
         Event::Mouse(mouse) => {
@@ -100,10 +102,10 @@ pub fn message(event: &Event, hits: &Hits, pointer: Option<Position>) -> Option<
                 MouseEventKind::ScrollUp if over_table => Some(Msg::Scroll(Step::Up)),
                 MouseEventKind::ScrollDown if over_table => Some(Msg::Scroll(Step::Down)),
                 MouseEventKind::ScrollUp if picture.is_some() => {
-                    picture.map(|p| Msg::ZoomIn(Anchor::of(point, p.area), p.view))
+                    picture.map(|p| Msg::Zoom(1, Anchor::of(point, p.area), p.view))
                 }
                 MouseEventKind::ScrollDown if picture.is_some() => {
-                    picture.map(|p| Msg::ZoomOut(Anchor::of(point, p.area), p.view))
+                    picture.map(|p| Msg::Zoom(-1, Anchor::of(point, p.area), p.view))
                 }
                 _ => None,
             }
@@ -153,29 +155,28 @@ mod tests {
             selected: Some(selected),
             ..Hits::default()
         };
-        let key = |hits: &Hits, code, mods, pointer| {
-            message(&Event::Key(KeyEvent::new(Char(code), mods)), hits, pointer)
+        let key = |hits: &Hits, code, pointer| {
+            message(&Event::Key(KeyEvent::new(Char(code), NONE)), hits, pointer)
         };
         let over = Some(Position::new(0, 1));
         let away = Some(Position::new(0, 9));
         let pointed = Anchor { x: 50, y: 100 };
-        let zoomed_in = Some(Msg::ZoomIn(selected.0, selected.1));
-        let zoomed_out = Some(Msg::ZoomOut(selected.0, selected.1));
+        let zoomed_in = Some(Msg::Zoom(2, selected.0, selected.1));
+        let zoomed_out = Some(Msg::Zoom(-2, selected.0, selected.1));
 
         assert_eq!(
-            key(&hits, '+', CONTROL, over),
-            Some(Msg::ZoomIn(pointed, whole.view))
+            key(&hits, '+', over),
+            Some(Msg::Zoom(2, pointed, whole.view))
         );
-        assert_eq!(key(&hits, '=', CONTROL, away), zoomed_in);
-        assert_eq!(key(&hits, '+', NONE, None), zoomed_in);
-        assert_eq!(key(&hits, '-', NONE, None), zoomed_out);
-        assert_eq!(key(&hits, '7', CONTROL, None), zoomed_out);
+        assert_eq!(key(&hits, '=', away), zoomed_in);
+        assert_eq!(key(&hits, '+', None), zoomed_in);
+        assert_eq!(key(&hits, '-', None), zoomed_out);
         hits.selected = None;
         assert_eq!(
-            key(&hits, '+', NONE, None),
-            Some(Msg::ZoomIn(Anchor { x: 500, y: 500 }, whole.view))
+            key(&hits, '+', None),
+            Some(Msg::Zoom(2, Anchor { x: 500, y: 500 }, whole.view))
         );
-        assert_eq!(key(&Hits::default(), '+', NONE, None), None);
+        assert_eq!(key(&Hits::default(), '+', None), None);
     }
 
     #[test]
@@ -266,15 +267,15 @@ mod tests {
 
         assert_eq!(
             wheel(ScrollUp, 0, 1),
-            Some(Msg::ZoomIn(at(50, 100), whole.view))
+            Some(Msg::Zoom(1, at(50, 100), whole.view))
         );
         assert_eq!(
             wheel(ScrollDown, 9, 5),
-            Some(Msg::ZoomOut(at(950, 900), whole.view))
+            Some(Msg::Zoom(-1, at(950, 900), whole.view))
         );
         assert_eq!(
             wheel(ScrollUp, 25, 3),
-            Some(Msg::ZoomIn(at(516, 500), framed.view))
+            Some(Msg::Zoom(1, at(516, 500), framed.view))
         );
         assert_eq!(wheel(ScrollDown, 5, 6), Some(Msg::Scroll(Step::Down)));
         assert_eq!(wheel(ScrollUp, 5, 0), None);

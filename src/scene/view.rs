@@ -73,8 +73,8 @@ impl View {
 mod tests {
     use super::*;
 
-    fn zoom(levels: u8) -> Zoom {
-        (0..levels).fold(Zoom::FIT, |zoom, _| zoom.deeper())
+    fn zoom(levels: i8) -> Zoom {
+        Zoom::FIT.stepped(levels)
     }
 
     #[test]
@@ -85,8 +85,8 @@ mod tests {
         let first = View::FIT.zoomed(zoom(4), centre);
         let second = first.zoomed(zoom(8), Anchor { x: 250, y: 750 });
 
-        assert_eq!(first.pan, Pan { x: -500, y: -500 });
-        assert_eq!(second.pan, Pan { x: -1250, y: -1750 });
+        assert_eq!(first.pan, Pan { x: -625, y: -625 });
+        assert_eq!(second.pan, Pan { x: -1719, y: -2344 });
         assert_eq!(View::FIT.zoomed(zoom(4), corner).pan, Pan { x: 0, y: 0 });
     }
 
@@ -95,10 +95,10 @@ mod tests {
         let far = Anchor { x: 1000, y: 1000 };
         let deep = View::FIT.zoomed(zoom(8), far);
 
-        assert_eq!(deep.pan, Pan { x: -3000, y: -3000 });
+        assert_eq!(deep.pan, Pan { x: -4063, y: -4063 });
         assert_eq!(
             deep.zoomed(zoom(4), Anchor { x: 0, y: 0 }).pan,
-            Pan { x: -1000, y: -1000 }
+            Pan { x: -1250, y: -1250 }
         );
     }
 
@@ -106,8 +106,8 @@ mod tests {
     fn centred_puts_a_point_in_the_middle_unless_it_is_near_an_edge() {
         let pan = |at| View::centred(zoom(4), at).pan;
 
-        assert_eq!(pan((0.5, 0.6)), Pan { x: -500, y: -700 });
-        assert_eq!(pan((0.1, 0.9)), Pan { x: 0, y: -1000 });
+        assert_eq!(pan((0.5, 0.6)), Pan { x: -625, y: -850 });
+        assert_eq!(pan((0.1, 0.9)), Pan { x: 0, y: -1250 });
         assert_eq!(View::centred(Zoom::FIT, (0.1, 0.9)), View::FIT);
     }
 
@@ -115,9 +115,9 @@ mod tests {
     fn panned_moves_the_picture_and_holds_it_over_the_panel() {
         let view = View::FIT.zoomed(zoom(4), Anchor { x: 500, y: 500 });
 
-        assert_eq!(view.panned(200, -100).pan, Pan { x: -300, y: -600 });
+        assert_eq!(view.panned(200, -100).pan, Pan { x: -425, y: -725 });
         assert_eq!(view.panned(900, 900).pan, Pan { x: 0, y: 0 });
-        assert_eq!(view.panned(-900, -2000).pan, Pan { x: -1000, y: -1000 });
+        assert_eq!(view.panned(-900, -2000).pan, Pan { x: -1250, y: -1250 });
         assert_eq!(view.panned(200, -100).zoom, zoom(4));
     }
 

@@ -230,7 +230,7 @@ impl Layout {
             (right - left) * grown <= width && (bottom - top) * grown <= height
         };
         let mut zooms = std::iter::successors(Some(Zoom::FRAMED_MAX), |zoom| {
-            (*zoom > Zoom::FIT).then(|| zoom.shallower())
+            (*zoom > Zoom::FIT).then(|| zoom.stepped(-1))
         });
         let middle = ((left + right) / 2.0 / width, (top + bottom) / 2.0 / height);
         View::centred(zooms.find(shows).unwrap_or(Zoom::FIT), middle)

@@ -100,11 +100,10 @@ pub enum Msg {
     /// A click, with what was drawn there, if anything.
     Click(Option<Target>),
 
-    /// A step deeper or shallower for every room of the pixel office, about
-    /// the point in a room's picture the pointer is over, with the view that
-    /// picture was drawn at.
-    ZoomIn(Anchor, View),
-    ZoomOut(Anchor, View),
+    /// Steps deeper, or shallower when negative, for every room of the pixel
+    /// office, about a point in a room's picture, with the view that picture
+    /// was drawn at.
+    Zoom(i8, Anchor, View),
 
     /// A press on the divider, which starts a drag.
     GrabDivider,

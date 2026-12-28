@@ -41,13 +41,9 @@ pub fn update(ui: &mut Ui, msg: Msg, rows: &[Row]) -> Option<Effect> {
             return enter(ui, rows);
         }
         Msg::Click(None) => {}
-        Msg::ZoomIn(at, drawn) => {
+        Msg::Zoom(steps, at, drawn) => {
             let view = ui.view.unwrap_or(drawn);
-            ui.view = Some(view.zoomed(view.zoom.deeper(), at));
-        }
-        Msg::ZoomOut(at, drawn) => {
-            let view = ui.view.unwrap_or(drawn);
-            ui.view = Some(view.zoomed(view.zoom.shallower(), at));
+            ui.view = Some(view.zoomed(view.zoom.stepped(steps), at));
         }
         Msg::GrabDivider => ui.divider_held = true,
         Msg::DragDivider(split) if ui.divider_held => ui.split = split,
@@ -164,10 +160,10 @@ mod tests {
             ui.view.unwrap()
         };
 
-        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 1), View::FIT);
-        let deep = zoom(Msg::ZoomIn(far, View::FIT), 40);
+        assert_eq!(zoom(Msg::Zoom(-1, top_left, View::FIT), 1), View::FIT);
+        let deep = zoom(Msg::Zoom(1, far, View::FIT), 40);
         assert_eq!(deep.zoom, Zoom::MAX);
-        assert_eq!(zoom(Msg::ZoomOut(top_left, View::FIT), 40), View::FIT);
+        assert_eq!(zoom(Msg::Zoom(-1, top_left, View::FIT), 40), View::FIT);
     }
 
     #[test]
@@ -175,18 +171,18 @@ mod tests {
         let mut ui = Ui::default();
         let framed = View::centred(Zoom::FRAMED_MAX, (0.5, 0.6));
         let at = Anchor { x: 300, y: 700 };
-        let once = framed.zoomed(Zoom::FRAMED_MAX.deeper(), at);
-        let twice = once.zoomed(once.zoom.deeper(), at);
+        let once = framed.zoomed(Zoom::FRAMED_MAX.stepped(2), at);
+        let twice = once.zoomed(once.zoom.stepped(2), at);
 
-        update(&mut ui, Msg::ZoomIn(at, framed), &[]);
+        update(&mut ui, Msg::Zoom(2, at, framed), &[]);
         assert_eq!(ui.view, Some(once));
-        update(&mut ui, Msg::ZoomIn(at, framed), &[]);
+        update(&mut ui, Msg::Zoom(2, at, framed), &[]);
         assert_eq!(ui.view, Some(twice));
     }
 
     #[test]
     fn update_pans_by_the_drag_in_cells_only_while_the_pan_is_held() {
-        let zoom = (0..4).fold(Zoom::FIT, |zoom, _| zoom.deeper());
+        let zoom = Zoom::FIT.stepped(4);
         let pan = Pan { x: -250, y: -250 };
         let view = View { zoom, pan };
         let mut ui = Ui {
